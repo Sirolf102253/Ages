@@ -1,7 +1,8 @@
 /**
- * Strategic AI. Written as a generator so that whenever it starts a battle it
- * yields the Engagement; the caller resolves it (auto-resolve, or a tactical
- * battle if a human is involved), applies the outcome, and resumes the AI.
+ * Strategic AI. Written as a generator: whenever it starts a battle it yields
+ * the Engagement; the caller resolves it (auto-resolve, or a tactical battle if
+ * a human is involved), applies the outcome, and resumes the AI. It also yields
+ * each completed move so a renderer can animate it.
  */
 import { BUILDINGS, cityTier } from '../data/buildings';
 import { TERRAIN, PLANE_IDS, type PlaneId } from '../data/terrain';
@@ -17,6 +18,11 @@ import { rand } from '../rng';
 import { armiesOf, armyAt, armyMoves, armyUnits, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
 import type { Army, City, GameState, Player } from '../types';
 import { MAX_STACK, NEUTRAL } from '../types';
+
+/** What the AI generator yields: battles to resolve, and moves to (optionally) animate. */
+export type AIStep =
+  | { type: 'battle'; engagement: Engagement }
+  | { type: 'move'; armyId: number; plane: PlaneId; tiles: number[] };
 
 export function armyPower(state: GameState, army: Army): number {
   let p = 0;
@@ -197,10 +203,12 @@ interface Target {
   kind: 'city' | 'army' | 'site' | 'explore' | 'seam' | 'settle' | 'home';
 }
 
-function* resolveMove(state: GameState, armyId: number, path: number[]): Generator<Engagement, number | null, void> {
+function* resolveMove(state: GameState, armyId: number, path: number[]): Generator<AIStep, number | null, void> {
+  const plane = state.armies[armyId]?.plane;
   const r = moveArmy(state, armyId, path);
+  if (r.steps > 0 && plane != null) yield { type: 'move', armyId, plane, tiles: path.slice(0, r.steps) };
   if (r.stop === 'engage' && r.engagement) {
-    yield r.engagement;
+    yield { type: 'battle', engagement: r.engagement };
     return state.armies[armyId] ? armyId : null;
   }
   return state.armies[r.armyId] ? r.armyId : null;
@@ -322,7 +330,7 @@ function bestSettleSpot(state: GameState, p: Player, army: Army, field: Float64A
   return best;
 }
 
-function* actSettler(state: GameState, p: Player, army: Army): Generator<Engagement, void, void> {
+function* actSettler(state: GameState, p: Player, army: Army): Generator<AIStep, void, void> {
   if (settleProblem(state, army.plane, army.tile) == null) {
     foundCity(state, army.id);
     return;
@@ -337,7 +345,7 @@ function* actSettler(state: GameState, p: Player, army: Army): Generator<Engagem
   if (a && a.tile === spot) foundCity(state, a.id);
 }
 
-function* actField(state: GameState, p: Player, army: Army): Generator<Engagement, void, void> {
+function* actField(state: GameState, p: Player, army: Army): Generator<AIStep, void, void> {
   // Wounded ascendant retreats home.
   const hasAsc = p.ascendantId != null && army.units.includes(p.ascendantId);
   if (hasAsc) {
@@ -375,7 +383,7 @@ function* actField(state: GameState, p: Player, army: Army): Generator<Engagemen
     const r = enterSeam(state, army.id);
     if ('stop' in r) {
       if (r.stop === 'engage' && r.engagement) {
-        yield r.engagement;
+        yield { type: 'battle', engagement: r.engagement };
         return;
       }
     }
@@ -390,7 +398,7 @@ function* actField(state: GameState, p: Player, army: Army): Generator<Engagemen
   if (!path || path.length === 0) {
     if (target.kind === 'seam' && cur.tile === target.tile && cur.crossedTurn !== state.turn) {
       const r = enterSeam(state, cur.id);
-      if ('stop' in r && r.stop === 'engage' && r.engagement) yield r.engagement;
+      if ('stop' in r && r.stop === 'engage' && r.engagement) yield { type: 'battle', engagement: r.engagement };
     }
     return;
   }
@@ -400,12 +408,12 @@ function* actField(state: GameState, p: Player, army: Army): Generator<Engagemen
     if (a && a.tile === target.tile && armyMoves(state, a) > 0 && a.crossedTurn !== state.turn) {
       delete mem.targets[id];
       const r = enterSeam(state, id);
-      if ('stop' in r && r.stop === 'engage' && r.engagement) yield r.engagement;
+      if ('stop' in r && r.stop === 'engage' && r.engagement) yield { type: 'battle', engagement: r.engagement };
     }
   }
 }
 
-function* manageGarrisons(state: GameState, p: Player): Generator<Engagement, void, void> {
+function* manageGarrisons(state: GameState, p: Player): Generator<AIStep, void, void> {
   for (const city of citiesOf(state, p.id)) {
     const g = armyAt(state, city.plane, city.tile);
     if (!g || g.owner !== p.id) continue;
@@ -419,7 +427,7 @@ function* manageGarrisons(state: GameState, p: Player): Generator<Engagement, vo
       const spot = bestSettleSpot(state, p, tmp, cost);
       if (spot >= 0) {
         const r = moveUnits(state, g.id, [s.id], spot);
-        if ('stop' in r && r.stop === 'engage' && r.engagement) yield r.engagement;
+        if ('stop' in r && r.stop === 'engage' && r.engagement) yield { type: 'battle', engagement: r.engagement };
       }
     }
     const g2 = armyAt(state, city.plane, city.tile);
@@ -441,12 +449,12 @@ function* manageGarrisons(state: GameState, p: Player): Generator<Engagement, vo
     const r = moveUnits(state, g2.id, leaving, target.tile);
     if ('stop' in r) {
       if (target.kind === 'seam') p.ai!.targets[r.armyId] = 'seam';
-      if (r.stop === 'engage' && r.engagement) yield r.engagement;
+      if (r.stop === 'engage' && r.engagement) yield { type: 'battle', engagement: r.engagement };
     }
   }
 }
 
-function* mergeStragglers(state: GameState, p: Player): Generator<Engagement, void, void> {
+function* mergeStragglers(state: GameState, p: Player): Generator<AIStep, void, void> {
   const grid = gridOf(state);
   const armies = armiesOf(state, p.id).filter((a) => !cityAt(state, a.plane, a.tile));
   for (const a of armies) {
@@ -459,7 +467,7 @@ function* mergeStragglers(state: GameState, p: Player): Generator<Engagement, vo
   }
 }
 
-export function* aiTurn(state: GameState, pid: number): Generator<Engagement, void, void> {
+export function* aiTurn(state: GameState, pid: number): Generator<AIStep, void, void> {
   const p = state.players[pid];
   if (!p.alive || !p.ai) return;
   manageEconomy(state, p);
@@ -488,8 +496,9 @@ export function* aiTurn(state: GameState, pid: number): Generator<Engagement, vo
 export function runAITurn(state: GameState, pid: number): void {
   const gen = aiTurn(state, pid);
   let guard = 0;
-  for (let step = gen.next(); !step.done && guard++ < 500; step = gen.next()) {
-    const e = step.value;
+  for (let step = gen.next(); !step.done && guard++ < 2000; step = gen.next()) {
+    if (step.value.type !== 'battle') continue;
+    const e = step.value.engagement;
     if (!state.armies[e.attackerArmyId]) continue;
     const o = autoResolve(state, e);
     applyBattleOutcome(state, e, o);

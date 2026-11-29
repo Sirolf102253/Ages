@@ -478,8 +478,12 @@ export class Controller {
     const gen = aiTurn(this.state, pid);
     let steps = 0;
     for (let st = gen.next(); !st.done; st = gen.next()) {
-      const e = st.value;
       steps++;
+      if (st.value.type === 'move') {
+        await this.showAIMove(st.value.armyId, st.value.plane, st.value.tiles);
+        continue;
+      }
+      const e = st.value.engagement;
       const involvesHuman = e.attacker === this.human || e.defender === this.human;
       if (involvesHuman) {
         this.changed();
@@ -492,6 +496,17 @@ export class Controller {
     }
     // Let the renderer breathe between AI players.
     await sleep(this.animateAI ? 120 : 0);
+  }
+
+  /** Animate an AI army's move if the human can see any part of it. */
+  private async showAIMove(armyId: number, plane: PlaneId, tiles: number[]) {
+    if (!this.animateAI || plane !== this.view.current || !tiles.length) return;
+    const vis = this.me.visible[plane];
+    if (!tiles.some((t) => vis[t]) && !this.view.revealMap) return;
+    // The marker (if it was visible) still stands at the old position.
+    await this.view.animateMove(armyId, plane, tiles);
+    this.view.updateFog();
+    this.view.sync();
   }
 
   /** Armies with a remembered destination keep walking at turn start. */

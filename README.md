@@ -28,7 +28,7 @@ original setting built around **planar travel**.
 - **Tactical battles** on themed hex battlefields: zone of control, charge,
   first strike, ranged fall-off, healers, terrain cover, city defences,
   combat spells, retreat — or auto-resolve with the same rules engine.
-- **Magic**: seven threads, 25 spells, research, mana and casting skill,
+- **Magic**: seven threads, 24 spells, research, mana and casting skill,
   summons, buffs, damage spells, strategic spells.
 - **Rival Ascendants** driven by a strategic AI that expands, explores across
   planes, garrisons, conquers and casts.

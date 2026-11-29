@@ -45,7 +45,7 @@ export class App {
     this.engine = new Engine(canvas, storedQuality());
     this.hooks = {
       newGame: (o) => this.newGame(o),
-      load: (s) => this.startSession(s),
+      load: (s) => this.withLoading('Restoring the Loom…', () => this.startSession(s)),
       quality: () => this.engine.quality,
       setQuality: (q) => {
         this.engine.setQuality(q);
@@ -98,8 +98,20 @@ export class App {
   }
 
   private newGame(o: NewGameOptions) {
-    const state = createGame(o);
-    this.startSession(state);
+    this.withLoading('Weaving the planes…', () => this.startSession(createGame(o)));
+  }
+
+  /** Show a loading veil, then run heavy work on the next frame. */
+  withLoading(text: string, work: () => void) {
+    const veil = h('div', { class: 'loading-veil' }, h('div', { class: 'title' }, text));
+    this.ui.appendChild(veil);
+    requestAnimationFrame(() => setTimeout(() => {
+      try {
+        work();
+      } finally {
+        veil.remove();
+      }
+    }, 30));
   }
 
   // ───────────────────────── session ─────────────────────────
