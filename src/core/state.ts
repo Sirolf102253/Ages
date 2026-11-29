@@ -1,0 +1,192 @@
+/**
+ * State helpers: lookups, construction and removal of entities, events.
+ * Everything here is pure data manipulation on GameState.
+ */
+import { Grid } from './hex';
+import type { PlaneId } from './data/terrain';
+import { TERRAIN } from './data/terrain';
+import { unitDef, hasAbility, type UnitDef } from './data/units';
+import type { Army, City, GameEvent, GameState, Player, Unit } from './types';
+import { NEUTRAL } from './types';
+
+const gridCache = new WeakMap<GameState, Grid>();
+
+export function gridOf(state: GameState): Grid {
+  let g = gridCache.get(state);
+  if (!g) {
+    g = new Grid(state.width, state.height);
+    gridCache.set(state, g);
+  }
+  return g;
+}
+
+export function newId(state: GameState): number {
+  return state.nextId++;
+}
+
+export function terrainAt(state: GameState, plane: PlaneId, tile: number) {
+  return TERRAIN[state.planes[plane].terrain[tile]];
+}
+
+export function player(state: GameState, id: number): Player | undefined {
+  return state.players[id];
+}
+
+export function allArmies(state: GameState): Army[] {
+  return Object.values(state.armies);
+}
+
+export function allCities(state: GameState): City[] {
+  return Object.values(state.cities);
+}
+
+export function armiesAt(state: GameState, plane: PlaneId, tile: number): Army[] {
+  const out: Army[] = [];
+  for (const a of Object.values(state.armies)) if (a.plane === plane && a.tile === tile) out.push(a);
+  return out;
+}
+
+export function armyAt(state: GameState, plane: PlaneId, tile: number): Army | undefined {
+  for (const a of Object.values(state.armies)) if (a.plane === plane && a.tile === tile) return a;
+  return undefined;
+}
+
+export function cityAt(state: GameState, plane: PlaneId, tile: number): City | undefined {
+  for (const c of Object.values(state.cities)) if (c.plane === plane && c.tile === tile) return c;
+  return undefined;
+}
+
+export function siteAt(state: GameState, plane: PlaneId, tile: number) {
+  const sid = state.planes[plane].site[tile];
+  return sid >= 0 ? state.sites[sid] : undefined;
+}
+
+export function seamAt(state: GameState, plane: PlaneId, tile: number) {
+  return state.seams.find((s) => s.tile === tile && (s.planes[0] === plane || s.planes[1] === plane));
+}
+
+export function seamOtherPlane(seam: { planes: [PlaneId, PlaneId] }, from: PlaneId): PlaneId {
+  return seam.planes[0] === from ? seam.planes[1] : seam.planes[0];
+}
+
+export function armyUnits(state: GameState, army: Army): Unit[] {
+  return army.units.map((id) => state.units[id]).filter(Boolean);
+}
+
+export function armyDefs(state: GameState, army: Army): UnitDef[] {
+  return armyUnits(state, army).map((u) => unitDef(u.def));
+}
+
+export function armyHas(state: GameState, army: Army, ability: Parameters<typeof hasAbility>[1]): boolean {
+  return armyDefs(state, army).some((d) => hasAbility(d, ability));
+}
+
+export function armyAll(state: GameState, army: Army, ability: Parameters<typeof hasAbility>[1]): boolean {
+  const defs = armyDefs(state, army);
+  return defs.length > 0 && defs.every((d) => hasAbility(d, ability));
+}
+
+/** Movement left for the army as a whole (its slowest unit). */
+export function armyMoves(state: GameState, army: Army): number {
+  let m = Infinity;
+  for (const u of armyUnits(state, army)) m = Math.min(m, u.moves);
+  return m === Infinity ? 0 : m;
+}
+
+export function armyMaxMoves(state: GameState, army: Army): number {
+  let m = Infinity;
+  for (const u of armyUnits(state, army)) m = Math.min(m, unitMaxMoves(state, u));
+  return m === Infinity ? 0 : m;
+}
+
+export function unitMaxMoves(_state: GameState, u: Unit): number {
+  return unitDef(u.def).moves;
+}
+
+export function unitLevel(u: Unit): number {
+  if (u.xp >= 60) return 3;
+  if (u.xp >= 30) return 2;
+  if (u.xp >= 12) return 1;
+  return 0;
+}
+
+export const LEVEL_NAMES = ['Recruit', 'Veteran', 'Elite', 'Champion'];
+
+export function unitMaxHp(u: Unit): number {
+  const d = unitDef(u.def);
+  const lvl = unitLevel(u);
+  return d.hp + (lvl >= 2 ? 2 : 0) + (lvl >= 3 ? 2 : 0);
+}
+
+export function unitName(u: Unit): string {
+  return u.name ?? unitDef(u.def).name;
+}
+
+export function createUnit(state: GameState, defId: string, owner: number): Unit {
+  const d = unitDef(defId);
+  const u: Unit = { id: newId(state), def: defId, owner, hp: d.hp, xp: 0, moves: d.moves };
+  state.units[u.id] = u;
+  return u;
+}
+
+export function createArmy(state: GameState, owner: number, plane: PlaneId, tile: number, unitIds: number[] = []): Army {
+  const a: Army = { id: newId(state), owner, plane, tile, units: unitIds, crossedTurn: -1, dest: null, sleeping: false, guard: false };
+  state.armies[a.id] = a;
+  return a;
+}
+
+export function removeUnit(state: GameState, unitId: number): void {
+  const u = state.units[unitId];
+  if (!u) return;
+  delete state.units[unitId];
+  for (const a of Object.values(state.armies)) {
+    const i = a.units.indexOf(unitId);
+    if (i >= 0) {
+      a.units.splice(i, 1);
+      if (a.units.length === 0) delete state.armies[a.id];
+      break;
+    }
+  }
+  for (const p of state.players) {
+    if (p.ascendantId === unitId) p.ascendantId = null;
+  }
+}
+
+export function destroyArmy(state: GameState, armyId: number): void {
+  const a = state.armies[armyId];
+  if (!a) return;
+  for (const uid of [...a.units]) removeUnit(state, uid);
+  delete state.armies[armyId];
+}
+
+export function armyOfUnit(state: GameState, unitId: number): Army | undefined {
+  for (const a of Object.values(state.armies)) if (a.units.includes(unitId)) return a;
+  return undefined;
+}
+
+export function pushEvent(state: GameState, ev: Omit<GameEvent, 'turn'>): void {
+  state.events.push({ turn: state.turn, ...ev });
+  if (state.events.length > 400) state.events.splice(0, state.events.length - 400);
+}
+
+export function citiesOf(state: GameState, owner: number): City[] {
+  return Object.values(state.cities).filter((c) => c.owner === owner);
+}
+
+export function armiesOf(state: GameState, owner: number): Army[] {
+  return Object.values(state.armies).filter((a) => a.owner === owner);
+}
+
+export function isEnemy(a: number, b: number): boolean {
+  return a !== b; // everyone is at war (diplomacy is planned for later)
+}
+
+export function ownerName(state: GameState, owner: number): string {
+  if (owner === NEUTRAL) return 'Independent';
+  return state.players[owner]?.name ?? '?';
+}
+
+export function ascendantArmy(state: GameState, p: Player): Army | undefined {
+  if (p.ascendantId == null) return undefined;
+  return armyOfUnit(state, p.ascendantId);
+}

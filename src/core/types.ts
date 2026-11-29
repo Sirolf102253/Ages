@@ -1,0 +1,171 @@
+import type { RngState } from './rng';
+import type { PlaneId, TerrainId } from './data/terrain';
+import type { RaceId } from './data/races';
+import type { Thread } from './data/spells';
+
+export const NEUTRAL = -1;
+export const MAX_STACK = 8;
+export const TIDE_INTERVAL = 12;
+export const TIDE_WARNING = 2;
+export const UNBOUND_TURNS = 4;
+
+export interface PlaneState {
+  id: PlaneId;
+  terrain: TerrainId[];
+  /** Site id at tile or -1. */
+  site: number[];
+}
+
+export type QueueItem = { kind: 'unit'; id: string } | { kind: 'building'; id: string };
+
+export interface City {
+  id: number;
+  name: string;
+  owner: number;
+  plane: PlaneId;
+  tile: number;
+  race: RaceId;
+  pop: number;
+  buildings: string[];
+  queue: QueueItem[];
+  stored: number;
+  founded: number;
+  conqueredTurn: number;
+  isCapital: boolean;
+  /** Consecutive turns with critical unrest. */
+  riot: number;
+}
+
+export interface Army {
+  id: number;
+  owner: number;
+  plane: PlaneId;
+  tile: number;
+  units: number[];
+  /** Turn on which this army last crossed a Seam (can't cross twice in a turn). */
+  crossedTurn: number;
+  /** Queued multi-turn destination (same plane). */
+  dest: number | null;
+  /** Skip in "next army" cycling until woken. */
+  sleeping: boolean;
+  /** Neutral guard armies stay put. */
+  guard: boolean;
+}
+
+export interface Unit {
+  id: number;
+  def: string;
+  owner: number;
+  hp: number;
+  xp: number;
+  moves: number;
+  /** Display name override (the Ascendant). */
+  name?: string;
+  /** Race for appearance (Ascendant). */
+  race?: RaceId;
+}
+
+export type SiteKind = 'wellspring' | 'mine' | 'ruin' | 'shrine';
+
+export interface Site {
+  id: number;
+  kind: SiteKind;
+  name: string;
+  plane: PlaneId;
+  tile: number;
+  owner: number;
+  looted: boolean;
+  /** Strength level of guardians, 0 = none. */
+  level: number;
+  thread?: Thread;
+  /** Per-turn yield for wellspring/mine. */
+  yield: number;
+}
+
+export interface Seam {
+  id: number;
+  tile: number;
+  planes: [PlaneId, PlaneId];
+  anchored: boolean;
+  /** Will close at the next Weave Tide. */
+  closing: boolean;
+}
+
+export interface PlayerAIMemory {
+  /** army id → role */
+  roles: Record<number, string>;
+  /** army id → target key */
+  targets: Record<number, string>;
+  aggression: number;
+}
+
+export interface Player {
+  id: number;
+  name: string;
+  title: string;
+  race: RaceId;
+  color: number;
+  isAI: boolean;
+  alive: boolean;
+  gold: number;
+  mana: number;
+  taxRate: number;
+  threads: Record<Thread, number>;
+  knownSpells: string[];
+  researching: string | null;
+  research: number;
+  castingSkill: number;
+  castingLeft: number;
+  ascendantId: number | null;
+  /** Turns until the Ascendant re-forms; 0 when present. */
+  unbound: number;
+  capitalId: number | null;
+  explored: number[][];
+  visible: number[][];
+  /** Tiles temporarily revealed (Farsight) until next turn: plane → tiles. */
+  revealed: number[][];
+  ai: PlayerAIMemory | null;
+  /** Last computed per-turn income for UI. */
+  income: { gold: number; mana: number; lore: number; upkeepGold: number; upkeepMana: number };
+}
+
+export interface GameEvent {
+  turn: number;
+  /** Player who should be notified; -1 = everyone. */
+  to: number;
+  kind:
+    | 'info' | 'city-founded' | 'city-captured' | 'city-lost' | 'city-grew' | 'built' | 'trained'
+    | 'research' | 'battle' | 'tide-warning' | 'tide' | 'site' | 'unbound' | 'reformed'
+    | 'eliminated' | 'victory' | 'revolt' | 'desertion' | 'spell';
+  text: string;
+  plane?: PlaneId;
+  tile?: number;
+}
+
+export interface GameSettings {
+  mapWidth: number;
+  mapHeight: number;
+  difficulty: 0 | 1 | 2;
+}
+
+export interface GameState {
+  version: number;
+  seed: number;
+  rng: RngState;
+  width: number;
+  height: number;
+  planes: PlaneState[];
+  players: Player[];
+  cities: Record<number, City>;
+  armies: Record<number, Army>;
+  units: Record<number, Unit>;
+  sites: Record<number, Site>;
+  seams: Seam[];
+  nextId: number;
+  turn: number;
+  currentPlayer: number;
+  nextTide: number;
+  events: GameEvent[];
+  winner: number | null;
+  settings: GameSettings;
+}

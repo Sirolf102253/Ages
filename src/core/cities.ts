@@ -1,0 +1,148 @@
+import { BUILDINGS, BUILDING_ORDER, cityTier, type BuildingDef } from './data/buildings';
+import { RACES, type RaceId } from './data/races';
+import { TERRAIN, type PlaneId } from './data/terrain';
+import { raceUnits, unitDef, type UnitDef } from './data/units';
+import { pick } from './rng';
+import { allCities, cityAt, gridOf, newId, pushEvent, seamAt, siteAt } from './state';
+import type { City, GameState, QueueItem } from './types';
+import { NEUTRAL } from './types';
+
+export const MIN_CITY_DISTANCE = 4;
+
+export function hasBuilding(city: City, id: string): boolean {
+  if (city.buildings.includes(id)) return true;
+  // An upgrade counts as having its predecessor.
+  for (const b of city.buildings) if (BUILDINGS[b]?.replaces === id) return true;
+  return false;
+}
+
+export function buildingProblem(city: City, id: string): string | null {
+  const b = BUILDINGS[id];
+  if (!b) return 'Unknown building';
+  if (hasBuilding(city, id)) return 'Already built';
+  if (city.queue.some((q) => q.kind === 'building' && q.id === id)) return 'Already queued';
+  for (const r of b.requires) if (!hasBuilding(city, r) && !city.queue.some((q) => q.kind === 'building' && q.id === r)) return `Requires ${BUILDINGS[r].name}`;
+  if (cityTier(city.pop) < b.tier) return `Requires a larger city`;
+  return null;
+}
+
+export function availableBuildings(city: City): BuildingDef[] {
+  return BUILDING_ORDER.map((id) => BUILDINGS[id]).filter((b) => buildingProblem(city, b.id) === null);
+}
+
+export function unitProblem(city: City, def: UnitDef): string | null {
+  for (const r of def.requires) if (!hasBuilding(city, r)) return `Requires ${BUILDINGS[r].name}`;
+  if (def.abilities.includes('settler') && city.pop < 2) return 'Requires 2k population';
+  return null;
+}
+
+export function cityUnitOptions(city: City): { def: UnitDef; problem: string | null }[] {
+  return raceUnits(city.race).map((def) => ({ def, problem: unitProblem(city, def) }));
+}
+
+export function itemCost(item: QueueItem): number {
+  return item.kind === 'unit' ? unitDef(item.id).cost : BUILDINGS[item.id].cost;
+}
+
+export function itemName(item: QueueItem, race: RaceId): string {
+  if (item.kind === 'unit') return unitDef(item.id).name;
+  return RACES[race].buildingNames[item.id] ?? BUILDINGS[item.id].name;
+}
+
+export function settleProblem(state: GameState, plane: PlaneId, tile: number): string | null {
+  const t = TERRAIN[state.planes[plane].terrain[tile]];
+  if (!t.settle) return `Cannot build a city on ${t.name}`;
+  if (cityAt(state, plane, tile)) return 'A city is already here';
+  if (siteAt(state, plane, tile)) return 'A site occupies this hex';
+  if (seamAt(state, plane, tile)) return 'Cannot build on a Seam';
+  const grid = gridOf(state);
+  for (const c of allCities(state)) {
+    if (c.plane === plane && grid.distance(c.tile, tile) < MIN_CITY_DISTANCE) return `Too close to ${c.name}`;
+  }
+  return null;
+}
+
+export function newCityName(state: GameState, race: RaceId): string {
+  const used = new Set(allCities(state).map((c) => c.name));
+  const free = RACES[race].cityNames.filter((n) => !used.has(n));
+  if (free.length) return pick(state.rng, free);
+  let i = 2;
+  const base = pick(state.rng, RACES[race].cityNames);
+  while (used.has(`${base} ${roman(i)}`)) i++;
+  return `${base} ${roman(i)}`;
+}
+
+function roman(n: number): string {
+  const r: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let s = '';
+  for (const [v, l] of r) while (n >= v) {
+    s += l;
+    n -= v;
+  }
+  return s;
+}
+
+export function createCity(
+  state: GameState,
+  opts: { owner: number; race: RaceId; plane: PlaneId; tile: number; pop: number; capital?: boolean; name?: string; buildings?: string[] },
+): City {
+  const city: City = {
+    id: newId(state),
+    name: opts.name ?? newCityName(state, opts.race),
+    owner: opts.owner,
+    plane: opts.plane,
+    tile: opts.tile,
+    race: opts.race,
+    pop: opts.pop,
+    buildings: opts.buildings ?? [],
+    queue: [],
+    stored: 0,
+    founded: state.turn,
+    conqueredTurn: -1,
+    isCapital: !!opts.capital,
+    riot: 0,
+  };
+  state.cities[city.id] = city;
+  if (opts.capital && opts.owner !== NEUTRAL) state.players[opts.owner].capitalId = city.id;
+  return city;
+}
+
+/** Change city ownership (conquest or revolt). */
+export function transferCity(state: GameState, city: City, newOwner: number): void {
+  const old = city.owner;
+  if (old !== NEUTRAL) {
+    const op = state.players[old];
+    if (op.capitalId === city.id) {
+      op.capitalId = null;
+      city.isCapital = false;
+      // Promote the largest remaining city.
+      const rest = allCities(state).filter((c) => c.owner === old && c.id !== city.id).sort((a, b) => b.pop - a.pop);
+      if (rest[0]) {
+        rest[0].isCapital = true;
+        op.capitalId = rest[0].id;
+        pushEvent(state, { to: old, kind: 'info', text: `${rest[0].name} is now your capital.`, plane: rest[0].plane, tile: rest[0].tile });
+      }
+    }
+  }
+  city.isCapital = false;
+  city.owner = newOwner;
+  city.queue = [];
+  city.stored = 0;
+  city.conqueredTurn = state.turn;
+  city.riot = 0;
+  if (newOwner !== NEUTRAL) {
+    const np = state.players[newOwner];
+    if (np.capitalId == null) {
+      city.isCapital = true;
+      np.capitalId = city.id;
+    }
+  }
+}
+
+export function destroyCity(state: GameState, city: City): void {
+  if (city.owner !== NEUTRAL) {
+    const p = state.players[city.owner];
+    if (p.capitalId === city.id) p.capitalId = null;
+  }
+  delete state.cities[city.id];
+}

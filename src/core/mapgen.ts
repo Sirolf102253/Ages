@@ -1,0 +1,559 @@
+/**
+ * New game creation: three-plane world generation, start positions, Seams,
+ * sites, neutral cities and guardians.
+ */
+import { Grid } from './hex';
+import { Noise2D } from './noise';
+import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
+import { PLANE_IDS, TERRAIN, type PlaneId, type TerrainId } from './data/terrain';
+import { RACES, RACE_IDS, type RaceId } from './data/races';
+import { THREADS, THREAD_INFO, type Thread } from './data/spells';
+import { raceUnits, settlerFor } from './data/units';
+import { createCity } from './cities';
+import { createArmy, createUnit, gridOf } from './state';
+import type { GameState, PlaneState, Player, Seam, Site, SiteKind } from './types';
+import { NEUTRAL, TIDE_INTERVAL } from './types';
+import { updateAllVision } from './vision';
+import { playerCastingSkill } from './economy';
+
+export interface PlayerSetup {
+  name: string;
+  race: RaceId;
+  isAI: boolean;
+  color: number;
+  threads: Partial<Record<Thread, number>>;
+}
+
+export interface NewGameOptions {
+  seed: number;
+  width?: number;
+  height?: number;
+  difficulty?: 0 | 1 | 2;
+  players: PlayerSetup[];
+}
+
+export const PLAYER_COLORS = [0x3a7bd5, 0xd0402a, 0xe0b020, 0x3aa860, 0xa040c0, 0x30c0c0];
+
+function smoothstep(a: number, b: number, x: number) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function edgeFalloff(grid: Grid, i: number, margin = 0.12) {
+  const nx = (grid.col(i) + 0.5) / grid.width;
+  const ny = (grid.row(i) + 0.5) / grid.height;
+  const d = Math.min(nx, 1 - nx, (ny) * 1.3, (1 - ny) * 1.3);
+  return smoothstep(0, margin, d);
+}
+
+function noiseCoord(grid: Grid, i: number, scale: number) {
+  const c = grid.center(i);
+  return { x: (c.x / grid.worldWidth()) * scale, y: (c.z / grid.worldWidth()) * scale };
+}
+
+function percentile(values: number[], p: number): number {
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length)))];
+}
+
+/** Connected components of tiles matching `pred`. */
+export function components(grid: Grid, pred: (i: number) => boolean): number[][] {
+  const seen = new Uint8Array(grid.size);
+  const out: number[][] = [];
+  for (let i = 0; i < grid.size; i++) {
+    if (seen[i] || !pred(i)) continue;
+    const comp: number[] = [];
+    const stack = [i];
+    seen[i] = 1;
+    while (stack.length) {
+      const c = stack.pop()!;
+      comp.push(c);
+      for (const n of grid.neighbors(c)) if (!seen[n] && pred(n)) {
+        seen[n] = 1;
+        stack.push(n);
+      }
+    }
+    out.push(comp);
+  }
+  return out.sort((a, b) => b.length - a.length);
+}
+
+function genVerdance(grid: Grid, seed: number): TerrainId[] {
+  const ne = new Noise2D(seed + 11);
+  const nm = new Noise2D(seed + 12);
+  const nt = new Noise2D(seed + 13);
+  const elev: number[] = [];
+  for (let i = 0; i < grid.size; i++) {
+    const p = noiseCoord(grid, i, 3.4);
+    let e = ne.fbm(p.x, p.y, 5) * 0.75 + ne.ridged(p.x * 0.7 + 9, p.y * 0.7, 3) * 0.35;
+    const f = edgeFalloff(grid, i, 0.16);
+    e = e * f + (f - 1) * 0.9;
+    elev.push(e);
+  }
+  const sea = percentile(elev, 0.3);
+  const landElev = elev.filter((e) => e > sea);
+  const mountainLvl = percentile(landElev, 0.92);
+  const hillLvl = percentile(landElev, 0.78);
+  const swampLvl = percentile(landElev, 0.1);
+  const out: TerrainId[] = new Array(grid.size);
+  for (let i = 0; i < grid.size; i++) {
+    const e = elev[i];
+    if (e <= sea) {
+      out[i] = 'ocean';
+      continue;
+    }
+    const p = noiseCoord(grid, i, 4.5);
+    const m = nm.fbm(p.x + 3, p.y - 7, 4);
+    const lat = Math.abs((grid.row(i) + 0.5) / grid.height - 0.5) * 2;
+    const temp = 1 - lat * 0.95 + nt.fbm(p.x * 0.6, p.y * 0.6, 3) * 0.3;
+    if (e >= mountainLvl) out[i] = 'mountain';
+    else if (e >= hillLvl) out[i] = temp < 0.2 ? 'tundra' : 'hills';
+    else if (temp < 0.2) out[i] = 'tundra';
+    else if (temp > 0.78 && m < -0.05) out[i] = 'desert';
+    else if (e < swampLvl && m > 0.15) out[i] = 'swamp';
+    else if (m > 0.1) out[i] = 'forest';
+    else if (m > -0.22) out[i] = 'grass';
+    else out[i] = 'plains';
+  }
+  for (let i = 0; i < grid.size; i++) {
+    if (out[i] !== 'ocean') continue;
+    if (grid.neighbors(i).some((n) => !TERRAIN[out[n]].water)) out[i] = 'shallows';
+  }
+  return out;
+}
+
+function genEmberdeep(grid: Grid, seed: number): TerrainId[] {
+  const no = new Noise2D(seed + 21);
+  const nr = new Noise2D(seed + 22);
+  const nc = new Noise2D(seed + 23);
+  const nf = new Noise2D(seed + 24);
+  let open = new Uint8Array(grid.size);
+  for (let i = 0; i < grid.size; i++) {
+    const p = noiseCoord(grid, i, 5.5);
+    const v = no.fbm(p.x, p.y, 4) + 0.12;
+    const f = edgeFalloff(grid, i, 0.08);
+    open[i] = v * f - (1 - f) > 0 ? 1 : 0;
+  }
+  for (let iter = 0; iter < 2; iter++) {
+    const next = new Uint8Array(grid.size);
+    for (let i = 0; i < grid.size; i++) {
+      let c = open[i];
+      const nb = grid.neighbors(i);
+      for (const n of nb) c += open[n];
+      next[i] = c >= 4 ? 1 : 0;
+      if (nb.length < 6) next[i] = 0;
+    }
+    open = next;
+  }
+  // Connect caverns: tunnel every sizeable component to the main one.
+  let comps = components(grid, (i) => open[i] === 1);
+  const main = new Set(comps[0] ?? []);
+  for (let k = 1; k < comps.length; k++) {
+    const comp = comps[k];
+    if (comp.length < 6) {
+      for (const t of comp) open[t] = 0;
+      continue;
+    }
+    let best = Infinity;
+    let a = comp[0];
+    let b = comp[0];
+    for (const t of comp) for (const m of main) {
+      const d = grid.distance(t, m);
+      if (d < best) {
+        best = d;
+        a = t;
+        b = m;
+      }
+    }
+    for (const t of grid.line(a, b)) {
+      open[t] = 1;
+      main.add(t);
+    }
+    for (const t of comp) main.add(t);
+  }
+  comps = components(grid, (i) => open[i] === 1);
+  const out: TerrainId[] = new Array(grid.size);
+  for (let i = 0; i < grid.size; i++) {
+    if (!open[i]) {
+      out[i] = 'bedrock';
+      continue;
+    }
+    const p = noiseCoord(grid, i, 4);
+    const river = nr.ridged(p.x * 1.3, p.y * 1.3, 3);
+    if (river > 0.84) out[i] = 'magma';
+    else if (nc.fbm(p.x * 1.5, p.y * 1.5, 3) > 0.38) out[i] = 'crystal';
+    else if (nf.fbm(p.x * 1.2 + 5, p.y * 1.2, 3) > 0.22) out[i] = 'fungal';
+    else out[i] = 'cavern';
+  }
+  return out;
+}
+
+function genSkein(grid: Grid, seed: number): TerrainId[] {
+  const ni = new Noise2D(seed + 31);
+  const ns = new Noise2D(seed + 32);
+  const ng = new Noise2D(seed + 33);
+  const nc = new Noise2D(seed + 34);
+  const land = new Uint8Array(grid.size);
+  for (let i = 0; i < grid.size; i++) {
+    const p = noiseCoord(grid, i, 4.2);
+    const v = ni.fbm(p.x, p.y, 4) + 0.12;
+    const f = edgeFalloff(grid, i, 0.1);
+    land[i] = v * f - (1 - f) > 0.02 ? 1 : 0;
+  }
+  for (const comp of components(grid, (i) => land[i] === 1)) if (comp.length < 6) for (const t of comp) land[t] = 0;
+  const out: TerrainId[] = new Array(grid.size);
+  for (let i = 0; i < grid.size; i++) {
+    if (!land[i]) {
+      out[i] = 'void';
+      continue;
+    }
+    const p = noiseCoord(grid, i, 5);
+    const interior = grid.neighbors(i).every((n) => land[n]);
+    if (interior && ns.ridged(p.x, p.y, 3) > 0.8) out[i] = 'shardspire';
+    else if (ng.fbm(p.x + 2, p.y, 3) > 0.22) out[i] = 'aethergrove';
+    else if (nc.fbm(p.x, p.y + 4, 3) > 0.3) out[i] = 'cloudmoor';
+    else out[i] = 'starglass';
+  }
+  return out;
+}
+
+function walkable(t: TerrainId) {
+  return TERRAIN[t].move != null;
+}
+
+interface Placement {
+  plane: PlaneId;
+  tile: number;
+}
+
+function placeCapitals(state: GameState, rng: RngState): Placement[] {
+  const grid = gridOf(state);
+  const placed: Placement[] = [];
+  for (const p of state.players) {
+    const plane = RACES[p.race].plane;
+    const terr = state.planes[plane].terrain;
+    const comps = components(grid, (i) => walkable(terr[i]));
+    const big = new Set<number>();
+    for (const c of comps) if (c.length >= 25) for (const t of c) big.add(t);
+    let best = -Infinity;
+    let bestTile = -1;
+    const candidates = shuffle(rng, [...big]);
+    for (const t of candidates.slice(0, 600)) {
+      if (!TERRAIN[terr[t]].settle) continue;
+      const col = grid.col(t);
+      const row = grid.row(t);
+      if (col < 3 || row < 3 || col >= grid.width - 3 || row >= grid.height - 3) continue;
+      const around = grid.within(t, 2);
+      if (around.some((n) => !walkable(terr[n]) && TERRAIN[terr[n]].id !== 'shallows')) {
+        // allow some, but penalise
+      }
+      let food = 0;
+      let walk = 0;
+      for (const n of around) {
+        food += TERRAIN[terr[n]].food;
+        if (walkable(terr[n])) walk++;
+      }
+      let minD = 99;
+      for (const q of placed) {
+        const d = grid.distance(q.tile, t) + (q.plane === plane ? 0 : 6);
+        minD = Math.min(minD, d);
+      }
+      const score = food * 0.6 + walk * 1.2 + Math.min(minD, 30) * 3 + rand(rng);
+      if (score > best) {
+        best = score;
+        bestTile = t;
+      }
+    }
+    if (bestTile < 0) bestTile = [...big][0] ?? 0;
+    placed.push({ plane, tile: bestTile });
+  }
+  return placed;
+}
+
+function seamOk(state: GameState, tile: number, a: PlaneId, b: PlaneId, avoid: Placement[]): boolean {
+  const grid = gridOf(state);
+  for (const pl of [a, b]) {
+    const t = state.planes[pl].terrain[tile];
+    if (!walkable(t) || TERRAIN[t].id === 'magma') return false;
+    if (grid.neighbors(tile).filter((n) => walkable(state.planes[pl].terrain[n])).length < 3) return false;
+  }
+  for (const s of state.seams) if (grid.distance(s.tile, tile) < 4) return false;
+  for (const p of avoid) if ((p.plane === a || p.plane === b) && grid.distance(p.tile, tile) < 3) return false;
+  return true;
+}
+
+export function placeSeam(state: GameState, rng: RngState, a: PlaneId, b: PlaneId, anchored: boolean, avoid: Placement[], near?: Placement, nearRange: [number, number] = [4, 8]): Seam | null {
+  const grid = gridOf(state);
+  let candidates: number[];
+  if (near) {
+    candidates = [];
+    for (let r = nearRange[0]; r <= nearRange[1]; r++) candidates.push(...grid.ring(near.tile, r));
+  } else {
+    candidates = Array.from({ length: grid.size }, (_, i) => i);
+  }
+  shuffle(rng, candidates);
+  for (const t of candidates) {
+    if (!seamOk(state, t, a, b, avoid)) continue;
+    if (state.planes[a].site[t] >= 0 || state.planes[b].site[t] >= 0) continue;
+    const s: Seam = { id: state.nextId++, tile: t, planes: [a, b], anchored, closing: false };
+    state.seams.push(s);
+    return s;
+  }
+  return null;
+}
+
+const RUIN_NAMES: Record<PlaneId, string[]> = {
+  0: ['Fallen Watchtower', 'Barrow of Kings', 'Sunken Abbey', 'Hollow Keep', 'Witchwood Circle', 'Broken Aqueduct', 'Drowned Chapel'],
+  1: ['Sealed Vault', 'Abandoned Delve', 'Wyrm Hoard', 'Shattered Forge', 'Echoing Tomb', 'Glasswork Ruins'],
+  2: ['Shattered Observatory', 'Drifting Reliquary', 'Starfall Crater', 'Moth Cathedral', 'Silent Lighthouse', 'Comet Shrine'],
+};
+const MINE_NAMES: Record<PlaneId, string[]> = {
+  0: ['Gilded Vein', 'Silver Lode', 'Copper Hollow'],
+  1: ['Mithril Seam', 'Gemstone Grotto', 'Deep Lode'],
+  2: ['Starglass Quarry', 'Comet-Iron Field', 'Prism Shoal'],
+};
+const WELL_THREADS: Record<PlaneId, Thread[]> = {
+  0: ['bloom', 'tide', 'gale', 'stone'],
+  1: ['ember', 'stone', 'dusk'],
+  2: ['weave', 'gale', 'dusk', 'tide'],
+};
+
+const GUARDS: Record<PlaneId, Record<number, string[][]>> = {
+  0: {
+    1: [['mon_wolf', 'mon_wolf'], ['mon_brigand', 'mon_brigand', 'mon_wolf']],
+    2: [['mon_brigand', 'mon_brigand', 'mon_wraith'], ['mon_wolf', 'mon_wolf', 'mon_wolf', 'mon_wraith']],
+    3: [['mon_giant', 'mon_brigand', 'mon_brigand', 'mon_wolf'], ['mon_giant', 'mon_wraith', 'mon_wraith']],
+    4: [['mon_wyrm', 'mon_wraith', 'mon_wolf', 'mon_wolf']],
+  },
+  1: {
+    1: [['mon_spider', 'mon_spider'], ['mon_spider', 'mon_brigand']],
+    2: [['mon_spider', 'mon_spider', 'mon_flame'], ['mon_flame', 'mon_spider', 'mon_spider']],
+    3: [['mon_flame', 'mon_flame', 'mon_spider', 'mon_spider'], ['mon_giant', 'mon_flame', 'mon_spider']],
+    4: [['mon_wyrm', 'mon_flame', 'mon_flame']],
+  },
+  2: {
+    1: [['mon_wisp', 'mon_wisp'], ['mon_wisp', 'mon_wisp', 'mon_wisp']],
+    2: [['mon_wisp', 'mon_wisp', 'mon_wraith'], ['mon_wraith', 'mon_wraith']],
+    3: [['mon_shardling', 'mon_wisp', 'mon_wisp', 'mon_wraith'], ['mon_shardling', 'mon_wraith', 'mon_wisp']],
+    4: [['mon_wyrm', 'mon_shardling', 'mon_wisp']],
+  },
+};
+
+export function spawnGuards(state: GameState, plane: PlaneId, tile: number, level: number) {
+  if (level <= 0) return null;
+  const opts = GUARDS[plane][Math.min(4, level)];
+  const comp = pick(state.rng, opts);
+  const units = comp.map((d) => createUnit(state, d, NEUTRAL).id);
+  const a = createArmy(state, NEUTRAL, plane, tile, units);
+  a.guard = true;
+  return a;
+}
+
+function placeSites(state: GameState, rng: RngState, capitals: Placement[]) {
+  const grid = gridOf(state);
+  const taken: Placement[] = [...capitals];
+  const okTile = (plane: PlaneId, t: number, minSep: number) => {
+    const terr = state.planes[plane].terrain;
+    if (!walkable(terr[t]) || terr[t] === 'magma') return false;
+    if (state.planes[plane].site[t] >= 0) return false;
+    if (state.seams.some((s) => s.tile === t && s.planes.includes(plane))) return false;
+    for (const p of taken) {
+      if (p.plane !== plane) continue;
+      const d = grid.distance(p.tile, t);
+      const isCap = capitals.some((c) => c.plane === plane && c.tile === p.tile);
+      if (d < (isCap ? 5 : minSep)) return false;
+    }
+    return true;
+  };
+  const capDist = (plane: PlaneId, t: number) => {
+    let d = 99;
+    for (const c of capitals) if (c.plane === plane) d = Math.min(d, grid.distance(c.tile, t));
+    return d;
+  };
+  const levelFor = (plane: PlaneId, t: number) => {
+    const d = capDist(plane, t);
+    if (d <= 7) return 1;
+    if (d <= 11) return randInt(rng, 1, 2);
+    if (d <= 16) return randInt(rng, 2, 3);
+    return randInt(rng, 2, 4);
+  };
+  const scale = (state.width * state.height) / (44 * 30);
+  for (const plane of PLANE_IDS) {
+    const all = shuffle(rng, Array.from({ length: grid.size }, (_, i) => i));
+    const add = (kind: SiteKind, count: number) => {
+      let placed = 0;
+      for (const t of all) {
+        if (placed >= count) break;
+        if (!okTile(plane, t, 3)) continue;
+        let level = levelFor(plane, t);
+        let name = '';
+        let thread: Thread | undefined;
+        let yld = 0;
+        if (kind === 'wellspring') {
+          thread = pick(rng, WELL_THREADS[plane]);
+          name = `${THREAD_INFO[thread].name} Wellspring`;
+          yld = 3 + Math.min(3, level);
+        } else if (kind === 'mine') {
+          name = pick(rng, MINE_NAMES[plane]);
+          yld = 3 + Math.min(3, level);
+          level = Math.max(1, level - 1);
+        } else if (kind === 'shrine') {
+          name = pick(rng, ['Loomstone', 'Oracle Stone', 'Thread-Henge']);
+          yld = 2 + Math.min(2, level);
+        } else {
+          name = pick(rng, RUIN_NAMES[plane]);
+        }
+        const site: Site = { id: state.nextId++, kind, name, plane, tile: t, owner: NEUTRAL, looted: false, level, thread, yield: yld };
+        state.sites[site.id] = site;
+        state.planes[plane].site[t] = site.id;
+        spawnGuards(state, plane, t, level);
+        taken.push({ plane, tile: t });
+        placed++;
+      }
+    };
+    add('wellspring', Math.round(4 * scale));
+    add('mine', Math.round(3 * scale));
+    add('shrine', Math.round(2 * scale));
+    add('ruin', Math.round(6 * scale));
+
+    // Independent cities of the plane's native races.
+    const natives = RACE_IDS.filter((r) => RACES[r].plane === plane);
+    let cities = 0;
+    for (const t of all) {
+      if (cities >= Math.round(3 * scale)) break;
+      if (!okTile(plane, t, 5) || !TERRAIN[state.planes[plane].terrain[t]].settle) continue;
+      if (capDist(plane, t) < 8) continue;
+      const race = pick(rng, natives);
+      const c = createCity(state, { owner: NEUTRAL, race, plane, tile: t, pop: 2 + rand(rng) * 3, buildings: ['palisade', 'barracks'] });
+      const units = raceUnits(race).filter((u) => u.tier === 1 && !u.abilities.includes('settler'));
+      const n = randInt(rng, 2, 4);
+      const ids: number[] = [];
+      for (let k = 0; k < n; k++) ids.push(createUnit(state, pick(rng, units).id, NEUTRAL).id);
+      const a = createArmy(state, NEUTRAL, plane, c.tile, ids);
+      a.guard = true;
+      taken.push({ plane, tile: t });
+      cities++;
+    }
+  }
+}
+
+export function emptyThreads(): Record<Thread, number> {
+  const t = {} as Record<Thread, number>;
+  for (const th of THREADS) t[th] = 0;
+  return t;
+}
+
+export function createGame(opts: NewGameOptions): GameState {
+  const width = opts.width ?? 44;
+  const height = opts.height ?? 30;
+  const rng = makeRng(opts.seed);
+  const grid = new Grid(width, height);
+  const n = grid.size;
+  const planes: PlaneState[] = [
+    { id: 0, terrain: genVerdance(grid, opts.seed), site: new Array(n).fill(-1) },
+    { id: 1, terrain: genEmberdeep(grid, opts.seed), site: new Array(n).fill(-1) },
+    { id: 2, terrain: genSkein(grid, opts.seed), site: new Array(n).fill(-1) },
+  ];
+  const state: GameState = {
+    version: 1,
+    seed: opts.seed,
+    rng,
+    width,
+    height,
+    planes,
+    players: [],
+    cities: {},
+    armies: {},
+    units: {},
+    sites: {},
+    seams: [],
+    nextId: 1,
+    turn: 1,
+    currentPlayer: 0,
+    nextTide: TIDE_INTERVAL,
+    events: [],
+    winner: null,
+    settings: { mapWidth: width, mapHeight: height, difficulty: opts.difficulty ?? 1 },
+  };
+
+  opts.players.forEach((ps, i) => {
+    const threads = emptyThreads();
+    for (const [k, v] of Object.entries(ps.threads)) threads[k as Thread] = v ?? 0;
+    const p: Player = {
+      id: i,
+      name: ps.name,
+      title: pick(rng, RACES[ps.race].ascendantTitles),
+      race: ps.race,
+      color: ps.color,
+      isAI: ps.isAI,
+      alive: true,
+      gold: 120,
+      mana: 40,
+      taxRate: 1,
+      threads,
+      knownSpells: ['arcane_bolt'],
+      researching: null,
+      research: 0,
+      castingSkill: 20,
+      castingLeft: 20,
+      ascendantId: null,
+      unbound: 0,
+      capitalId: null,
+      explored: PLANE_IDS.map(() => new Array(n).fill(0)),
+      visible: PLANE_IDS.map(() => new Array(n).fill(0)),
+      revealed: PLANE_IDS.map(() => []),
+      ai: ps.isAI ? { roles: {}, targets: {}, aggression: 0.5 + rand(rng) * 0.5 } : null,
+      income: { gold: 0, mana: 0, lore: 0, upkeepGold: 0, upkeepMana: 0 },
+    };
+    state.players.push(p);
+  });
+
+  const capitals = placeCapitals(state, rng);
+
+  // Anchored Seams near each capital so every empire can reach another plane.
+  capitals.forEach((cap) => {
+    const other: PlaneId = cap.plane === 0 ? 1 : 0;
+    placeSeam(state, rng, cap.plane, other, true, capitals, cap, [4, 7]) ?? placeSeam(state, rng, cap.plane, other, true, capitals, cap, [4, 12]);
+    if (cap.plane === 0) placeSeam(state, rng, 0, 2, true, capitals, cap, [6, 10]);
+  });
+  const scale = (width * height) / (44 * 30);
+  const extra: [PlaneId, PlaneId, boolean][] = [
+    [0, 1, true], [0, 2, true], [1, 2, true],
+    [0, 1, false], [0, 1, false], [0, 2, false], [0, 2, false], [0, 2, false], [1, 2, false], [1, 2, false],
+  ];
+  for (const [a, b, anch] of extra) {
+    const reps = anch ? 1 : Math.max(1, Math.round(scale));
+    for (let k = 0; k < reps; k++) placeSeam(state, rng, a, b, anch, capitals);
+  }
+
+  placeSites(state, rng, capitals);
+
+  // Capitals and starting forces.
+  state.players.forEach((p, i) => {
+    const cap = capitals[i];
+    // Clear any guard that landed on the capital tile (shouldn't happen).
+    const city = createCity(state, { owner: p.id, race: p.race, plane: cap.plane, tile: cap.tile, pop: 4, capital: true, buildings: ['barracks', 'palisade'] });
+    city.founded = 0;
+    const asc = createUnit(state, 'ascendant', p.id);
+    asc.name = p.name;
+    asc.race = p.race;
+    p.ascendantId = asc.id;
+    const roster = raceUnits(p.race);
+    const melee = roster.find((u) => u.tier === 1 && !u.ranged && !u.abilities.includes('settler'))!;
+    const ranged = roster.find((u) => u.tier === 1 && u.ranged)!;
+    const ids = [asc.id, createUnit(state, melee.id, p.id).id, createUnit(state, melee.id, p.id).id, createUnit(state, ranged.id, p.id).id];
+    createArmy(state, p.id, cap.plane, cap.tile, ids);
+    const settler = createUnit(state, settlerFor(p.race).id, p.id);
+    const spot =
+      gridOf(state)
+        .neighbors(cap.tile)
+        .find((t) => walkable(state.planes[cap.plane].terrain[t]) && state.planes[cap.plane].site[t] < 0 && !state.seams.some((s) => s.tile === t)) ?? cap.tile;
+    createArmy(state, p.id, cap.plane, spot, [settler.id]);
+    city.queue.push({ kind: 'unit', id: melee.id });
+    p.castingSkill = playerCastingSkill(state, p);
+    p.castingLeft = p.castingSkill;
+  });
+
+  updateAllVision(state);
+  return state;
+}
