@@ -8,12 +8,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash2 } from '../core/rng';
-import { RACES, type Headgear, type RaceId } from '../core/data/races';
+import { RACES, type CityStyle, type Headgear, type RaceId } from '../core/data/races';
 import { cityTier } from '../core/data/buildings';
 import { THREAD_INFO } from '../core/data/spells';
 import { unitDef, type ModelSpec } from '../core/data/units';
 import type { City, Site } from '../core/types';
 import { figureAssetsReady, figurePart, type FigurePart, type PartPiece } from './figureAssets';
+import { surfaceTexture, type SurfaceKind } from './textures';
 
 // ───────────────────────── materials ─────────────────────────
 
@@ -26,9 +27,11 @@ const matCache = new Map<string, THREE.MeshStandardMaterial>();
  */
 const WEATHER_VERT = /* glsl */ `
 varying vec3 vWeatherP;
+varying vec3 vWeatherN;
 varying float vLocalY;`;
 const WEATHER_FRAG = /* glsl */ `
 varying vec3 vWeatherP;
+varying vec3 vWeatherN;
 varying float vLocalY;
 float wHash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
 float wNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -51,6 +54,7 @@ function weather(sh: THREE.WebGLProgramParametersWithUniforms) {
       '#include <begin_vertex>',
       `#include <begin_vertex>
 vLocalY = position.y;
+vWeatherN = normalize(mat3(modelMatrix) * objectNormal);
 #ifdef USE_INSTANCING
 vWeatherP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
 #else
@@ -61,8 +65,50 @@ vWeatherP = (modelMatrix * vec4(position, 1.0)).xyz;
     .replace('#include <common>', `#include <common>${WEATHER_FRAG}`)
     .replace('#include <color_fragment>', `#include <color_fragment>${WEATHER_APPLY}`);
 }
-export function mat(color: number, o: { emissive?: number; ei?: number; metal?: number; rough?: number; opacity?: number; smooth?: boolean } = {}): THREE.MeshStandardMaterial {
-  const key = `${color}|${o.emissive ?? -1}|${o.ei ?? 1}|${o.metal ?? 0}|${o.rough ?? 0.7}|${o.opacity ?? 1}|${o.smooth ? 's' : 'f'}`;
+/**
+ * Photographic surface (brick, stone, slate…) sampled tri-planar in world
+ * space, normalised by its average colour so the material's own colour still
+ * decides the hue, with its normal map for relief.
+ */
+function surfaced(kind: SurfaceKind, scale: number) {
+  const t = surfaceTexture(kind);
+  return (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    weather(sh);
+    Object.assign(sh.uniforms, { tSurfC: { value: t.color }, tSurfN: { value: t.normal }, mSurf: { value: t.mean } });
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D tSurfC;
+uniform sampler2D tSurfN;
+uniform vec3 mSurf;
+vec3 gSurfB;`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  gSurfB = pow(abs(vWeatherN), vec3(4.0));
+  gSurfB /= gSurfB.x + gSurfB.y + gSurfB.z;
+  float k = ${scale.toFixed(3)};
+  vec3 tc = texture2D(tSurfC, vWeatherP.zy * k).rgb * gSurfB.x + texture2D(tSurfC, vWeatherP.xz * k).rgb * gSurfB.y + texture2D(tSurfC, vWeatherP.xy * k).rgb * gSurfB.z;
+  diffuseColor.rgb *= clamp(tc / mSurf, 0.0, 2.0);
+}`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  float k = ${scale.toFixed(3)};
+  vec2 nx = texture2D(tSurfN, vWeatherP.zy * k).xy * 2.0 - 1.0;
+  vec2 ny = texture2D(tSurfN, vWeatherP.xz * k).xy * 2.0 - 1.0;
+  vec2 nz = texture2D(tSurfN, vWeatherP.xy * k).xy * 2.0 - 1.0;
+  vec3 pw = vec3(0.0, nx.y, nx.x) * gSurfB.x + vec3(ny.x, 0.0, ny.y) * gSurfB.y + vec3(nz.x, nz.y, 0.0) * gSurfB.z;
+  normal = normalize(normal + (viewMatrix * vec4(pw, 0.0)).xyz * 0.7);
+}`,
+      );
+  };
+}
+
+export function mat(color: number, o: { emissive?: number; ei?: number; metal?: number; rough?: number; opacity?: number; smooth?: boolean; tex?: SurfaceKind; texScale?: number } = {}): THREE.MeshStandardMaterial {
+  const key = `${color}|${o.emissive ?? -1}|${o.ei ?? 1}|${o.metal ?? 0}|${o.rough ?? 0.7}|${o.opacity ?? 1}|${o.smooth ? 's' : 'f'}|${o.tex ?? ''}|${o.texScale ?? ''}`;
   let m = matCache.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
@@ -76,8 +122,14 @@ export function mat(color: number, o: { emissive?: number; ei?: number; metal?: 
       opacity: o.opacity ?? 1,
       depthWrite: (o.opacity ?? 1) >= 1,
     });
-    m.onBeforeCompile = weather;
-    m.customProgramCacheKey = () => 'weathered';
+    if (o.tex) {
+      const scale = o.texScale ?? 7;
+      m.onBeforeCompile = surfaced(o.tex, scale);
+      m.customProgramCacheKey = () => `weathered-${o.tex}-${scale}`;
+    } else {
+      m.onBeforeCompile = weather;
+      m.customProgramCacheKey = () => 'weathered';
+    }
     matCache.set(key, m);
   }
   return m;
@@ -941,14 +993,18 @@ const emit = (x: number, y: number, z: number, kind: Emitter['kind'], color?: nu
 
 const LAMP = 0xffd890;
 
+/** Photographic surfaces for each architecture's walls and roofs. */
+const WALL_TEX: Record<CityStyle, SurfaceKind> = { victorian: 'brick', teutonic: 'plaster', onion: 'plaster', ziggurat: 'stone', pyramid: 'stone', eldritch: 'stone' };
+const ROOF_TEX: Record<CityStyle, SurfaceKind> = { victorian: 'slate', teutonic: 'slate', onion: 'slate', ziggurat: 'stone', pyramid: 'stone', eldritch: 'slate' };
+
 function gableRoof(b: Builder, m: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, ry: number) {
   b.add(G.cyl(0, w * 0.72, d, 3).rotateZ(Math.PI / 2).scale(1, h / (w * 0.36), 1), m, x, y, z, 0, ry + Math.PI / 2);
 }
 
 function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: number, big: boolean) {
   const pal = RACES[race].palette;
-  const wall = mat(pal.wall);
-  const roof = mat(pal.roof);
+  const wall = mat(pal.wall, { tex: WALL_TEX[RACES[race].style], texScale: 3.5 });
+  const roof = mat(pal.roof, { tex: ROOF_TEX[RACES[race].style], texScale: 3.5 });
   const ry = Math.round(hash2(seed, 1) * 3) * (Math.PI / 6);
   const win = glowMat(LAMP, 1.6);
   switch (RACES[race].style) {
@@ -1016,8 +1072,8 @@ function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: 
 
 function keep(race: RaceId, b: Builder, k: number, tier: number) {
   const pal = RACES[race].palette;
-  const wall = mat(pal.wall);
-  const roof = mat(pal.roof);
+  const wall = mat(pal.wall, { tex: WALL_TEX[RACES[race].style], texScale: 3.5 });
+  const roof = mat(pal.roof, { tex: ROOF_TEX[RACES[race].style], texScale: 3.5 });
   const win = glowMat(LAMP, 1.8);
   switch (RACES[race].style) {
     case 'victorian': {
@@ -1124,7 +1180,7 @@ export function cityModel(city: City): THREE.Group {
   }
   const walls = city.buildings.includes('walls') ? 2 : city.buildings.includes('palisade') ? 1 : 0;
   if (walls) {
-    const wm = walls === 2 ? mat(0x8a847a) : mat(0x6a5a3a, { rough: 1 });
+    const wm = walls === 2 ? mat(0x8a847a, { tex: 'stone', texScale: 3.5 }) : mat(0x6a5a3a, { rough: 1, tex: 'planks', texScale: 3 });
     const R = 0.86;
     const segs = 12;
     for (let i = 0; i < segs; i++) {
@@ -1165,11 +1221,18 @@ export function cityModel(city: City): THREE.Group {
   EMIT = null;
   const g = b.build();
   g.userData.emitters = emitters;
-  const banner = bannerPole(city.owner === -1 ? 0x8a8a8a : city.owner, city.isCapital ? 1.05 : 0.8);
-  banner.position.set(0.2, 0.1, -0.16);
+  // Towns stand tall next to the miniatures: multi-storey terraces, real spires.
+  // (Surfaces are mapped in world space, so the stretch doesn't distort them.)
+  g.scale.y = CITY_HEIGHT;
+  const banner = bannerPole(city.owner === -1 ? 0x8a8a8a : city.owner, (city.isCapital ? 1.05 : 0.8) * 1.25);
+  banner.position.set(0.2, 0.1 / CITY_HEIGHT, -0.16);
+  banner.scale.y = 1 / CITY_HEIGHT;
   g.add(banner);
   return g;
 }
+
+/** Vertical scale of city models relative to unit figures. */
+export const CITY_HEIGHT = 1.6;
 
 // ───────────────────────── sites & rifts ─────────────────────────
 

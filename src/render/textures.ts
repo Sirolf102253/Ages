@@ -17,6 +17,10 @@ export interface GroundTexture {
 
 let cache: Record<GroundKind, GroundTexture> | null = null;
 
+/** Building surfaces, sampled tri-planar on city models. */
+export type SurfaceKind = 'brick' | 'stone' | 'slate' | 'plaster' | 'planks';
+const surfaces = new Map<SurfaceKind, GroundTexture>();
+
 function averageColor(img: CanvasImageSource, out: THREE.Vector3) {
   const c = document.createElement('canvas');
   c.width = c.height = 16;
@@ -34,6 +38,30 @@ function averageColor(img: CanvasImageSource, out: THREE.Vector3) {
   }
   const n = d.length / 4;
   out.set(Math.max(0.02, r / n), Math.max(0.02, g / n), Math.max(0.02, b / n));
+}
+
+function loadPair(name: string): GroundTexture {
+  const loader = new THREE.TextureLoader();
+  const base = `${import.meta.env.BASE_URL}textures/`;
+  const mean = new THREE.Vector3(0.25, 0.25, 0.25);
+  const color = loader.load(`${base}${name}_color.jpg`, (t) => averageColor(t.image as CanvasImageSource, mean));
+  color.colorSpace = THREE.SRGBColorSpace;
+  const normal = loader.load(`${base}${name}_normal.jpg`);
+  normal.colorSpace = THREE.NoColorSpace;
+  for (const t of [color, normal]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+  }
+  return { color, normal, mean };
+}
+
+export function surfaceTexture(kind: SurfaceKind): GroundTexture {
+  let t = surfaces.get(kind);
+  if (!t) {
+    t = loadPair(kind);
+    surfaces.set(kind, t);
+  }
+  return t;
 }
 
 export function groundTextures(): Record<GroundKind, GroundTexture> {

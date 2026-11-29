@@ -56,7 +56,9 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 - **Modern rendering**: continuous blended terrain with hex grid and fog of
   war, PBR lighting, soft shadows, bloom, animated water, instanced scenery,
   red-lit caverns, floating islands over a teal aether, procedural miniatures
-  and six city architectures. A cloud deck hides unexplored land, each world
+  and six city architectures. Unit figures, horses, the settlers' wagon,
+  trees and shrubs are modelled in Blender. Ground, brick, stone, slate,
+  stucco and timber use CC0 photo textures. A cloud deck hides unexplored land, each world
   has its own colour grade, and particles bring chimney smoke, Rift motes,
   muzzle flashes, shell bursts and spell trails, with camera shake and
   waving banners.

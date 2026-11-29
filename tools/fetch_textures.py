@@ -16,14 +16,19 @@ import zipfile
 from PIL import Image
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public' / 'textures'
-SIZE = 1024
 QUALITY = 86
 
-# game name -> ambientCG asset id
+# game name -> (ambientCG asset id, size)
 TEXTURES = {
-    'ground': 'Ground037',  # grass worn through to dirt
-    'dirt': 'Ground109',  # churned, trampled earth
-    'rock': 'Rock030',  # dark weathered rock
+    'ground': ('Ground037', 1024),  # grass worn through to dirt
+    'dirt': ('Ground109', 1024),  # churned, trampled earth
+    'rock': ('Rock030', 1024),  # dark weathered rock
+    # building surfaces (seen small, so half size)
+    'brick': ('Bricks105', 512),
+    'stone': ('Bricks113A', 512),
+    'slate': ('RoofingTiles003', 512),
+    'plaster': ('Plaster001', 512),
+    'planks': ('Planks037A', 512),
 }
 
 
@@ -36,13 +41,13 @@ def fetch(asset: str) -> zipfile.ZipFile:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, asset in TEXTURES.items():
+    for name, (asset, size) in TEXTURES.items():
         z = fetch(asset)
         for kind, suffix in (('color', 'Color'), ('normal', 'NormalGL')):
             member = next(n for n in z.namelist() if n.endswith(f'_{suffix}.jpg'))
             im = Image.open(io.BytesIO(z.read(member))).convert('RGB')
-            if im.size != (SIZE, SIZE):
-                im = im.resize((SIZE, SIZE), Image.LANCZOS)
+            if im.size != (size, size):
+                im = im.resize((size, size), Image.LANCZOS)
             path = OUT / f'{name}_{kind}.jpg'
             im.save(path, quality=QUALITY, optimize=True)
             print(f'{asset} {suffix} -> {path.relative_to(OUT.parent.parent)} ({path.stat().st_size // 1024} KB)')

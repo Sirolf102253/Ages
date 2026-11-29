@@ -356,7 +356,7 @@ export class MapView {
     shown.forEach((u, i) => {
       const fig = unitFigure(u.def, color, u.race);
       const big = (unitDef(u.def).model.scale ?? 1) > 1.25;
-      const s = (i === 0 ? 1.15 : 0.95) * 1.45 * (fleet ? 0.8 : 1);
+      const s = (i === 0 ? 1.15 : 0.95) * (fleet ? 1.16 : 1.3);
       fig.scale.multiplyScalar(big ? s * 0.8 : s);
       if (fleet) {
         fig.position.set(slots[i][0], 0, slots[i][1]);
@@ -581,7 +581,7 @@ export class MapView {
       for (const e of list) {
         const n = owed(e.kind === 'chimney' ? 5 : e.kind === 'hearth' ? 1.2 : 2.2);
         if (!n) continue;
-        v.set(m.obj.position.x + e.x, m.obj.position.y + e.y, m.obj.position.z + e.z);
+        v.set(m.obj.position.x + e.x, m.obj.position.y + e.y * m.obj.scale.y, m.obj.position.z + e.z);
         if (e.kind === 'glow') {
           ps.sparks.emit({ pos: v, count: n, spread: 0.04, vel: new THREE.Vector3(0, 0.35, 0), velSpread: 0.08, life: [1.2, 2.0], size: [0.05, 0.01], color: e.color ?? 0xffd890, intensity: 2.2 });
         } else {
