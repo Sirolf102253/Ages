@@ -1,0 +1,501 @@
+/**
+ * Strategic AI. Written as a generator so that whenever it starts a battle it
+ * yields the Engagement; the caller resolves it (auto-resolve, or a tactical
+ * battle if a human is involved), applies the outcome, and resumes the AI.
+ */
+import { BUILDINGS, cityTier } from '../data/buildings';
+import { TERRAIN, PLANE_IDS, type PlaneId } from '../data/terrain';
+import { hasAbility, raceUnits, unitDef, unitPower, type UnitDef } from '../data/units';
+import { SPELLS } from '../data/spells';
+import { castStrategic, enqueue, enterSeam, foundCity, moveArmy, moveUnits, researchable, rushBuy, setResearch, setTax, strategicCastProblem } from '../actions';
+import { buildingProblem, settleProblem, unitProblem, itemCost } from '../cities';
+import { cityYields, playerIncome, rushCost } from '../economy';
+import { applyBattleOutcome, type Engagement } from '../engagement';
+import { costField, findPath, pathFromField } from '../movement';
+import { autoResolve, estimateOdds } from '../combat/battleAI';
+import { rand } from '../rng';
+import { armiesOf, armyAt, armyMoves, armyUnits, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
+import type { Army, City, GameState, Player } from '../types';
+import { MAX_STACK, NEUTRAL } from '../types';
+
+export function armyPower(state: GameState, army: Army): number {
+  let p = 0;
+  for (const u of armyUnits(state, army)) {
+    const d = unitDef(u.def);
+    if (hasAbility(d, 'settler')) continue;
+    p += unitPower(d, u.hp, u.xp >= 60 ? 3 : u.xp >= 30 ? 2 : u.xp >= 12 ? 1 : 0);
+  }
+  return p;
+}
+
+function defensePower(state: GameState, plane: PlaneId, tile: number): number {
+  const a = armyAt(state, plane, tile);
+  let p = a ? armyPower(state, a) : 0;
+  const c = cityAt(state, plane, tile);
+  if (c) p *= 1 + cityYields(state, c).defense * 0.12;
+  const t = TERRAIN[state.planes[plane].terrain[tile]];
+  p *= 1 + t.defense * 0.06;
+  return p;
+}
+
+function empirePower(state: GameState, pid: number): number {
+  let p = 0;
+  for (const a of armiesOf(state, pid)) p += armyPower(state, a);
+  return p;
+}
+
+// ───────────────────────── economy ─────────────────────────
+
+function manageEconomy(state: GameState, p: Player): void {
+  const cities = citiesOf(state, p.id);
+  const maxUnrest = Math.max(0, ...cities.map((c) => cityYields(state, c).unrest));
+  const inc = playerIncome(state, p);
+  const net = inc.gold - inc.upkeepGold;
+  if (maxUnrest >= 60 && p.taxRate > 0) setTax(state, p.id, p.taxRate - 1);
+  else if ((net < 2 || p.gold < 40) && maxUnrest < 35 && p.taxRate < 2) setTax(state, p.id, p.taxRate + 1);
+  else if (net > 25 && p.gold > 300 && p.taxRate > 1) setTax(state, p.id, p.taxRate - 1);
+
+  if (!p.researching) {
+    const opts = researchable(state, p.id);
+    if (opts.length) {
+      const score = (id: string) => {
+        const s = SPELLS[id];
+        let v = 100 / (s.research + 20);
+        if (s.strategic?.type === 'summon') v *= 1.6;
+        if (s.combat?.type === 'damage') v *= 1.4;
+        if (s.combat && 'all' in s.combat && s.combat.all) v *= 1.3;
+        if (s.thread !== 'weave') v *= 1 + p.threads[s.thread] * 0.15;
+        return v;
+      };
+      opts.sort((a, b) => score(b.id) - score(a.id));
+      setResearch(state, p.id, opts[0].id);
+    }
+  }
+}
+
+function bestUnitFor(city: City, wantRanged: boolean | null): UnitDef | null {
+  const opts = raceUnits(city.race).filter((d) => !hasAbility(d, 'settler') && unitProblem(city, d) == null);
+  if (!opts.length) return null;
+  let pool = opts;
+  if (wantRanged != null) {
+    const f = opts.filter((d) => !!d.ranged === wantRanged);
+    if (f.length) pool = f;
+  }
+  pool.sort((a, b) => b.tier - a.tier || unitPower(b) / b.cost - unitPower(a) / a.cost);
+  return pool[0];
+}
+
+const BUILD_PRIORITY = ['palisade', 'granary', 'shrine', 'archery', 'workshop', 'market', 'library', 'stables', 'temple', 'academy', 'spire', 'walls', 'wonder'];
+
+function goodSettleSpots(state: GameState, plane: PlaneId): number {
+  const grid = gridOf(state);
+  let n = 0;
+  for (let t = 0; t < grid.size; t += 3) if (settleProblem(state, plane, t) == null) n++;
+  return n;
+}
+
+function manageCities(state: GameState, p: Player): void {
+  const cities = citiesOf(state, p.id);
+  const inc = playerIncome(state, p);
+  const net = inc.gold - inc.upkeepGold;
+  const power = empirePower(state, p.id);
+  const desired = (40 + state.turn * 9) * (p.ai?.aggression ?? 0.7) * (1 + cities.length * 0.15);
+  const settlersOut = Object.values(state.units).filter((u) => u.owner === p.id && hasAbility(unitDef(u.def), 'settler')).length
+    + cities.reduce((n, c) => n + c.queue.filter((q) => q.kind === 'unit' && hasAbility(unitDef(q.id), 'settler')).length, 0);
+  const targetCities = Math.min(9, 2 + Math.floor(state.turn / 10));
+
+  for (const city of cities) {
+    if (city.queue.length > 0) continue;
+    const y = cityYields(state, city);
+    const threatened = enemiesNear(state, p.id, city.plane, city.tile, 5) > defensePower(state, city.plane, city.tile) * 0.8;
+    const garrison = armyAt(state, city.plane, city.tile);
+    const gCount = garrison && garrison.owner === p.id ? garrison.units.length : 0;
+
+    if (!threatened && cities.length + settlersOut < targetCities && city.pop >= 3 && settlersOut < 2 && goodSettleSpots(state, city.plane) > 0) {
+      const settler = raceUnits(city.race).find((d) => hasAbility(d, 'settler'));
+      if (settler && enqueue(state, p.id, city.id, { kind: 'unit', id: settler.id }).ok) continue;
+    }
+
+    const wantUnits = threatened || gCount === 0 || (power < desired && net > 1);
+    let building: string | null = null;
+    for (const id of BUILD_PRIORITY) {
+      if (buildingProblem(city, id) != null) continue;
+      if (id === 'granary' && city.pop > y.maxPop - 2) continue;
+      if (id === 'walls' && !threatened && cityTier(city.pop) < 3) continue;
+      if (BUILDINGS[id].upkeep > 0 && net < 3 && id !== 'market') continue;
+      building = id;
+      break;
+    }
+    if (!wantUnits && building) {
+      enqueue(state, p.id, city.id, { kind: 'building', id: building });
+      continue;
+    }
+    const rangedCount = garrison ? armyUnits(state, garrison).filter((u) => unitDef(u.def).ranged).length : 0;
+    const unit = bestUnitFor(city, rangedCount < gCount / 3);
+    if (unit && (net > unit.upkeepGold || threatened || gCount === 0)) {
+      enqueue(state, p.id, city.id, { kind: 'unit', id: unit.id });
+    } else if (building) enqueue(state, p.id, city.id, { kind: 'building', id: building });
+    else if (unit) enqueue(state, p.id, city.id, { kind: 'unit', id: unit.id });
+  }
+
+  // Rush purchases when rich.
+  for (const city of cities) {
+    const item = city.queue[0];
+    if (!item) continue;
+    const cost = rushCost(itemCost(item), city.stored);
+    const threatened = enemiesNear(state, p.id, city.plane, city.tile, 4) > 0;
+    if (cost > 0 && p.gold - cost > (threatened ? 20 : 160) && city.stored > 0) rushBuy(state, p.id, city.id);
+  }
+}
+
+function enemiesNear(state: GameState, pid: number, plane: PlaneId, tile: number, radius: number): number {
+  const grid = gridOf(state);
+  let pow = 0;
+  for (const a of Object.values(state.armies)) {
+    if (a.owner === pid || a.plane !== plane || a.guard) continue;
+    if (grid.distance(a.tile, tile) <= radius) pow += armyPower(state, a);
+  }
+  return pow;
+}
+
+// ───────────────────────── magic ─────────────────────────
+
+function castSpells(state: GameState, p: Player): void {
+  if (p.ascendantId == null) return;
+  const cities = citiesOf(state, p.id);
+  for (const id of p.knownSpells) {
+    const s = SPELLS[id];
+    if (s.kind !== 'strategic' || !s.strategic) continue;
+    const reserve = 25;
+    if (p.mana < s.mana + reserve) continue;
+    const eff = s.strategic;
+    if (eff.type === 'summon') {
+      const cap = cities.find((c) => c.isCapital) ?? cities[0];
+      if (cap && !strategicCastProblem(state, p.id, id, { cityId: cap.id })) castStrategic(state, p.id, id, { cityId: cap.id });
+    } else if (eff.type === 'healArmy') {
+      for (const a of armiesOf(state, p.id)) {
+        const units = armyUnits(state, a);
+        const missing = units.reduce((m, u) => m + (unitDef(u.def).hp - u.hp), 0);
+        if (missing >= 12 && !strategicCastProblem(state, p.id, id, { armyId: a.id })) {
+          castStrategic(state, p.id, id, { armyId: a.id });
+          break;
+        }
+      }
+    } else if (eff.type === 'bounty') {
+      const c = cities.sort((a, b) => b.pop - a.pop)[0];
+      if (c && !strategicCastProblem(state, p.id, id, { cityId: c.id })) castStrategic(state, p.id, id, { cityId: c.id });
+    }
+  }
+}
+
+// ───────────────────────── armies ─────────────────────────
+
+interface Target {
+  tile: number;
+  value: number;
+  power: number;
+  kind: 'city' | 'army' | 'site' | 'explore' | 'seam' | 'settle' | 'home';
+}
+
+function* resolveMove(state: GameState, armyId: number, path: number[]): Generator<Engagement, number | null, void> {
+  const r = moveArmy(state, armyId, path);
+  if (r.stop === 'engage' && r.engagement) {
+    yield r.engagement;
+    return state.armies[armyId] ? armyId : null;
+  }
+  return state.armies[r.armyId] ? r.armyId : null;
+}
+
+function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
+  const out: Target[] = [];
+  const plane = army.plane;
+  const explored = p.explored[plane];
+  const visible = p.visible[plane];
+  for (const c of Object.values(state.cities)) {
+    if (c.plane !== plane || c.owner === p.id || !explored[c.tile]) continue;
+    out.push({ tile: c.tile, value: (c.owner === NEUTRAL ? 90 : 120) + c.pop * 10 + (c.isCapital ? 60 : 0), power: defensePower(state, plane, c.tile), kind: 'city' });
+  }
+  for (const a of Object.values(state.armies)) {
+    if (a.plane !== plane || a.owner === p.id) continue;
+    if (cityAt(state, plane, a.tile)) continue;
+    const site = siteAt(state, plane, a.tile);
+    if (site) {
+      if (!explored[a.tile]) continue;
+      const v = site.kind === 'ruin' ? (site.looted ? 10 : 45 + site.level * 15) : 60 + site.yield * 6;
+      out.push({ tile: a.tile, value: v, power: defensePower(state, plane, a.tile), kind: 'site' });
+    } else if (visible[a.tile] && !a.guard) {
+      out.push({ tile: a.tile, value: 30 + armyPower(state, a) * 0.3 + (state.players[a.owner]?.ascendantId != null && a.units.includes(state.players[a.owner].ascendantId!) ? 80 : 0), power: defensePower(state, plane, a.tile), kind: 'army' });
+    }
+  }
+  for (const s of Object.values(state.sites)) {
+    if (s.plane !== plane || !explored[s.tile] || armyAt(state, plane, s.tile)) continue;
+    if (s.kind === 'ruin' ? !s.looted : s.owner !== p.id) out.push({ tile: s.tile, value: 35 + s.yield * 4, power: 0, kind: 'site' });
+  }
+  return out;
+}
+
+function frontier(state: GameState, p: Player, plane: PlaneId): number[] {
+  const grid = gridOf(state);
+  const exp = p.explored[plane];
+  const out: number[] = [];
+  for (let t = 0; t < grid.size; t++) {
+    if (!exp[t]) continue;
+    if (grid.neighbors(t).some((n) => !exp[n])) out.push(t);
+  }
+  return out;
+}
+
+function chooseTarget(state: GameState, p: Player, army: Army, field: Float64Array): Target | null {
+  const myPower = armyPower(state, army);
+  const maxMoves = Math.max(2, unitDefsMinMoves(state, army));
+  const hasAsc = p.ascendantId != null && army.units.includes(p.ascendantId);
+  const minOdds = hasAsc ? 0.8 : 0.62 - (p.ai?.aggression ?? 0.7) * 0.12;
+  let best: Target | null = null;
+  let bestScore = 0;
+  const consider = (t: Target, score: number) => {
+    if (score > bestScore) {
+      best = t;
+      bestScore = score;
+    }
+  };
+  for (const t of gatherTargets(state, p, army)) {
+    const cost = field[t.tile];
+    if (!isFinite(cost)) continue;
+    const odds = t.power > 0 ? estimateOdds(myPower, t.power) : 1;
+    if (odds < minOdds) continue;
+    const turns = cost / maxMoves;
+    consider(t, (t.value * odds * odds) / (1 + turns));
+  }
+  // Exploration
+  const fr = frontier(state, p, army.plane);
+  if (fr.length) {
+    let bt = -1;
+    let bc = Infinity;
+    for (const t of fr) {
+      const c = field[t] + rand(state.rng) * 4;
+      if (c > 0 && c < bc) {
+        bc = c;
+        bt = t;
+      }
+    }
+    if (bt >= 0) consider({ tile: bt, value: 18, power: 0, kind: 'explore' }, 18 / (1 + bc / maxMoves));
+  }
+  // Seams to other planes
+  for (const s of state.seams) {
+    if (!s.planes.includes(army.plane) || s.closing) continue;
+    const c = field[s.tile];
+    if (!isFinite(c)) continue;
+    const other = seamOtherPlane(s, army.plane);
+    const otherDest = armyAt(state, other, s.tile);
+    if (otherDest && otherDest.owner === p.id) continue;
+    const unexplored = p.explored[other].filter((x) => !x).length / p.explored[other].length;
+    const v = 12 + unexplored * 14 + (state.turn > 25 ? 8 : 0);
+    consider({ tile: s.tile, value: v, power: 0, kind: 'seam' }, v / (1 + c / maxMoves));
+  }
+  return best;
+}
+
+function unitDefsMinMoves(state: GameState, army: Army): number {
+  let m = Infinity;
+  for (const u of armyUnits(state, army)) m = Math.min(m, unitDef(u.def).moves);
+  return m === Infinity ? 0 : m;
+}
+
+function bestSettleSpot(state: GameState, p: Player, army: Army, field: Float64Array): number {
+  const grid = gridOf(state);
+  let best = -1;
+  let bestScore = 0;
+  const exp = p.explored[army.plane];
+  for (let t = 0; t < grid.size; t++) {
+    if (!isFinite(field[t]) || !exp[t]) continue;
+    if (settleProblem(state, army.plane, t) != null) continue;
+    const terr = state.planes[army.plane].terrain;
+    let food = 0;
+    for (const n of grid.within(t, 1)) food += TERRAIN[terr[n]].food + TERRAIN[terr[n]].prod * 0.5;
+    if (enemiesNear(state, p.id, army.plane, t, 3) > 0) continue;
+    const score = food / (1 + field[t] / 16);
+    if (score > bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  }
+  return best;
+}
+
+function* actSettler(state: GameState, p: Player, army: Army): Generator<Engagement, void, void> {
+  if (settleProblem(state, army.plane, army.tile) == null) {
+    foundCity(state, army.id);
+    return;
+  }
+  const { cost, prev } = costField(state, army, { allowAttack: false });
+  const spot = bestSettleSpot(state, p, army, cost);
+  if (spot < 0) return;
+  const path = pathFromField(prev, army.tile, spot);
+  if (!path) return;
+  const id = yield* resolveMove(state, army.id, path);
+  const a = id != null ? state.armies[id] : undefined;
+  if (a && a.tile === spot) foundCity(state, a.id);
+}
+
+function* actField(state: GameState, p: Player, army: Army): Generator<Engagement, void, void> {
+  // Wounded ascendant retreats home.
+  const hasAsc = p.ascendantId != null && army.units.includes(p.ascendantId);
+  if (hasAsc) {
+    const asc = state.units[p.ascendantId!];
+    if (asc.hp < unitDef(asc.def).hp * 0.5 && p.capitalId != null) {
+      const cap = state.cities[p.capitalId];
+      if (cap.plane === army.plane && cap.tile !== army.tile) {
+        const path = findPath(state, army, cap.tile, { allowAttack: false });
+        if (path) yield* resolveMove(state, army.id, path.path);
+        return;
+      }
+      if (cap.tile === army.tile && cap.plane === army.plane) return;
+    }
+  }
+  // Defend threatened cities nearby.
+  const grid = gridOf(state);
+  for (const c of citiesOf(state, p.id)) {
+    if (c.plane !== army.plane || grid.distance(c.tile, army.tile) > 6 || c.tile === army.tile) continue;
+    const threat = enemiesNear(state, p.id, c.plane, c.tile, 3);
+    if (threat > defensePower(state, c.plane, c.tile)) {
+      const g = armyAt(state, c.plane, c.tile);
+      if (g && g.units.length + army.units.length > MAX_STACK) continue;
+      const path = findPath(state, army, c.tile, { allowAttack: false });
+      if (path) {
+        yield* resolveMove(state, army.id, path.path);
+        return;
+      }
+    }
+  }
+  // Seam crossing intent.
+  const seam = seamAt(state, army.plane, army.tile);
+  const mem = p.ai!;
+  if (seam && mem.targets[army.id] === 'seam' && army.crossedTurn !== state.turn) {
+    delete mem.targets[army.id];
+    const r = enterSeam(state, army.id);
+    if ('stop' in r) {
+      if (r.stop === 'engage' && r.engagement) {
+        yield r.engagement;
+        return;
+      }
+    }
+  }
+  const cur = state.armies[army.id];
+  if (!cur || armyMoves(state, cur) <= 0) return;
+  const { cost, prev } = costField(state, cur);
+  const target = chooseTarget(state, p, cur, cost);
+  if (!target) return;
+  if (target.kind === 'seam') mem.targets[cur.id] = 'seam';
+  const path = pathFromField(prev, cur.tile, target.tile);
+  if (!path || path.length === 0) {
+    if (target.kind === 'seam' && cur.tile === target.tile && cur.crossedTurn !== state.turn) {
+      const r = enterSeam(state, cur.id);
+      if ('stop' in r && r.stop === 'engage' && r.engagement) yield r.engagement;
+    }
+    return;
+  }
+  const id = yield* resolveMove(state, cur.id, path);
+  if (id != null && target.kind === 'seam') {
+    const a = state.armies[id];
+    if (a && a.tile === target.tile && armyMoves(state, a) > 0 && a.crossedTurn !== state.turn) {
+      delete mem.targets[id];
+      const r = enterSeam(state, id);
+      if ('stop' in r && r.stop === 'engage' && r.engagement) yield r.engagement;
+    }
+  }
+}
+
+function* manageGarrisons(state: GameState, p: Player): Generator<Engagement, void, void> {
+  for (const city of citiesOf(state, p.id)) {
+    const g = armyAt(state, city.plane, city.tile);
+    if (!g || g.owner !== p.id) continue;
+    const units = armyUnits(state, g);
+    const settlers = units.filter((u) => hasAbility(unitDef(u.def), 'settler'));
+    // Send settlers off on their own.
+    for (const s of settlers) {
+      if (s.moves <= 0) continue;
+      const tmp = { ...g, units: [s.id] } as Army;
+      const { cost } = costField(state, tmp, { allowAttack: false });
+      const spot = bestSettleSpot(state, p, tmp, cost);
+      if (spot >= 0) {
+        const r = moveUnits(state, g.id, [s.id], spot);
+        if ('stop' in r && r.stop === 'engage' && r.engagement) yield r.engagement;
+      }
+    }
+    const g2 = armyAt(state, city.plane, city.tile);
+    if (!g2 || g2.owner !== p.id) continue;
+    const threat = enemiesNear(state, p.id, city.plane, city.tile, 5);
+    const keep = (city.isCapital ? 2 : 1) + (threat > 0 ? 2 : 0);
+    const combat = armyUnits(state, g2).filter((u) => !hasAbility(unitDef(u.def), 'settler'));
+    if (combat.length <= keep + 1) continue;
+    // Keep the cheapest units home; the rest form a field army.
+    combat.sort((a, b) => unitPower(unitDef(a.def), a.hp) - unitPower(unitDef(b.def), b.hp));
+    const leaving = combat.slice(keep).filter((u) => u.moves > 0).map((u) => u.id);
+    if (leaving.length < 2) continue;
+    const ascHome = p.ascendantId != null && leaving.includes(p.ascendantId);
+    const tmp = { ...g2, units: leaving } as Army;
+    const { cost } = costField(state, tmp);
+    const target = chooseTarget(state, p, tmp, cost);
+    if (!target) continue;
+    if (ascHome && target.kind === 'explore') continue;
+    const r = moveUnits(state, g2.id, leaving, target.tile);
+    if ('stop' in r) {
+      if (target.kind === 'seam') p.ai!.targets[r.armyId] = 'seam';
+      if (r.stop === 'engage' && r.engagement) yield r.engagement;
+    }
+  }
+}
+
+function* mergeStragglers(state: GameState, p: Player): Generator<Engagement, void, void> {
+  const grid = gridOf(state);
+  const armies = armiesOf(state, p.id).filter((a) => !cityAt(state, a.plane, a.tile));
+  for (const a of armies) {
+    if (!state.armies[a.id] || a.units.length > 2 || armyMoves(state, a) <= 0) continue;
+    if (armyUnits(state, a).some((u) => hasAbility(unitDef(u.def), 'settler'))) continue;
+    const near = armies.find((b) => b.id !== a.id && state.armies[b.id] && b.plane === a.plane && grid.distance(a.tile, b.tile) <= 3 && a.units.length + b.units.length <= MAX_STACK);
+    if (!near) continue;
+    const path = findPath(state, a, near.tile, { allowAttack: false });
+    if (path && path.turns[path.turns.length - 1] === 0) yield* resolveMove(state, a.id, path.path);
+  }
+}
+
+export function* aiTurn(state: GameState, pid: number): Generator<Engagement, void, void> {
+  const p = state.players[pid];
+  if (!p.alive || !p.ai) return;
+  manageEconomy(state, p);
+  manageCities(state, p);
+  castSpells(state, p);
+  yield* manageGarrisons(state, p);
+  yield* mergeStragglers(state, p);
+  const ids = armiesOf(state, pid).map((a) => a.id);
+  for (const id of ids) {
+    if (state.winner != null) return;
+    const a = state.armies[id];
+    if (!a || armyMoves(state, a) <= 0) continue;
+    const city = cityAt(state, a.plane, a.tile);
+    if (city && city.owner === pid) continue; // garrisons handled above
+    if (armyUnits(state, a).some((u) => hasAbility(unitDef(u.def), 'settler'))) {
+      yield* actSettler(state, p, a);
+    } else {
+      yield* actField(state, p, a);
+    }
+  }
+  // Clean memory of dead armies.
+  for (const k of Object.keys(p.ai.targets)) if (!state.armies[Number(k)]) delete p.ai.targets[Number(k)];
+}
+
+/** Run an AI turn headlessly, auto-resolving every battle. */
+export function runAITurn(state: GameState, pid: number): void {
+  const gen = aiTurn(state, pid);
+  let guard = 0;
+  for (let step = gen.next(); !step.done && guard++ < 500; step = gen.next()) {
+    const e = step.value;
+    if (!state.armies[e.attackerArmyId]) continue;
+    const o = autoResolve(state, e);
+    applyBattleOutcome(state, e, o);
+  }
+}
+
+export function planesWithPresence(state: GameState, pid: number): PlaneId[] {
+  return PLANE_IDS.filter((pl) => armiesOf(state, pid).some((a) => a.plane === pl) || citiesOf(state, pid).some((c) => c.plane === pl));
+}

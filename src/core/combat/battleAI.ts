@@ -1,0 +1,229 @@
+/**
+ * Tactical AI: utility scoring per unit. Plays one side's turn at a time so it
+ * can command either side of a human battle or both sides of an auto-resolve.
+ */
+import { SPELLS } from '../data/spells';
+import { unitPower, unitDef } from '../data/units';
+import type { BattleOutcome, Engagement } from '../engagement';
+import type { GameState } from '../types';
+import {
+  adjacentEnemies, battleGrid, battleOutcome, canShoot, castCombatSpell, createBattle, defendUnit, effResistance, endSideTurn,
+  expectedMelee, expectedRanged, has, healAlly, hitChance, liveUnits, meleeAttack, meleeOptions, moveUnit, rangedAttack,
+  reachable, retreat, spellProblem, type Battle, type BUnit,
+} from './battle';
+
+const grid = battleGrid();
+
+function threat(u: BUnit): number {
+  let t = (u.attack + u.damage + (u.ranged ? u.ranged.attack + u.ranged.damage : 0)) * (0.5 + 0.5 * (u.hp / u.maxHp));
+  if (u.ascendant) t *= 1.6;
+  return t;
+}
+
+export function sidePower(b: Battle, side: 0 | 1): number {
+  let p = 0;
+  for (const u of liveUnits(b, side)) p += unitPower(unitDef(u.def), u.hp, u.level);
+  return p;
+}
+
+function nearestEnemyDist(b: Battle, u: BUnit, pos: number): number {
+  let best = 99;
+  for (const e of liveUnits(b, (1 - u.side) as 0 | 1)) best = Math.min(best, grid.distance(pos, e.pos));
+  return best;
+}
+
+function aiCast(b: Battle): void {
+  const side = b.active;
+  const s = b.sides[side];
+  if (s.ascendantUid == null || s.castThisTurn) return;
+  const enemies = liveUnits(b, (1 - side) as 0 | 1);
+  const allies = liveUnits(b, side);
+  let best: { spell: string; target?: number; val: number } | null = null;
+  for (const id of s.spells) {
+    const sp = SPELLS[id];
+    if (sp.mana > s.mana || sp.mana > s.castingLeft) continue;
+    const eff = sp.combat!;
+    const consider = (val: number, target?: number) => {
+      if (spellProblem(b, side, id, target)) return;
+      const v = val / Math.sqrt(sp.mana);
+      if (!best || v > best.val) best = { spell: id, target, val: v };
+    };
+    if (eff.type === 'damage') {
+      const expOn = (e: BUnit, strikes: number) => {
+        if (eff.element === 'fire' && has(e, 'fireImmune')) return 0;
+        if (eff.groundOnly && has(e, 'flying')) return 0;
+        const d = Math.min(e.hp, strikes * hitChance(eff.attack, effResistance(e)));
+        return d * (threat(e) / 6) + (d >= e.hp * 0.95 ? threat(e) : 0);
+      };
+      if (eff.all) consider(enemies.reduce((a, e) => a + expOn(e, eff.strikes), 0));
+      else for (const e of enemies) consider(expOn(e, eff.strikes) * (eff.chain ? 1.8 : 1), e.uid);
+    } else if (eff.type === 'heal') {
+      if (eff.all) consider(allies.reduce((a, u) => a + Math.min(eff.amount, u.maxHp - u.hp), 0) * 1.2);
+      else for (const u of allies) consider(Math.min(eff.amount, u.maxHp - u.hp) * (u.ascendant ? 2 : 1.2), u.uid);
+    } else if (eff.type === 'buff') {
+      for (const u of allies) if (!u.acted) consider((threat(u) / 3) * ((eff.attack ?? 0) + (eff.defense ?? 0) + (eff.speed ?? 0) * 0.7 + 0.5), u.uid);
+    } else if (eff.type === 'debuff') {
+      for (const e of enemies) consider((threat(e) / 3) * (-(eff.attack ?? 0) - (eff.defense ?? 0)), e.uid);
+    }
+  }
+  const chosen = best as { spell: string; target?: number; val: number } | null;
+  if (chosen && chosen.val > 1.2) castCombatSpell(b, side, chosen.spell, chosen.target);
+}
+
+function meleeScore(b: Battle, u: BUnit, t: BUnit, from: number): number {
+  const charging = from !== u.pos && grid.distance(u.pos, from) >= 2;
+  const { dealt, taken } = expectedMelee(b, u, t, charging);
+  let s = dealt * (threat(t) / 6) - taken * (threat(u) / 7);
+  if (dealt >= t.hp * 0.9) s += threat(t) * 0.8 + 3;
+  if (t.ranged) s += 1.2;
+  if (t.ascendant) s += 2;
+  if (u.ascendant && u.hp < u.maxHp * 0.5) s -= 6;
+  if (b.tiles[from].kind === 'rough') s += 0.4;
+  return s;
+}
+
+function actRanged(b: Battle, u: BUnit): boolean {
+  if (!u.ranged || u.ammo <= 0) return false;
+  const enemies = liveUnits(b, (1 - u.side) as 0 | 1);
+  const positions = [u.pos, ...[...reachable(b, u).keys()].filter((p) => adjacentEnemies(b, u, p).length === 0)];
+  if (adjacentEnemies(b, u).length > 0) positions.shift();
+  let best: { pos: number; target: BUnit; val: number } | null = null;
+  for (const pos of positions) {
+    for (const e of enemies) {
+      if (!canShoot(b, u, e, pos)) continue;
+      const exp = expectedRanged(b, u, e, pos);
+      let val = exp * (threat(e) / 6) + (exp >= e.hp * 0.9 ? threat(e) : 0);
+      if (pos === u.pos) val += 0.3;
+      val += Math.min(3, nearestEnemyDist(b, u, pos)) * 0.15;
+      if (!best || val > best.val) best = { pos, target: e, val };
+    }
+  }
+  if (!best) return false;
+  if (best.pos !== u.pos) moveUnit(b, u.uid, best.pos);
+  return rangedAttack(b, u.uid, best.target.uid);
+}
+
+function actHeal(b: Battle, u: BUnit): boolean {
+  if (!has(u, 'healer')) return false;
+  const wounded = liveUnits(b, u.side).filter((a) => a.uid !== u.uid && a.maxHp - a.hp >= 5 && grid.distance(a.pos, u.pos) === 1);
+  wounded.sort((a, c) => threat(c) - threat(a));
+  if (wounded[0]) return healAlly(b, u.uid, wounded[0].uid);
+  return false;
+}
+
+function advance(b: Battle, u: BUnit): boolean {
+  const r = reachable(b, u);
+  if (r.size === 0) return false;
+  const here = nearestEnemyDist(b, u, u.pos);
+  const keepAway = !!u.ranged && u.ammo > 0;
+  let bestPos = -1;
+  let bestVal = -Infinity;
+  for (const [pos] of r) {
+    const d = nearestEnemyDist(b, u, pos);
+    let val = keepAway ? -Math.abs(d - Math.max(2, (u.ranged?.range ?? 3) - 1)) : -d;
+    if (keepAway && d <= 1) val -= 5;
+    if (b.tiles[pos].kind === 'rough') val += 0.3;
+    if (u.ascendant) val -= d <= 1 ? 4 : 0;
+    if (val > bestVal) {
+      bestVal = val;
+      bestPos = pos;
+    }
+  }
+  const curVal = keepAway ? -Math.abs(here - Math.max(2, (u.ranged?.range ?? 3) - 1)) : -here;
+  if (bestPos < 0 || bestVal <= curVal) return false;
+  return moveUnit(b, u.uid, bestPos);
+}
+
+function actUnit(b: Battle, u: BUnit): void {
+  if (has(u, 'settler')) {
+    defendUnit(b, u.uid);
+    return;
+  }
+  if (actHeal(b, u)) return;
+  const adj = adjacentEnemies(b, u);
+  // Weak melee shooters stepping away from contact first.
+  if (u.ranged && u.ammo > 0 && (adj.length === 0 || u.attack < 4)) {
+    if (actRanged(b, u)) return;
+  }
+  const opts = meleeOptions(b, u);
+  let best: { target: number; from: number; val: number } | null = null;
+  for (const [tid, from] of opts) {
+    const t = b.units.find((x) => x.uid === tid)!;
+    const val = meleeScore(b, u, t, from);
+    if (!best || val > best.val) best = { target: tid, from, val };
+  }
+  const threshold = u.ranged && u.ammo > 0 ? 0.5 : -1.5;
+  if (best && best.val > threshold) {
+    if (best.from !== u.pos) moveUnit(b, u.uid, best.from);
+    if (meleeAttack(b, u.uid, best.target)) return;
+  }
+  // Defenders let attackers come to them in the opening rounds.
+  if (u.side === 1 && b.round <= 2 && !u.ranged && b.sides[1].defenseBonus > 0) {
+    defendUnit(b, u.uid);
+    return;
+  }
+  if (u.ascendant && u.hp < u.maxHp * 0.4 && adj.length === 0) {
+    defendUnit(b, u.uid);
+    return;
+  }
+  if (advance(b, u)) {
+    // after advancing, try to shoot or strike if now possible
+    if (u.ranged && u.ammo > 0 && actRanged(b, u)) return;
+    const o2 = meleeOptions(b, u);
+    for (const [tid, from] of o2) if (from === u.pos) {
+      const t = b.units.find((x) => x.uid === tid)!;
+      if (meleeScore(b, u, t, from) > threshold) {
+        meleeAttack(b, u.uid, tid);
+        return;
+      }
+    }
+    return;
+  }
+  defendUnit(b, u.uid);
+}
+
+/** Play the active side's whole turn and pass to the other side. */
+export function aiPlaySide(b: Battle): void {
+  if (b.over) return;
+  const side = b.active;
+  // Hopeless attackers withdraw.
+  if (side === 0 && b.round >= 3) {
+    const mine = sidePower(b, 0);
+    const theirs = sidePower(b, 1);
+    if (mine < theirs * 0.25 && b.sides[0].owner !== -1) {
+      retreat(b, 0);
+      return;
+    }
+  }
+  aiCast(b);
+  const order = liveUnits(b, side).sort((a, c) => {
+    const ar = a.ranged && a.ammo > 0 ? 1 : 0;
+    const cr = c.ranged && c.ammo > 0 ? 1 : 0;
+    if (ar !== cr) return cr - ar;
+    return c.speed - a.speed;
+  });
+  for (const u of order) {
+    if (b.over) return;
+    if (!u.alive || u.acted) continue;
+    actUnit(b, u);
+  }
+  if (!b.over) endSideTurn(b);
+}
+
+export function runBattleToEnd(b: Battle): void {
+  let guard = 0;
+  while (!b.over && guard++ < 200) aiPlaySide(b);
+}
+
+export function autoResolve(state: GameState, e: Engagement): BattleOutcome {
+  const b = createBattle(state, e, []);
+  runBattleToEnd(b);
+  return battleOutcome(b);
+}
+
+/** Cheap win-probability estimate used by the strategic AI. */
+export function estimateOdds(attackerPower: number, defenderPower: number): number {
+  if (defenderPower <= 0) return 1;
+  const r = attackerPower / defenderPower;
+  return Math.max(0, Math.min(1, 0.5 + (Math.log(r) / Math.log(3)) * 0.5));
+}

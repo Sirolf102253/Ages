@@ -25,6 +25,8 @@ export interface Engagement {
   defenderArmyId: number | null;
   cityId: number | null;
   siteId: number | null;
+  /** Tiles the attacker walked this move (oldest first) — used to step back off shared hexes. */
+  trail?: number[];
 }
 
 export interface BattleOutcome {
@@ -35,6 +37,8 @@ export interface BattleOutcome {
   rounds: number;
   /** Defender fled; survivors are pushed back. */
   retreated?: 'attacker' | 'defender';
+  /** Mana spent on combat spells, by player id. */
+  mana?: Record<number, number>;
 }
 
 export function describeEngagement(state: GameState, e: Engagement): string {
@@ -172,6 +176,13 @@ export interface ApplyResult {
  */
 export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOutcome, opts: { raze?: boolean } = {}): ApplyResult {
   const res: ApplyResult = { ascendantsFallen: [] };
+  for (const [pid, spent] of Object.entries(o.mana ?? {})) {
+    const p = state.players[Number(pid)];
+    if (p) {
+      p.mana = Math.max(0, p.mana - spent);
+      p.castingLeft = Math.max(0, p.castingLeft - spent);
+    }
+  }
   for (const [idStr, hp] of Object.entries(o.hp)) {
     const id = Number(idStr);
     const u = state.units[id];
@@ -217,6 +228,7 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
     if (site) site.level = 0;
     visitSite(state, att);
   } else {
+    if (att) resolveSharedTile(state, att, e.trail);
     pushEvent(state, { to: e.attacker, kind: 'battle', text: `Your attack on ${what} was repelled.`, plane: e.plane, tile: e.tile });
   }
   if (e.defender !== NEUTRAL && state.players[e.defender]) {
@@ -231,6 +243,46 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
   void defenderName;
   for (const p of state.players) if (p.alive) updateVision(state, p);
   return res;
+}
+
+/**
+ * Armies may pass through friendly stacks mid-move. If one ends up stopped on
+ * a hex shared with another friendly army, merge them or step aside.
+ */
+export function resolveSharedTile(state: GameState, army: Army, trail: number[] = []): Army {
+  const sharer = (tile: number) => Object.values(state.armies).find((a) => a.id !== army.id && a.plane === army.plane && a.tile === tile);
+  const other = sharer(army.tile);
+  if (!other || other.owner !== army.owner) return army;
+  if (other.units.length + army.units.length <= MAX_STACK) {
+    other.units.push(...army.units);
+    delete state.armies[army.id];
+    return other;
+  }
+  // Walk back along the trail to the last hex we can stand on alone (or merge into).
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const t = trail[i];
+    if (t === army.tile) continue;
+    const o = sharer(t);
+    if (!o) {
+      army.tile = t;
+      return army;
+    }
+    if (o.owner === army.owner && o.units.length + army.units.length <= MAX_STACK) {
+      o.units.push(...army.units);
+      delete state.armies[army.id];
+      return o;
+    }
+  }
+  const grid = gridOf(state);
+  for (const n of grid.neighbors(army.tile)) {
+    if (armyAt(state, army.plane, n) || cityAt(state, army.plane, n)) continue;
+    const t = terrainAt(state, army.plane, n);
+    if (army.units.every((uid) => canUnitStand(unitDef(state.units[uid].def), t))) {
+      army.tile = n;
+      return army;
+    }
+  }
+  return army;
 }
 
 /** Push an army out of a hex into a free neighbour, or destroy it. */

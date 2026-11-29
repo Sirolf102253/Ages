@@ -9,7 +9,7 @@ import { SPELLS, threadRequirement, type SpellDef } from './data/spells';
 import { hasAbility, unitDef } from './data/units';
 import { buildingProblem, createCity, itemCost, settleProblem, unitProblem } from './cities';
 import { inDomain, rushCost } from './economy';
-import { applyBattleOutcome, makeEngagement, visitSite, type Engagement } from './engagement';
+import { applyBattleOutcome, makeEngagement, resolveSharedTile, visitSite, type Engagement } from './engagement';
 import { armyTerrainCost, canUnitStand, findPath } from './movement';
 import { armyAt, armyMoves, armyOfUnit, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, seamAt, seamOtherPlane, terrainAt } from './state';
 import type { Army, GameState, QueueItem } from './types';
@@ -36,8 +36,20 @@ function isHostile(state: GameState, owner: number, plane: PlaneId, tile: number
 
 /** Move an army along a path (tiles excluding its current tile). */
 export function moveArmy(state: GameState, armyId: number, path: number[]): MoveResult {
+  const trail: number[] = [];
+  const r = moveArmyRaw(state, armyId, path, trail);
+  if (r.engagement) r.engagement.trail = trail;
+  if (r.stop !== 'engage' && r.stop !== 'merged' && r.stop !== 'captured') {
+    const a = state.armies[r.armyId];
+    if (a) r.armyId = resolveSharedTile(state, a, trail).id;
+  }
+  return r;
+}
+
+function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: number[]): MoveResult {
   const army = state.armies[armyId];
   if (!army) return { steps: 0, stop: 'blocked', armyId };
+  trail.push(army.tile);
   const grid = gridOf(state);
   const owner = state.players[army.owner];
   let steps = 0;
@@ -75,6 +87,7 @@ export function moveArmy(state: GameState, armyId: number, path: number[]): Move
 
     for (const uid of army.units) state.units[uid].moves = Math.max(0, state.units[uid].moves - cost);
     army.tile = tile;
+    trail.push(tile);
     steps++;
     visitSite(state, army);
     if (owner) updateVision(state, owner);
