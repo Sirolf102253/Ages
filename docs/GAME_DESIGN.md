@@ -5,11 +5,8 @@
 > armies and tactical hex battles — set in a gaslamp-fantasy *fin de siècle*:
 > dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 
-Status: **living document** — v0.2 design (pre-alpha). This is the target for
-the gaslamp re-theme, which is **in progress**: the current build still uses
-the v0.1 high-fantasy setting (Verdance / Emberdeep / Skein) and has no naval
-units yet. Sections marked *(v1)* are in scope for the first re-themed build;
-*(later)* are planned beyond it.
+Status: **living document** — v0.2 (pre-alpha). Sections marked *(v1)* are
+built; *(later)* are planned.
 
 ---
 

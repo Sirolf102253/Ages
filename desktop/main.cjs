@@ -9,7 +9,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 680,
     backgroundColor: '#07060a',
-    title: 'AGES: The Unwoven Realms',
+    title: 'AGES: Iron & Aether',
     autoHideMenuBar: true,
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },

@@ -315,7 +315,7 @@ class BattleSession {
     const row2 = h('div', { class: 'row' });
     const my = this.myTurn;
     row1.append(
-      h('button', { class: 'btn', disabled: !my || this.selected == null, onclick: () => this.defend() }, icon(I.shield), 'Defend (D)'),
+      h('button', { class: 'btn', disabled: !my || this.selected == null, onclick: () => this.defend() }, icon(I.shield), 'Entrench (D)'),
       h('button', { class: 'btn', disabled: !my, onclick: () => this.selectNext(true) }, icon(I.next), 'Next (Space)'),
       h('button', { class: 'btn primary', disabled: !my, onclick: () => this.endTurn() }, 'End Turn (E)'),
     );

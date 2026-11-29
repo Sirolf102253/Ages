@@ -15,6 +15,7 @@ import { findPath, reachableThisTurn, type PathResult } from '../core/movement';
 import { armiesOf, armyAt, armyMoves, armyOfUnit, cityAt, gridOf, seamAt } from '../core/state';
 import { beginPlayerTurn, endTurn } from '../core/turn';
 import { updateAllVision } from '../core/vision';
+import { turnDate } from '../core/calendar';
 import type { GameEvent, GameState } from '../core/types';
 import type { Engine } from '../render/engine';
 import { MapView } from '../render/mapView';
@@ -466,7 +467,7 @@ export class Controller {
       this.changed();
       return;
     }
-    this.prompter.banner(`Turn ${this.state.turn}`);
+    this.prompter.banner(turnDate(this.state.turn));
     // Continue multi-turn moves for the human.
     await this.continueOrders();
     this.changed();

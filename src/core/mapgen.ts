@@ -1,5 +1,5 @@
 /**
- * New game creation: three-plane world generation, start positions, Seams,
+ * New game creation: three-world generation, start positions, Rifts,
  * sites, neutral cities and guardians.
  */
 import { Grid } from './hex';
@@ -78,7 +78,7 @@ export function components(grid: Grid, pred: (i: number) => boolean): number[][]
   return out.sort((a, b) => b.length - a.length);
 }
 
-function genVerdance(grid: Grid, seed: number): TerrainId[] {
+function genSurface(grid: Grid, seed: number): TerrainId[] {
   const ne = new Noise2D(seed + 11);
   const nm = new Noise2D(seed + 12);
   const nt = new Noise2D(seed + 13);
@@ -122,7 +122,7 @@ function genVerdance(grid: Grid, seed: number): TerrainId[] {
   return out;
 }
 
-function genEmberdeep(grid: Grid, seed: number): TerrainId[] {
+function genHollowEarth(grid: Grid, seed: number): TerrainId[] {
   const no = new Noise2D(seed + 21);
   const nr = new Noise2D(seed + 22);
   const nc = new Noise2D(seed + 23);
@@ -188,7 +188,7 @@ function genEmberdeep(grid: Grid, seed: number): TerrainId[] {
   return out;
 }
 
-function genSkein(grid: Grid, seed: number): TerrainId[] {
+function genAether(grid: Grid, seed: number): TerrainId[] {
   const ni = new Noise2D(seed + 31);
   const ns = new Noise2D(seed + 32);
   const ng = new Noise2D(seed + 33);
@@ -456,9 +456,9 @@ export function createGame(opts: NewGameOptions): GameState {
   const grid = new Grid(width, height);
   const n = grid.size;
   const planes: PlaneState[] = [
-    { id: 0, terrain: genVerdance(grid, opts.seed), site: new Array(n).fill(-1) },
-    { id: 1, terrain: genEmberdeep(grid, opts.seed), site: new Array(n).fill(-1) },
-    { id: 2, terrain: genSkein(grid, opts.seed), site: new Array(n).fill(-1) },
+    { id: 0, terrain: genSurface(grid, opts.seed), site: new Array(n).fill(-1) },
+    { id: 1, terrain: genHollowEarth(grid, opts.seed), site: new Array(n).fill(-1) },
+    { id: 2, terrain: genAether(grid, opts.seed), site: new Array(n).fill(-1) },
   ];
   const state: GameState = {
     version: 2,
@@ -516,7 +516,7 @@ export function createGame(opts: NewGameOptions): GameState {
 
   const capitals = placeCapitals(state, rng);
 
-  // Anchored Seams near each capital so every empire can reach another plane.
+  // Anchored Rifts near each capital so every faction can reach another world.
   capitals.forEach((cap) => {
     const other: PlaneId = cap.plane === 0 ? 1 : 0;
     placeSeam(state, rng, cap.plane, other, true, capitals, cap, [4, 7]) ?? placeSeam(state, rng, cap.plane, other, true, capitals, cap, [4, 12]);
@@ -560,7 +560,7 @@ export function createGame(opts: NewGameOptions): GameState {
     p.castingLeft = p.castingSkill;
   });
 
-  // Each Ascendant knows the lands around their capital.
+  // Each Luminary knows the lands around their capital.
   const g = gridOf(state);
   state.players.forEach((p) => {
     const cap = state.cities[p.capitalId!];

@@ -1,6 +1,6 @@
 /**
  * The strategic map: one scene per plane with terrain, water, scenery and
- * markers for armies, cities, sites and Seams. Reads GameState; never writes.
+ * markers for armies, cities, sites and Rifts. Reads GameState; never writes.
  */
 import * as THREE from 'three';
 import { PLANE_IDS, type PlaneId } from '../core/data/terrain';

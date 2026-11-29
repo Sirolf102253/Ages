@@ -67,7 +67,7 @@ export function cityUnrest(state: GameState, city: City): { value: number; parts
     const asc = state.units[p.ascendantId];
     if (asc) {
       const here = armiesAt(state, city.plane, city.tile).some((a) => a.units.includes(asc.id));
-      if (here) parts.push(['Ascendant present', -15]);
+      if (here) parts.push(['Luminary present', -15]);
     }
   }
   let v = 0;

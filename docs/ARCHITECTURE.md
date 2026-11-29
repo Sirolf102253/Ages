@@ -39,6 +39,25 @@ Rules:
 5. **Events**: actions and turn processing push `GameEvent`s into a log; the
    controller drains it to drive notifications, animations and sound.
 
+## Internal names
+
+The code predates the gaslamp re-theme, so a few identifiers keep their
+original names. They are internal only — every player-facing string uses the
+setting's terms.
+
+| In the code | In the game |
+|---|---|
+| `race`, `RaceId` | faction |
+| `plane`, `PlaneId` | world (0 Surface, 1 Hollow Earth, 2 Aether) |
+| `seam` | Rift |
+| `tide` | Aetheric Conjunction |
+| `thread` | school of the Arcana |
+| `mana` | aether |
+| `ascendant` | Luminary |
+| `astral` ability | Aetheric |
+| `wellspring` site | ley nexus / vril font / aether maelstrom |
+| terrain ids `starglass`, `aethergrove`, `cloudmoor`, `shardspire`, `void` | Meteoric Plain, Aether Coral, Nebula Moor, Cyclopean Monoliths, Open Aether |
+
 ## Key data structures
 
 - `GameState` — the whole world: planes (tiles), players, cities, armies,

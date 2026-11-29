@@ -1,7 +1,7 @@
 /**
  * Turn processing. Players act in sequence; each player's turn begins with
  * income, production, growth and healing. After the last player, a new
- * round starts and world events (Weave Tides) resolve.
+ * round starts and world events (Aetheric Conjunctions) resolve.
  */
 import { BUILDINGS, cityTier, CITY_TIERS } from './data/buildings';
 import { PLANE_IDS, TERRAIN } from './data/terrain';

@@ -1,41 +1,56 @@
-# AGES: The Unwoven Realms
+# AGES: Iron & Aether
 
-A turn-based fantasy 4X strategy game for PC in the tradition of the classic
-hex-based wizard-king games — strategic map, city management, stacks of up to
-eight units, and tactical hex battles — with a modern 3D presentation and an
-original setting built around **planar travel**.
+A turn-based 4X strategy game for PC in the tradition of the classic hex-based
+wizard-king games — strategic map, city management, stacks of up to eight
+units, and tactical hex battles — set in a gaslamp-fantasy *fin de siècle* of
+dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 
-> The Loom that bound the world has torn. Three planes now drift past one
-> another — the sunlit **Verdance**, the magma-lit caverns of the
-> **Emberdeep**, and the floating starglass islands of the **Skein** — joined
-> only where **Seams** tear the fabric thin. You are an **Ascendant**, a mortal
-> sorcerer-sovereign who can pull the threads of the world.
+> **Midsummer, 1889.** Before the crowned heads of every Great Power, the Royal
+> Aetheric Society switched on Professor Halloran's *Luminiferous Engine* — and
+> tore the Veil. Rifts now hang in the air over moors and harbour mouths,
+> opening on the **Hollow Earth** below, where the Vril-ya of Agartha have
+> waited ten thousand years, and the **Aether** above, where the Undying Court
+> of Khem fled when the Nile was young and something older waits beyond the
+> stars. You are a **Luminary**, one of the extraordinary few touched by the
+> Rending. The game opens in Spring 1899.
 
-## Features (v0.1)
+## Features (v0.2)
 
-- **Three stacked planes** sharing one hex map. Walk armies through Seams, or
-  cast *Threadwalk*, to arrive at the same spot on another plane. Every 12
-  turns a **Weave Tide** closes wandering Seams and tears new ones open.
-- **Planar rules**: darkness in the Emberdeep (no Darksight = 1-hex vision and
-  −1 attack), the Skein's void that only flying or astral units can cross.
-- **Five races** — Aldermen, Thornkin, Forgebound, Emberkin, Lumari — each with
-  a home plane, architecture and a 7-unit roster, plus monsters and summons.
-- **City management**: population growth and food, production queues, 14
-  buildings, taxes, unrest and revolts, settlers, hurry-buying, domain.
-- **Army management**: stacks of 8, splitting and merging, movement costs,
-  experience ranks, upkeep, multi-turn orders, guarded ruins, wellsprings and
-  mines, independent cities.
-- **Tactical battles** on themed hex battlefields: zone of control, charge,
-  first strike, ranged fall-off, healers, terrain cover, city defences,
-  combat spells, retreat — or auto-resolve with the same rules engine.
-- **Magic**: seven threads, 24 spells, research, mana and casting skill,
-  summons, buffs, damage spells, strategic spells.
-- **Rival Ascendants** driven by a strategic AI that expands, explores across
-  planes, garrisons, conquers and casts.
+- **Three stacked worlds** sharing one hex map: the Surface, the Hollow Earth
+  and the Aether. March armies through **Rifts**, or work *Transposition*, to
+  arrive at the same spot in another world. Every three years an **Aetheric
+  Conjunction** closes wandering Rifts and tears new ones open.
+- **World rules**: darkness in the Hollow Earth (no Darksight = 1-hex vision,
+  −1 attack and range); the open aether between floating islands that only
+  flying or aetheric units can cross.
+- **Six factions**, each with a home world, architecture and seven-unit roster:
+  the **Empire of Albion**, the **Iron Electorate**, the **Boreal Tsardom**, the
+  **Vril-ya of Agartha**, the **Undying Court of Khem** and the **Starry
+  Wisdom** — plus monsters (werewolves, tyrant lizards, night-gaunts, an elder
+  wyrm) and summoned things.
+- **Navies**: Naval Yards build Ironclad Monitors and Dreadnoughts that fight
+  fleets at sea and bombard the shore (but never capture it — send troops).
+- **City management**: growth, production queues, 15 buildings from Drill
+  Halls to Occult Observatories, taxes, unrest and revolution, colonists,
+  hurry-buying, spheres of influence.
+- **Army management**: stacks of 8, splitting and merging, rifle volleys then
+  bayonets, experience ranks, upkeep, multi-turn orders, guarded ruins, ley
+  nexuses and mines, independent cities.
+- **Tactical battles** on themed hex fields — including shore battles where
+  the fleet holds a strip of sea — with zone of control, charge, first strike,
+  ranged fall-off, healers, cover, city defences, world penalties, combat
+  rituals and retreat; or auto-resolve with the same rules engine.
+- **The Arcana**: seven schools (Alchemy, Mesmerism, Geomancy, Galvanism,
+  Druidry, Necromancy and the universal Aetherics), 26 rituals, aether and
+  casting skill, summons, Transposition.
+- **Rival Luminaries** driven by a strategic AI that expands, explores across
+  worlds, builds fleets, garrisons, conquers and casts.
 - **Modern rendering**: continuous blended terrain with hex grid and fog of
   war, PBR lighting, soft shadows, bloom, animated water, instanced scenery,
-  floating islands over an aurora void, glowing caverns.
-- Save/load (browser slots + file export), three quality presets.
+  red-lit caverns, floating islands over a teal aether, procedural miniatures
+  and six city architectures.
+- Period typography, save/load (browser slots + file export), three quality
+  presets.
 
 See [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md) for the full design,
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how the code is organised
@@ -51,7 +66,7 @@ npm run dev          # http://localhost:5173
 ```
 
 Development shortcuts: `?quick=1` skips the menu into a fresh game
-(`&seed=123`, `&race=lumari`, `&reveal=1` to lift fog).
+(`&seed=123`, `&race=khem` to pick a faction, `&reveal=1` to lift fog).
 
 ### PC desktop build
 
@@ -67,7 +82,7 @@ npm run dist         # Windows installer + portable exe, Linux AppImage
 ### Tests
 
 ```bash
-npm test             # rules, pathfinding, economy, battles, 120-turn AI soak games
+npm test             # rules, pathfinding, economy, battles, navies, save replay, AI soak games
 npm run typecheck
 ```
 
@@ -76,18 +91,18 @@ npm run typecheck
 | Input | Action |
 |---|---|
 | Left click | Select army / city / inspect hex |
-| Right click | Move or attack with the selected army (or selected units) |
+| Right click | Move or attack with the selected stack (or selected units) |
 | Drag, WASD / arrows | Pan · Mouse wheel: zoom |
-| 1 · 2 · 3 | Switch plane (Verdance · Emberdeep · Skein) |
+| 1 · 2 · 3 | Switch world (Surface · Hollow Earth · Aether) |
 | Tab | Next army awaiting orders |
 | Enter | End turn |
 | F / Z | Found city / sleep army |
-| R / B | Research / spellbook |
+| R / B | Research / grimoire |
 | Space | Centre on selection |
 | Esc | Cancel / menu |
 
 In battle: click a unit to select it, click a highlighted hex to move, click an
-enemy to attack (melee or ranged), **D** defend, **Space** next unit, **E** end
+enemy to attack (melee or ranged), **D** entrench, **Space** next unit, **E** end
 turn.
 
 ## Project layout
@@ -97,7 +112,7 @@ src/core     pure rules engine (no DOM, no Three.js) + AI + battles
 src/render   Three.js scenes: terrain, water, props, models, map & battle views
 src/ui       DOM HUD, panels, modals, menus
 src/game     controllers, app shell, saves
-tests/       Vitest suites incl. AI soak test
+tests/       Vitest suites incl. naval rules and AI soak games
 docs/        design, architecture, roadmap
 desktop/     Electron wrapper for PC
 ```
