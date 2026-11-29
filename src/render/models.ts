@@ -524,6 +524,15 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'settler': {
+      const wagon = figurePart('wagon');
+      if (wagon) {
+        // A covered wagon with the colonist walking at the lead.
+        b.addPart(wagon, (p) => roleMat(c, p), new THREE.Matrix4().makeScale(0.82, 0.82, 0.82));
+        const fig = new Builder();
+        humanoid({ ...c, b: fig }, 0.85, { noWeapon: true });
+        b.merge(fig, -0.2, 0, 0.36);
+        break;
+      }
       b.add(G.box(0.2, 0.08, 0.3), mat(0x7a5a3a), 0, 0.09, 0);
       for (const [x, z] of [[-0.11, 0.1], [0.11, 0.1], [-0.11, -0.1], [0.11, -0.1]]) b.add(G.cyl(0.05, 0.05, 0.02, 8), mat(0x3a2a1a), x, 0.05, z, 0, 0, Math.PI / 2);
       b.add(G.cyl(0.11, 0.11, 0.28, 8, ), mat(0xe8e0c8), 0, 0.17, 0, Math.PI / 2, 0, 0);

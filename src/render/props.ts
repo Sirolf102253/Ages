@@ -9,6 +9,7 @@ import type { TerrainId } from '../core/data/terrain';
 import type { GameState } from '../core/types';
 import type { TerrainField } from './terrain';
 import { patchWorldMaterial, type WorldUniforms } from './shaders';
+import { sceneryGeo } from './figureAssets';
 
 function colored(geo: THREE.BufferGeometry, color: number, jitter = 0): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -41,14 +42,39 @@ function jitterGeo(geo: THREE.BufferGeometry, amount: number, seed = 1): THREE.B
 const T = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
 
 export const PropGeo = {
+  /** Blender-made trees when available (tools/blender/build_scenery.py), else the simple ones. */
   pine(): THREE.BufferGeometry {
+    return sceneryGeo('tree_pine1') ?? PropGeo.pineSimple();
+  },
+  pine2(): THREE.BufferGeometry {
+    return sceneryGeo('tree_pine2') ?? PropGeo.pineSimple();
+  },
+  broadleaf(): THREE.BufferGeometry {
+    return sceneryGeo('tree_broadleaf1') ?? PropGeo.broadleafSimple();
+  },
+  broadleaf2(): THREE.BufferGeometry {
+    return sceneryGeo('tree_broadleaf2') ?? PropGeo.broadleafSimple();
+  },
+  deadTree(): THREE.BufferGeometry {
+    return sceneryGeo('tree_dead1') ?? PropGeo.deadTreeSimple();
+  },
+  deadTree2(): THREE.BufferGeometry {
+    return sceneryGeo('tree_dead2') ?? PropGeo.deadTreeSimple();
+  },
+  shrub(): THREE.BufferGeometry {
+    return sceneryGeo('shrub1') ?? PropGeo.rock();
+  },
+  heather(): THREE.BufferGeometry {
+    return sceneryGeo('shrub2') ?? PropGeo.rock();
+  },
+  pineSimple(): THREE.BufferGeometry {
     return mergeGeometries([
       colored(T(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 5), 0, 0.11, 0), 0x2e241c),
       colored(jitterGeo(T(new THREE.ConeGeometry(0.22, 0.42, 7), 0, 0.38, 0), 0.04, 2), 0x1e2618, 0.25),
       colored(jitterGeo(T(new THREE.ConeGeometry(0.16, 0.34, 7), 0, 0.6, 0), 0.03, 3), 0x25301d, 0.25),
     ])!;
   },
-  broadleaf(): THREE.BufferGeometry {
+  broadleafSimple(): THREE.BufferGeometry {
     return mergeGeometries([
       colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.26, 5), 0, 0.13, 0), 0x2e241c),
       colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.24, 0), 0, 0.42, 0), 0.08, 4), 0x343a20, 0.3),
@@ -56,7 +82,7 @@ export const PropGeo = {
     ])!;
   },
   /** A blasted, leafless tree: a crooked trunk and a few bare limbs. */
-  deadTree(): THREE.BufferGeometry {
+  deadTreeSimple(): THREE.BufferGeometry {
     const bark = 0x2a221c;
     const parts: THREE.BufferGeometry[] = [colored(T(new THREE.CylinderGeometry(0.022, 0.045, 0.46, 5), 0, 0.23, 0).rotateZ(0.08), bark, 0.2)];
     for (let i = 0; i < 4; i++) {
@@ -182,17 +208,21 @@ interface PropSpec {
 
 const SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
   forest: [
-    { geo: PropGeo.pine, material: 'std', perTile: [3, 5], scale: [0.85, 1.35], tint: [0xffffff, 0xd8d8c8, 0xc8ccb8], castShadow: true },
-    { geo: PropGeo.broadleaf, material: 'std', perTile: [2, 4], scale: [0.8, 1.3], tint: [0xffffff, 0xe0d8c0, 0xc8c4a8], castShadow: true },
+    { geo: PropGeo.pine, material: 'std', perTile: [2, 3], scale: [0.85, 1.35], tint: [0xffffff, 0xd8d8c8, 0xc8ccb8], castShadow: true },
+    { geo: PropGeo.pine2, material: 'std', perTile: [1, 2], scale: [0.8, 1.3], tint: [0xffffff, 0xd0d4c4], castShadow: true },
+    { geo: PropGeo.broadleaf, material: 'std', perTile: [1, 2], scale: [0.8, 1.3], tint: [0xffffff, 0xe0d8c0, 0xc8c4a8], castShadow: true },
+    { geo: PropGeo.broadleaf2, material: 'std', perTile: [1, 2], scale: [0.8, 1.25], tint: [0xffffff, 0xd8d0b4], castShadow: true },
     { geo: PropGeo.deadTree, material: 'std', perTile: [0, 1], scale: [0.9, 1.3], tint: [0xffffff], castShadow: true },
   ],
   grass: [
-    { geo: PropGeo.broadleaf, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xffffff, 0xd8d0b0], castShadow: true },
-    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 1], scale: [0.8, 1.1], tint: [0xffffff], castShadow: true },
+    { geo: PropGeo.broadleaf2, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xffffff, 0xd8d0b0], castShadow: true },
+    { geo: PropGeo.deadTree2, material: 'std', perTile: [0, 1], scale: [0.8, 1.1], tint: [0xffffff], castShadow: true },
+    { geo: PropGeo.shrub, material: 'std', perTile: [0, 2], scale: [0.8, 1.3], tint: [0xffffff, 0xd0c8b0] },
   ],
   plains: [
     { geo: PropGeo.rock, material: 'std', perTile: [0, 1], scale: [0.6, 1], tint: [0x6a6458] },
-    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 2], scale: [0.7, 1.2], tint: [0xffffff, 0xc8c0b0], castShadow: true },
+    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 1], scale: [0.7, 1.2], tint: [0xffffff, 0xc8c0b0], castShadow: true },
+    { geo: PropGeo.heather, material: 'std', perTile: [2, 4], scale: [0.8, 1.4], tint: [0xffffff, 0xc8b8b8] },
   ],
   hills: [
     { geo: PropGeo.rock, material: 'std', perTile: [1, 3], scale: [0.8, 1.5], tint: [0x625e52, 0x56524a] },
@@ -201,12 +231,13 @@ const SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
   mountain: [{ geo: PropGeo.boulder, material: 'std', perTile: [1, 2], scale: [0.7, 1.2], tint: [0x625e58, 0x56524e], castShadow: true }],
   tundra: [
     { geo: PropGeo.pine, material: 'std', perTile: [0, 2], scale: [0.7, 1.1], tint: [0xa8b0aa, 0x949c98], castShadow: true },
-    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xb0b0aa], castShadow: true },
+    { geo: PropGeo.deadTree2, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xb0b0aa], castShadow: true },
     { geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1], tint: [0x8c9294] },
   ],
   swamp: [
     { geo: PropGeo.reed, material: 'std', perTile: [3, 5], scale: [0.8, 1.2], tint: [0x8a8a68, 0x6e7050] },
     { geo: PropGeo.deadTree, material: 'std', perTile: [1, 2], scale: [0.8, 1.3], tint: [0xffffff, 0xb8b0a0], castShadow: true },
+    { geo: PropGeo.shrub, material: 'std', perTile: [0, 2], scale: [0.7, 1.1], tint: [0xb0b098] },
   ],
   desert: [{ geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1.1], tint: [0x8a7658, 0x7a6850] }],
   cavern: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.6, 1.2], tint: [0x6a5a50, 0x5a4c44] }],
@@ -229,7 +260,8 @@ export class PropLayer {
 
   constructor(state: GameState, field: TerrainField, u: WorldUniforms) {
     const { grid, terrain } = field;
-    const stdMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+    // Smooth shading: the Blender trees carry their own normals; faceted rocks keep hard edges.
+    const stdMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
     patchWorldMaterial(stdMat, u, { instanced: true, discardUnexplored: true });
     const occupied = new Set<number>();
     for (const c of Object.values(state.cities)) if (c.plane === field.plane) occupied.add(c.tile);

@@ -78,6 +78,7 @@ MAT_DEF = {
     'white': ((0.80, 0.78, 0.72), 0.0, 0.8, 0),
     'mane': ((0.05, 0.035, 0.03), 0.0, 0.9, 0),
     'hoof': ((0.08, 0.07, 0.06), 0.0, 0.5, 0),
+    'canvas': ((0.62, 0.58, 0.47), 0.0, 1.0, 0),
 }
 _mats = {}
 
@@ -843,6 +844,79 @@ def build_horse():
     finish(part)
 
 
+# ───────────────────────── vehicles ─────────────────────────
+
+def wheel(part, c, r, spokes=12):
+    """An iron-shod wooden wheel in the YZ plane (axle along X)."""
+    rot = Matrix.Rotation(math.pi / 2, 4, 'Y')
+    part.piece('iron', lambda bm: add_torus(bm, c, r, 0.028, rot=rot, segs=(32, 6)))
+    part.piece('wood', lambda bm: add_torus(bm, c, r - 0.045, 0.03, rot=rot, segs=(32, 5)))
+    part.piece('darkwood', lambda bm: add_cone(bm, V(c) + V((-0.09, 0, 0)), V(c) + V((0.09, 0, 0)), 0.07, 0.06, segs=10))
+    for i in range(spokes):
+        a = i / spokes * 2 * math.pi
+        tip = V(c) + V((0, math.cos(a) * (r - 0.06), math.sin(a) * (r - 0.06)))
+        part.piece('wood', lambda bm, tip=tip: add_cone(bm, c, tip, 0.022, 0.016, segs=5))
+
+
+def build_wagon():
+    p = Part('wagon')
+    # bed and flared side boards
+    p.piece('wood', lambda bm: add_box(bm, (0, 0, 0.82), (1.05, 2.6, 0.12)), smooth=False)
+    for s in (-1, 1):
+        p.piece('wood', lambda bm, s=s: add_box(bm, (s * 0.58, 0, 1.0), (0.05, 2.6, 0.32), Matrix.Rotation(s * 0.18, 4, 'Y')), smooth=False)
+        for i in range(5):
+            y = -1.1 + i * 0.55
+            p.piece('darkwood', lambda bm, s=s, y=y: add_box(bm, (s * 0.61, y, 1.0), (0.04, 0.06, 0.34), Matrix.Rotation(s * 0.18, 4, 'Y')), smooth=False)
+    for y in (-1.3, 1.3):
+        p.piece('wood', lambda bm, y=y: add_box(bm, (0, y, 1.0), (1.12, 0.05, 0.3)), smooth=False)
+    # axles and wheels: big at the back, small in front
+    for y, r in ((0.85, 0.62), (-0.85, 0.48)):
+        p.piece('iron', lambda bm, y=y, r=r: add_cone(bm, (-0.72, y, r), (0.72, y, r), 0.035, 0.035, segs=8))
+        for s in (-1, 1):
+            wheel(p, (s * 0.7, y, r), r)
+    # canvas over hoops, sagging between them and puckered at the ends
+    hoops = [-1.2, -0.6, 0.0, 0.6, 1.2]
+    for y in hoops:
+        p.piece('wood', lambda bm, y=y: add_torus(bm, (0, y, 1.12), 0.66, 0.025, rot=Matrix.Rotation(math.pi / 2, 4, 'X'), arc=0.5, segs=(18, 4)))
+
+    def canvas(bm):
+        rings = []
+        n_y, n_a = 25, 16
+        for i in range(n_y):
+            y = -1.32 + i * (2.64 / (n_y - 1))
+            near = min(abs(y - h) for h in hoops)
+            sag = 0.05 * math.sin(min(1.0, near / 0.3) * math.pi / 2)
+            end = max(0.0, (abs(y) - 1.15) / 0.17)
+            ring = []
+            for j in range(n_a + 1):
+                a = j / n_a * math.pi
+                r = 0.7 - sag - end * 0.32
+                ring.append(bm.verts.new((math.cos(a) * r, y, 1.12 + math.sin(a) * (r + 0.05))))
+            rings.append(ring)
+        for i in range(n_y - 1):
+            for j in range(n_a):
+                bm.faces.new((rings[i][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j]))
+        for ring, rev in ((rings[0], True), (rings[-1], False)):
+            c = bm.verts.new((0, ring[0].co.y, 1.12))
+            for j in range(n_a):
+                f = (c, ring[j + 1], ring[j]) if rev else (c, ring[j], ring[j + 1])
+                bm.faces.new(f)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    p.piece('canvas', canvas)
+    # draught pole, a barrel lashed at the tail, and a pennant
+    p.piece('wood', lambda bm: add_cone(bm, (0, -1.2, 0.55), (0, -2.5, 0.42), 0.04, 0.035, segs=6))
+    p.piece('wood', lambda bm: add_cone(bm, (-0.3, -2.4, 0.43), (0.3, -2.4, 0.43), 0.025, 0.025, segs=5))
+
+    def barrel(bm):
+        add_loft(bm, [(-0.22, 0, 0, 0.17, 0.17), (0.0, 0, 0, 0.2, 0.2), (0.22, 0, 0, 0.17, 0.17)], segs=12, M=T((0.32, 1.45, 1.0)) @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    p.piece('wood', barrel)
+    for x in (0.18, 0.46):
+        p.piece('iron', lambda bm, x=x: add_torus(bm, (x, 1.45, 1.0), 0.185, 0.012, rot=Matrix.Rotation(math.pi / 2, 4, 'Y'), segs=(16, 4)))
+    p.piece('darkwood', lambda bm: add_cone(bm, (0.55, -1.3, 1.0), (0.55, -1.3, 2.25), 0.02, 0.016, segs=6))
+    p.piece('owner', lambda bm: add_box(bm, (0.55, -1.52, 2.12), (0.01, 0.42, 0.22)), smooth=False)
+    finish(p)
+
+
 # ───────────────────────── export ─────────────────────────
 
 def main():
@@ -858,6 +932,7 @@ def main():
     build_hats()
     build_weapons()
     build_horse()
+    build_wagon()
 
     info = {'scale': K, 'parts': {}}
     for part, ob in PARTS:

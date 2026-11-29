@@ -1065,6 +1065,17 @@
      0.01467
     ]
    }
+  },
+  "wagon": {
+   "tris": 5876,
+   "materials": [
+    "wood",
+    "darkwood",
+    "iron",
+    "canvas",
+    "owner"
+   ],
+   "anchors": {}
   }
  }
 }
