@@ -79,6 +79,8 @@ MAT_DEF = {
     'mane': ((0.05, 0.035, 0.03), 0.0, 0.9, 0),
     'hoof': ((0.08, 0.07, 0.06), 0.0, 0.5, 0),
     'canvas': ((0.62, 0.58, 0.47), 0.0, 1.0, 0),
+    'deck': ((0.36, 0.30, 0.22), 0.0, 0.8, 0),
+    'track': ((0.05, 0.05, 0.05), 0.3, 0.8, 0),
 }
 _mats = {}
 
@@ -283,8 +285,9 @@ def fuse(name, build, voxel, tris, smooth_iter=4):
 class Part:
     """One exported part: a single mesh with named material slots."""
 
-    def __init__(self, name):
+    def __init__(self, name, scale=K):
         self.name = name
+        self.scale = scale
         self.bm = bmesh.new()
         self.slots = []
         self.anchors = {}
@@ -311,6 +314,20 @@ class Part:
         self.bm.from_mesh(me)
         bpy.data.meshes.remove(me)
 
+    def piece_by(self, build, choose, smooth=True):
+        """Like piece(), but choose(face) names each face's material."""
+        bm = bmesh.new()
+        build(bm)
+        bm.normal_update()
+        for f in bm.faces:
+            f.material_index = self.slot(choose(f))
+            f.smooth = smooth
+        me = bpy.data.meshes.new('tmp')
+        bm.to_mesh(me)
+        bm.free()
+        self.bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+
     def painted(self, me, prims, region_mat):
         """Append a fused mesh, giving each face the material of its nearest volume."""
         for p in me.polygons:
@@ -326,7 +343,7 @@ PARTS = []
 
 def finish(part):
     me = bpy.data.meshes.new(part.name)
-    part.bm.transform(S(K, K, K))
+    part.bm.transform(S(part.scale, part.scale, part.scale))
     part.bm.to_mesh(me)
     part.bm.free()
     for m in part.slots:
@@ -917,6 +934,243 @@ def build_wagon():
     finish(p)
 
 
+# ───────────────────────── warships, airships, landships, guns (game units) ─────────────────────────
+
+FWD = Matrix.Rotation(math.pi / 2, 4, 'X')  # loft local +Z -> world -Y (forward), local +Y -> up
+
+
+def ship_hull(part, length, beam, freeboard, draft, ram=False, sheer=0.0):
+    """A lofted hull, cut flat at the deck; waterline and below painted in the trim colour."""
+    def build(bm):
+        secs = []
+        n = 18
+        for i in range(n + 1):
+            t = i / n
+            stern = min(1.0, t / 0.12) ** 0.45
+            bow = 1 - max(0.0, (t - 0.55) / 0.45) ** 1.6
+            w = max(0.004, beam * 0.5 * stern * bow)
+            top = freeboard + sheer * max(0.0, t - 0.7) / 0.3
+            depth = draft * (0.6 + 0.4 * bow)
+            secs.append((t * length - length / 2, 0, (top - depth) / 2, w, (top + depth) / 2 + 0.004))
+        if ram:
+            secs.append((length / 2 + 0.03, 0, -draft * 0.6, 0.004, 0.006))
+        add_loft(bm, secs, segs=16, M=FWD)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, freeboard), plane_no=(0, 0, 1), clear_outer=True)
+        edges = [e for e in bm.edges if e.is_boundary]
+        bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+
+    def choose(f):
+        c = f.calc_center_median()
+        if f.normal.z > 0.9 and c.z > freeboard - 0.002:
+            return 'deck'
+        return 'trim' if c.z < 0.004 else 'body'
+    part.piece_by(build, choose)
+
+
+def turret(part, y, z, r, guns=2, barrel=0.11, mat='metal'):
+    part.piece(mat, lambda bm: add_cone(bm, (0, y, z), (0, y, z + r * 0.55), r, r * 0.86, segs=14))
+    for i in range(guns):
+        x = (i - (guns - 1) / 2) * r * 0.42
+        part.piece('iron', lambda bm, x=x: add_cone(bm, (x, y - r * 0.6, z + r * 0.3), (x, y - r * 0.6 - barrel, z + r * 0.34), r * 0.14, r * 0.1, segs=8))
+
+
+def funnel(part, y, z0, h, r, rake=0.02, mat='body'):
+    part.piece(mat, lambda bm: add_cone(bm, (0, y, z0), (0, y + rake, z0 + h), r, r * 0.95, segs=12, sy=1.35))
+    part.piece('black', lambda bm: add_cone(bm, (0, y + rake * 0.85, z0 + h * 0.86), (0, y + rake, z0 + h + 0.002), r * 0.97, r * 0.97, segs=12, sy=1.35))
+
+
+def lifeboat(part, x, y, z, L=0.06):
+    part.piece('white', lambda bm: add_loft(bm, [(-L / 2, 0, 0, 0.002, 0.004), (-L / 3, 0, 0, 0.011, 0.008), (L / 3, 0, 0, 0.011, 0.008), (L / 2, 0, 0, 0.002, 0.004)], segs=8, M=T((x, y, z)) @ FWD))
+
+
+def flagstaff(part, x, y, z, h):
+    part.piece('iron', lambda bm: add_cone(bm, (x, y, z), (x, y, z + h), 0.003, 0.002, segs=4))
+    part.piece('owner', lambda bm: add_box(bm, (x, y + 0.022, z + h - 0.018), (0.002, 0.04, 0.026)), smooth=False)
+
+
+def build_ships():
+    # Dreadnought: three twin turrets, two funnels, tripod mast, boats
+    p = Part('ship_dreadnought', scale=1.0)
+    L = 0.62
+    ship_hull(p, L, 0.112, 0.045, 0.03, ram=True, sheer=0.012)
+    p.piece('body', lambda bm: add_box(bm, (0, -0.1, 0.07), (0.07, 0.07, 0.05)), smooth=False)
+    p.piece('body', lambda bm: add_box(bm, (0, -0.12, 0.1), (0.05, 0.035, 0.024)), smooth=False)
+    p.piece('body', lambda bm: add_box(bm, (0, 0.06, 0.062), (0.064, 0.12, 0.034)), smooth=False)
+    for y in (-0.04, 0.05):
+        funnel(p, y, 0.07, 0.085, 0.017)
+    for a in range(3):
+        ang = a / 3 * 2 * math.pi
+        p.piece('iron', lambda bm, ang=ang: add_cone(bm, (math.cos(ang) * 0.018, -0.1 + math.sin(ang) * 0.018, 0.12), (0, -0.1, 0.24), 0.0035, 0.003, segs=5))
+    p.piece('body', lambda bm: add_box(bm, (0, -0.1, 0.24), (0.035, 0.03, 0.018)), smooth=False)
+    p.piece('iron', lambda bm: add_cone(bm, (0, 0.14, 0.07), (0, 0.14, 0.2), 0.004, 0.003, segs=5))
+    turret(p, -0.2, 0.045, 0.03, barrel=0.1)
+    turret(p, -0.255, 0.045, 0.026, barrel=0.08)
+    p.piece('metal', lambda bm: add_cone(bm, (0, 0.22, 0.045), (0, 0.22, 0.062), 0.03, 0.026, segs=14))
+    for i in range(2):
+        x = (i - 0.5) * 0.013
+        p.piece('iron', lambda bm, x=x: add_cone(bm, (x, 0.24, 0.054), (x, 0.33, 0.058), 0.0042, 0.003, segs=8))
+    for s in (-1, 1):
+        lifeboat(p, s * 0.04, 0.0, 0.1)
+        for y in (-0.06, 0.12):
+            p.piece('iron', lambda bm, s=s, y=y: add_cone(bm, (s * 0.056, y, 0.035), (s * 0.075, y - 0.03, 0.036), 0.004, 0.003, segs=6))
+    flagstaff(p, 0, 0.3, 0.045, 0.06)
+    finish(p)
+
+    # Monitor: barely above the water, one heavy turret
+    p = Part('ship_monitor', scale=1.0)
+    ship_hull(p, 0.5, 0.12, 0.018, 0.03)
+    turret(p, -0.1, 0.018, 0.045, barrel=0.11)
+    p.piece('body', lambda bm: add_box(bm, (0, 0.05, 0.035), (0.045, 0.06, 0.034)), smooth=False)
+    funnel(p, 0.09, 0.03, 0.07, 0.016)
+    p.piece('iron', lambda bm: add_cone(bm, (0, 0.04, 0.05), (0, 0.04, 0.15), 0.003, 0.002, segs=5))
+    flagstaff(p, 0, 0.22, 0.018, 0.06)
+    finish(p)
+
+    # Troopship: a high-sided merchant steamer
+    p = Part('ship_troopship', scale=1.0)
+    ship_hull(p, 0.52, 0.1, 0.06, 0.03, sheer=0.015)
+    p.piece('white', lambda bm: add_box(bm, (0, 0.0, 0.08), (0.075, 0.12, 0.04)), smooth=False)
+    p.piece('white', lambda bm: add_box(bm, (0, -0.02, 0.108), (0.06, 0.06, 0.02)), smooth=False)
+    funnel(p, 0.02, 0.1, 0.09, 0.016, mat='metal')
+    for y in (-0.15, 0.16):
+        p.piece('iron', lambda bm, y=y: add_cone(bm, (0, y, 0.06), (0, y, 0.21), 0.0035, 0.0025, segs=5))
+        p.piece('iron', lambda bm, y=y: add_cone(bm, (0, y, 0.08), (0.02, y - 0.06 * (1 if y < 0 else -1), 0.12), 0.002, 0.002, segs=4))
+        p.piece('deck', lambda bm, y=y: add_box(bm, (0, y + (0.04 if y < 0 else -0.04), 0.066), (0.05, 0.04, 0.01)), smooth=False)
+    for s in (-1, 1):
+        for y in (-0.03, 0.04):
+            lifeboat(p, s * 0.042, y, 0.105, 0.04)
+    flagstaff(p, 0, 0.25, 0.06, 0.05)
+    finish(p)
+
+    # Submarine: a spindle hull with a saw-toothed spine, ram, and great round windows
+    p = Part('submarine', scale=1.0)
+    secs = []
+    for i in range(17):
+        t = i / 16
+        r = 0.075 * math.sin(math.pi * min(1.0, t * 1.04)) ** 0.7 + 0.003
+        secs.append((t * 0.6 - 0.3, 0, 0.0, r * 0.95, r))
+    p.piece('body', lambda bm: add_loft(bm, secs, segs=16, M=FWD))
+    p.piece('trim', lambda bm: add_cone(bm, (0, -0.29, 0.0), (0, -0.4, 0.0), 0.012, 0.0, segs=8))
+    for i in range(9):
+        y = -0.22 + i * 0.05
+        h = 0.03 + 0.01 * math.sin(i)
+        p.piece('trim', lambda bm, y=y, h=h: add_loft(bm, [(0.0, 0, 0, 0.003, 0.02), (h, 0, 0.012, 0.002, 0.004)], segs=4, M=T((0, y, 0.066))))
+    p.piece('body', lambda bm: add_loft(bm, [(0.0, 0, 0, 0.026, 0.04), (0.04, 0, 0, 0.022, 0.034), (0.05, 0, 0, 0.016, 0.026)], segs=12, M=T((0, -0.06, 0.06))))
+    for s in (-1, 1):
+        for i in range(4):
+            y = -0.15 + i * 0.07
+            p.piece('glow', lambda bm, s=s, y=y: add_cone(bm, (s * 0.06, y, 0.012), (s * 0.072, y, 0.012), 0.014, 0.014, segs=12, front=(0, 0, 1)))
+            p.piece('trim', lambda bm, s=s, y=y: add_torus(bm, (s * 0.071, y, 0.012), 0.015, 0.003, rot=Matrix.Rotation(math.pi / 2, 4, 'Y'), segs=(14, 4)))
+        p.piece('trim', lambda bm, s=s: add_box(bm, (s * 0.07, 0.24, 0.0), (0.06, 0.04, 0.004), Matrix.Rotation(s * 0.2, 4, 'Y')), smooth=False)
+    p.piece('trim', lambda bm: add_box(bm, (0, 0.27, 0.0), (0.004, 0.05, 0.08)), smooth=False)
+    for a in range(4):
+        ang = a / 4 * 2 * math.pi
+        p.piece('trim', lambda bm, ang=ang: add_box(bm, (math.cos(ang) * 0.02, 0.31, math.sin(ang) * 0.02), (0.006, 0.004, 0.05), Matrix.Rotation(ang, 4, 'Y')), smooth=False)
+    finish(p)
+
+
+def build_airship():
+    p = Part('airship', scale=1.0)
+    secs = []
+    for i in range(21):
+        t = i / 20
+        r = 0.088 * (math.sin(math.pi * t) ** 0.55) + 0.002
+        secs.append((t * 0.64 - 0.32, 0, 0, r, r))
+    p.piece('body', lambda bm: add_loft(bm, secs, segs=14, M=T((0, 0, 0.42)) @ FWD), smooth=False)
+    # owner-colour band and cruciform tail fins
+    p.piece('owner', lambda bm: add_cone(bm, (0, 0.05, 0.42), (0, 0.09, 0.42), 0.0885, 0.0875, segs=14, caps=False))
+    for a in range(4):
+        ang = a / 4 * 2 * math.pi
+        p.piece('trim', lambda bm, ang=ang: add_box(bm, (math.cos(ang) * 0.07, 0.27, 0.42 + math.sin(ang) * 0.07), (0.004, 0.08, 0.06), Matrix.Rotation(ang, 4, 'Y')), smooth=False)
+    # control car slung forward, engine cars with propellers
+    p.piece('trim', lambda bm: add_loft(bm, [(-0.06, 0, 0, 0.012, 0.012), (-0.03, 0, 0, 0.022, 0.02), (0.05, 0, 0, 0.022, 0.02), (0.07, 0, 0, 0.01, 0.012)], segs=10, M=T((0, -0.1, 0.315)) @ FWD))
+    p.piece('glow', lambda bm: add_box(bm, (0, -0.1, 0.32), (0.046, 0.08, 0.008)), smooth=False)
+    for s, y in ((-1, 0.06), (1, 0.06), (0, 0.17)):
+        x = s * 0.05
+        z = 0.32 if s else 0.322
+        p.piece('trim', lambda bm, x=x, y=y, z=z: add_loft(bm, [(-0.025, 0, 0, 0.006, 0.006), (0.0, 0, 0, 0.014, 0.013), (0.03, 0, 0, 0.008, 0.008)], segs=8, M=T((x, y, z)) @ FWD))
+        for b in range(2):
+            ang = b * math.pi / 2 + 0.4
+            p.piece('darkwood', lambda bm, x=x, y=y, z=z, ang=ang: add_box(bm, (x, y + 0.033, z), (0.06, 0.003, 0.008), Matrix.Rotation(ang, 4, 'Y')), smooth=False)
+        p.piece('iron', lambda bm, x=x, y=y, z=z: add_cone(bm, (x, y - 0.01, z + 0.01), (x * 0.6, y - 0.01, 0.35), 0.002, 0.002, segs=4))
+    for y in (-0.06, 0.12):
+        p.piece('iron', lambda bm, y=y: add_cone(bm, (0, y - 0.04, 0.33), (0, y, 0.338), 0.002, 0.002, segs=4))
+    finish(p)
+
+
+def build_landship():
+    p = Part('landship', scale=1.0)
+    # rhomboid track frames on both sides (tracks run all the way round)
+    prof = [(-0.25, 0.03), (-0.2, 0.0), (0.16, 0.0), (0.26, 0.09), (0.22, 0.2), (-0.21, 0.2), (-0.27, 0.12)]
+
+    def side(bm, x0, x1):
+        top, bot = [], []
+        for (y, z) in prof:
+            top.append(bm.verts.new((x0, y, z)))
+            bot.append(bm.verts.new((x1, y, z)))
+        bm.faces.new(top)
+        bm.faces.new(list(reversed(bot)))
+        n = len(prof)
+        for i in range(n):
+            bm.faces.new((top[i], bot[i], bot[(i + 1) % n], top[(i + 1) % n]))
+    for s in (-1, 1):
+        p.piece('track', lambda bm, s=s: side(bm, s * 0.13, s * 0.09), smooth=False)
+        # grousers along the run of the track
+        for i in range(len(prof)):
+            (y0, z0), (y1, z1) = prof[i], prof[(i + 1) % len(prof)]
+            seg = math.hypot(y1 - y0, z1 - z0)
+            k = max(1, int(seg / 0.03))
+            for j in range(k):
+                t = (j + 0.5) / k
+                y, z = y0 + (y1 - y0) * t, z0 + (z1 - z0) * t
+                ang = math.atan2(z1 - z0, y1 - y0)
+                p.piece('iron', lambda bm, s=s, y=y, z=z, ang=ang: add_box(bm, (s * 0.11, y, z), (0.046, 0.008, 0.012), Matrix.Rotation(ang, 4, 'X')), smooth=False)
+        p.piece('body', lambda bm, s=s: add_box(bm, (s * 0.145, 0.02, 0.1), (0.04, 0.12, 0.08)), smooth=False)  # sponson
+        p.piece('iron', lambda bm, s=s: add_cone(bm, (s * 0.16, -0.03, 0.105), (s * 0.165, -0.13, 0.11), 0.01, 0.008, segs=8))
+    p.piece('body', lambda bm: add_box(bm, (0, -0.01, 0.12), (0.18, 0.4, 0.14)), smooth=False)  # hull between the tracks
+    p.piece('body', lambda bm: add_cone(bm, (0, 0.02, 0.19), (0, 0.02, 0.23), 0.06, 0.052, segs=10))
+    p.piece('iron', lambda bm: add_cone(bm, (0, -0.03, 0.21), (0, -0.16, 0.215), 0.012, 0.01, segs=8))
+    p.piece('metal', lambda bm: add_cone(bm, (0.05, 0.14, 0.19), (0.05, 0.15, 0.3), 0.018, 0.016, segs=10))
+    p.piece('glow', lambda bm: add_cone(bm, (0.05, 0.15, 0.3), (0.05, 0.15, 0.305), 0.016, 0.016, segs=10))
+    p.piece('owner', lambda bm: add_box(bm, (0, -0.01, 0.191), (0.18, 0.12, 0.004)), smooth=False)
+    finish(p)
+
+
+def build_guns():
+    # Field howitzer on a wheeled carriage with a gun shield
+    p = Part('howitzer', scale=1.0)
+    for s in (-1, 1):
+        rot = Matrix.Rotation(math.pi / 2, 4, 'Y')
+        c = (s * 0.1, 0.0, 0.075)
+        p.piece('iron', lambda bm, c=c, rot=rot: add_torus(bm, c, 0.072, 0.006, rot=rot, segs=(24, 4)))
+        p.piece('darkwood', lambda bm, c=c: add_cone(bm, V(c) + V((-0.015, 0, 0)), V(c) + V((0.015, 0, 0)), 0.012, 0.012, segs=8))
+        for i in range(10):
+            a = i / 10 * 2 * math.pi
+            tip = V(c) + V((0, math.cos(a) * 0.066, math.sin(a) * 0.066))
+            p.piece('wood', lambda bm, c=c, tip=tip: add_cone(bm, c, tip, 0.004, 0.003, segs=4))
+    p.piece('iron', lambda bm: add_cone(bm, (-0.1, 0, 0.075), (0.1, 0, 0.075), 0.007, 0.007, segs=6))
+    p.piece('body', lambda bm: add_box(bm, (0, -0.03, 0.13), (0.17, 0.008, 0.1), Matrix.Rotation(-0.12, 4, 'X')), smooth=False)
+    p.piece('metal', lambda bm: add_cone(bm, (0, 0.03, 0.12), (0, -0.17, 0.2), 0.026, 0.02, segs=12))
+    p.piece('metal', lambda bm: add_cone(bm, (0, 0.04, 0.1), (0, -0.07, 0.14), 0.014, 0.014, segs=8))
+    p.piece('body', lambda bm: add_loft(bm, [(0.0, 0, 0, 0.022, 0.012), (0.25, 0, 0, 0.014, 0.01)], segs=6, M=T((0, 0.02, 0.07)) @ Matrix.Rotation(-math.pi / 2 - 0.2, 4, 'X')), smooth=False)
+    p.piece('iron', lambda bm: add_box(bm, (0, 0.27, 0.02), (0.05, 0.012, 0.03)), smooth=False)
+    p.piece('owner', lambda bm: add_box(bm, (0, -0.036, 0.18), (0.08, 0.003, 0.016), Matrix.Rotation(-0.12, 4, 'X')), smooth=False)
+    finish(p)
+
+    # Maxim machine gun on a tripod, with water jacket and ammunition box
+    p = Part('maxim', scale=1.0)
+    for a in (0.0, 2.2, 4.1):
+        p.piece('iron', lambda bm, a=a: add_cone(bm, (0, 0, 0.12), (math.sin(a) * 0.085, math.cos(a) * 0.085 + 0.02, 0.0), 0.005, 0.004, segs=5))
+    p.piece('metal', lambda bm: add_box(bm, (0, 0.0, 0.135), (0.032, 0.09, 0.04)), smooth=False)
+    p.piece('brass', lambda bm: add_cone(bm, (0, -0.04, 0.138), (0, -0.16, 0.14), 0.016, 0.016, segs=12))
+    p.piece('iron', lambda bm: add_cone(bm, (0, -0.16, 0.14), (0, -0.19, 0.14), 0.006, 0.006, segs=6))
+    p.piece('metal', lambda bm: add_box(bm, (0, -0.07, 0.15), (0.09, 0.006, 0.07)), smooth=False)
+    p.piece('wood', lambda bm: add_box(bm, (0.06, 0.03, 0.02), (0.045, 0.06, 0.04)), smooth=False)
+    p.piece('leather', lambda bm: add_tube(bm, [(0.04, 0.02, 0.04), (0.03, 0.0, 0.1), (0.016, -0.02, 0.135)], [0.005, 0.005, 0.005], segs=4, flat=0.4))
+    p.piece('owner', lambda bm: add_box(bm, (0, -0.074, 0.18), (0.06, 0.003, 0.012)), smooth=False)
+    finish(p)
+
+
 # ───────────────────────── export ─────────────────────────
 
 def main():
@@ -933,6 +1187,10 @@ def main():
     build_weapons()
     build_horse()
     build_wagon()
+    build_ships()
+    build_airship()
+    build_landship()
+    build_guns()
 
     info = {'scale': K, 'parts': {}}
     for part, ob in PARTS:
@@ -951,6 +1209,51 @@ def main():
 
     if PREVIEW:
         preview()
+    if '--vehicles' in sys.argv:
+        preview_vehicles()
+
+
+def preview_vehicles():
+    """Render the vehicles (game units) in a row with Cycles."""
+    names = {p.name: ob for p, ob in PARTS}
+    for o in list(SCENE.collection.objects):
+        o.hide_render = True
+    row = [('ship_dreadnought', 0, 0), ('ship_monitor', 0.75, 0), ('ship_troopship', 1.4, 0), ('submarine', 2.05, 0),
+           ('airship', 0.2, 0.9), ('landship', 1.0, 0.9), ('howitzer', 1.55, 0.9), ('maxim', 1.95, 0.9)]
+    for name, x, y in row:
+        ob = names[name].copy()
+        ob.data = names[name].data
+        ob.matrix_world = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(-0.9, 4, 'Z')
+        ob.hide_render = False
+        SCENE.collection.objects.link(ob)
+    sea = bpy.data.objects.new('sea', bpy.data.meshes.new('sea'))
+    bm = bmesh.new()
+    add_box(bm, (1.0, 0.0, -0.05), (3.2, 0.7, 0.1))
+    bm.to_mesh(sea.data)
+    bm.free()
+    m = bpy.data.materials.new('seamat')
+    m.use_nodes = True
+    m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.04, 0.07, 0.08, 1)
+    sea.data.materials.append(m)
+    SCENE.collection.objects.link(sea)
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    SCENE.collection.objects.link(cam)
+    cam.location = (1.05, -2.2, 1.6)
+    cam.rotation_euler = (math.radians(58), 0, 0)
+    SCENE.camera = cam
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy = 3.5
+    sun.rotation_euler = (math.radians(45), math.radians(-25), math.radians(-30))
+    SCENE.collection.objects.link(sun)
+    world = bpy.data.worlds.new('w')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.3, 0.3, 0.32, 1)
+    SCENE.world = world
+    SCENE.render.engine = 'CYCLES'
+    SCENE.cycles.samples = 24
+    SCENE.render.resolution_x, SCENE.render.resolution_y = 1600, 900
+    SCENE.render.filepath = os.path.join(ROOT, 'tools', 'blender', 'preview_vehicles.png')
+    bpy.ops.render.render(write_still=True)
 
 
 def preview():

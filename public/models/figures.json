@@ -1076,6 +1076,104 @@
     "owner"
    ],
    "anchors": {}
+  },
+  "ship_dreadnought": {
+   "tris": 1440,
+   "materials": [
+    "body",
+    "trim",
+    "deck",
+    "black",
+    "iron",
+    "metal",
+    "white",
+    "owner"
+   ],
+   "anchors": {}
+  },
+  "ship_monitor": {
+   "tris": 814,
+   "materials": [
+    "trim",
+    "body",
+    "deck",
+    "metal",
+    "iron",
+    "black",
+    "owner"
+   ],
+   "anchors": {}
+  },
+  "ship_troopship": {
+   "tris": 1018,
+   "materials": [
+    "body",
+    "trim",
+    "deck",
+    "white",
+    "metal",
+    "black",
+    "iron",
+    "owner"
+   ],
+   "anchors": {}
+  },
+  "submarine": {
+   "tris": 2062,
+   "materials": [
+    "body",
+    "trim",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "airship": {
+   "tris": 1012,
+   "materials": [
+    "body",
+    "owner",
+    "trim",
+    "glow",
+    "darkwood",
+    "iron"
+   ],
+   "anchors": {}
+  },
+  "landship": {
+   "tris": 1248,
+   "materials": [
+    "track",
+    "iron",
+    "body",
+    "metal",
+    "glow",
+    "owner"
+   ],
+   "anchors": {}
+  },
+  "howitzer": {
+   "tris": 828,
+   "materials": [
+    "iron",
+    "darkwood",
+    "wood",
+    "body",
+    "metal",
+    "owner"
+   ],
+   "anchors": {}
+  },
+  "maxim": {
+   "tris": 180,
+   "materials": [
+    "iron",
+    "metal",
+    "brass",
+    "wood",
+    "leather",
+    "owner"
+   ],
+   "anchors": {}
   }
  }
 }

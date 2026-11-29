@@ -556,6 +556,13 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     ownerMat: mat(owner, { rough: 0.5 }),
     glow: spec.glow != null ? glowMat(spec.glow) : null,
   };
+  // Vehicles and guns modelled in Blender (game units, facing +z), coloured per unit.
+  const vehicle = (name: string): boolean => {
+    const p = figurePart(name);
+    if (!p) return false;
+    b.addPart(p, (pc) => roleMat(c, pc), new THREE.Matrix4());
+    return true;
+  };
   switch (spec.arch) {
     case 'infantry':
       humanoid(c, 1);
@@ -699,6 +706,13 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'gunteam': {
+      if (vehicle('maxim')) {
+        const crew = new Builder();
+        humanoid({ ...c, b: crew, spec: { ...spec, weapon: 'none' } }, 0.8, { noWeapon: true });
+        b.merge(crew, -0.13, 0, -0.08, 1, 0.4);
+        b.merge(crew, 0.12, 0, -0.1, 1, -0.3);
+        break;
+      }
       // Tripod machine gun with water jacket, and two crew.
       for (const a of [0, 2.1, 4.2]) b.add(G.cyl(0.006, 0.006, 0.14, 3), mat(IRON), Math.sin(a) * 0.04, 0.06, 0.1 + Math.cos(a) * 0.04, Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4);
       b.add(G.box(0.05, 0.05, 0.1), mat(IRON, { metal: 0.6 }), 0, 0.13, 0.1);
@@ -711,6 +725,13 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'artillery': {
+      if (vehicle('howitzer')) {
+        const crew = new Builder();
+        humanoid({ ...c, b: crew, spec: { ...spec, hat: 'stahlhelm' } }, 0.8, { noWeapon: true });
+        b.merge(crew, 0.2, 0, -0.06, 1, -0.6);
+        b.merge(crew, -0.19, 0, 0.02, 1, 0.5);
+        break;
+      }
       for (const x of [-0.11, 0.11]) b.add(G.cyl(0.075, 0.075, 0.02, 12), mat(WOOD), x, 0.075, 0, 0, 0, Math.PI / 2);
       b.add(G.cyl(0.006, 0.006, 0.22, 4), mat(IRON), 0, 0.075, 0, 0, 0, Math.PI / 2);
       b.add(G.box(0.16, 0.12, 0.012), c.body, 0, 0.13, 0.06);
@@ -723,6 +744,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'landship': {
+      if (vehicle('landship')) break;
       const hull = c.body;
       const track = mat(0x1e1e1e, { rough: 0.9 });
       b.add(G.box(0.26, 0.16, 0.42), hull, 0, 0.14, 0);
@@ -741,6 +763,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'airship': {
+      if (vehicle('airship')) break;
       const env = c.body;
       b.add(G.sph(0.13, 12, 8), env, 0, 0.42, 0, 0, 0, 0, 1, 0.95, 2.6);
       for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) b.add(G.box(0.006, 0.09, 0.1), c.trim, Math.sin(r) * 0.08, 0.42 + Math.cos(r) * 0.08, -0.3, 0, 0, r);
@@ -758,6 +781,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     }
     case 'ship': {
       const turrets = spec.turrets ?? 1;
+      if (vehicle(turrets === 0 ? 'ship_troopship' : turrets === 1 ? 'ship_monitor' : 'ship_dreadnought')) break;
       const hull = c.body;
       const len = 0.5 + turrets * 0.08;
       b.add(G.box(0.18, 0.08, len), hull, 0, 0.01, 0);
@@ -783,6 +807,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'submarine': {
+      if (vehicle('submarine')) break;
       const hull = mat(spec.body, { metal: 0.5, rough: 0.35 });
       const brass = mat(spec.trim, { metal: 0.85, rough: 0.25 });
       b.add(G.sph(0.11, 12, 8), hull, 0, 0.02, 0, 0, 0, 0, 0.9, 0.55, 3.2);
