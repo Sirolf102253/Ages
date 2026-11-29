@@ -87,8 +87,18 @@ The `desktop/` folder wraps the web build in Electron:
 cd desktop
 npm install
 npm start            # run as a desktop app
-npm run dist         # Windows installer + portable exe, Linux AppImage
+npm run dist:linux   # Linux AppImage in desktop/out/
+npm run dist         # Windows installer + portable exe, and the Linux AppImage
 ```
+
+**Running the Linux AppImage:** make it executable (`chmod +x
+AGES-Iron-and-Aether-*.AppImage`, or tick "Allow executing file as program"
+in its Properties), then double-click it. AppImages need FUSE 2. If nothing
+happens on Ubuntu 22.04 or later, install it with `sudo apt install
+libfuse2t64` (24.04) or `sudo apt install libfuse2` (22.04). You can also
+run the file with `--appimage-extract-and-run` instead. The packaged launcher
+starts Electron with `--no-sandbox` (see `desktop/afterPack.cjs`), because
+recent Ubuntu releases otherwise stop Electron AppImages at launch.
 
 ### Tests
 

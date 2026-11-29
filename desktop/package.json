@@ -8,7 +8,8 @@
     "prepare-web": "npm --prefix .. run build && node copy-web.cjs",
     "start": "npm run prepare-web && electron .",
     "dist": "npm run prepare-web && electron-builder --win --linux",
-    "dist:mac": "npm run prepare-web && electron-builder --mac"
+    "dist:mac": "npm run prepare-web && electron-builder --mac",
+    "dist:linux": "npm run prepare-web && electron-builder --linux --x64"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -22,23 +23,34 @@
       "web/**"
     ],
     "directories": {
-      "output": "out"
+      "output": "out",
+      "buildResources": "build"
     },
     "win": {
       "target": [
         "nsis",
         "portable"
-      ]
+      ],
+      "icon": "build/icon.png"
     },
     "linux": {
       "target": [
         "AppImage"
-      ]
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "synopsis": "Turn-based fantasy strategy in a gaslamp world",
+      "syncDesktopName": true,
+      "executableName": "ages-iron-and-aether"
     },
     "mac": {
       "target": [
         "dmg"
       ]
-    }
-  }
+    },
+    "publish": null,
+    "artifactName": "AGES-Iron-and-Aether-${version}-${arch}.${ext}",
+    "afterPack": "./afterPack.cjs"
+  },
+  "desktopName": "ages-iron-and-aether.desktop"
 }
