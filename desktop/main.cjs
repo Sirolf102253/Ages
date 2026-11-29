@@ -2,6 +2,11 @@
 const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
 
+// Inside an AppImage, Chromium's sandbox helper can't be setuid, and recent
+// Ubuntu releases block the user-namespace fallback, so the app would refuse
+// to start. The window only ever loads the game's own bundled files.
+if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1600,
