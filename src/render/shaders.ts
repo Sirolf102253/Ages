@@ -21,6 +21,10 @@ export interface WorldUniforms {
   gridAlpha: { value: number };
   unexplored: { value: THREE.Color };
   glowColor: { value: THREE.Color };
+  /** 1 on worlds with a sky: drifting cloud shadows darken the ground. */
+  cloudShadow: { value: number };
+  /** Strength of procedural surface detail (speckle, bump, strata). */
+  detail: { value: number };
 }
 
 export function makeWorldUniforms(w: number, h: number, unexplored: number, glow: number): WorldUniforms {
@@ -36,6 +40,8 @@ export function makeWorldUniforms(w: number, h: number, unexplored: number, glow
     gridAlpha: { value: 0.35 },
     unexplored: { value: new THREE.Color(unexplored) },
     glowColor: { value: new THREE.Color(glow) },
+    cloudShadow: { value: 0 },
+    detail: { value: 1 },
   };
 }
 
@@ -52,6 +58,10 @@ const FOG_APPLY = /* glsl */ `
 {
   float fv = vFog;
   vec3 c = gl_FragColor.rgb;
+  if (cloudShadow > 0.5) {
+    float cs = smoothstep(0.5, 0.7, fbm2(vWorldP.xz * 0.065 + vec2(time * 0.011, time * 0.006)));
+    c *= 1.0 - 0.3 * cs;
+  }
   float lum = dot(c, vec3(0.299, 0.587, 0.114));
   vec3 dim = mix(vec3(lum), c, 0.3) * 0.42;
   float cloud = fbm2(vWorldP.xz * 0.35 + vec2(time * 0.03, time * 0.017));
@@ -106,6 +116,8 @@ uniform float time;
 uniform float gridAlpha;
 uniform vec3 unexplored;
 uniform vec3 glowColor;
+uniform float cloudShadow;
+uniform float detail;
 varying float vFog;
 varying vec3 vWorldP;
 ${opts.glow ? 'varying float vGlow;' : ''}
@@ -135,9 +147,20 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
     }
 
     if (opts.terrain) {
+      // Procedural surface detail: speckle, slope-aware rock strata and a fine bump.
       frag = frag.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+{
+  vec3 gn = normalize(cross(dFdx(vWorldP), dFdy(vWorldP)));
+  float slope = 1.0 - abs(gn.y);
+  float fine = vnoise(vWorldP.xz * 9.0);
+  float broad = fbm2(vWorldP.xz * 1.6 + 7.3);
+  diffuseColor.rgb *= mix(1.0, 0.88 + 0.16 * fine + 0.12 * (broad - 0.5), detail);
+  float strata = 0.5 + 0.5 * sin(vWorldP.y * 24.0 + fbm2(vWorldP.xz * 1.3) * 7.0);
+  float steep = smoothstep(0.32, 0.62, slope) * smoothstep(-0.3, 0.2, vWorldP.y);
+  diffuseColor.rgb *= mix(1.0, 0.78 + 0.3 * strata, steep * detail);
+}
 {
   ivec2 cell;
   vec4 hi = hexInfo(vWorldP.xz, cell);
@@ -157,6 +180,22 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   diffuseColor.rgb = mix(diffuseColor.rgb, pathCol, step(0.1, ov.g) * max(pathDot, band * 0.35));
   // hover/selected (a > 0.5 selected, 0.25 hover)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.55), step(0.1, ov.a) * band * (0.5 + 0.5 * step(0.5, ov.a)));
+}`,
+      );
+    }
+
+    if (opts.terrain) {
+      frag = frag.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  vec2 bp = vWorldP.xz * 5.0;
+  float e = 0.06;
+  float b0 = vnoise(bp);
+  float bx = vnoise(bp + vec2(e * 5.0, 0.0));
+  float bz = vnoise(bp + vec2(0.0, e * 5.0));
+  vec3 pert = vec3(b0 - bx, 0.0, b0 - bz) * 0.9 * detail;
+  normal = normalize(normal + (viewMatrix * vec4(pert, 0.0)).xyz);
 }`,
       );
     }

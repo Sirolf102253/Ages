@@ -14,6 +14,7 @@ import { buildWater } from './water';
 import { PropLayer } from './props';
 import { makeWorldUniforms, revealAll, writeFog, type WorldUniforms } from './shaders';
 import { buildRailMesh, railCount } from './rails';
+import { CloudLayer } from './clouds';
 import { baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing } from './models';
 
 interface Marker {
@@ -37,6 +38,7 @@ interface PlaneScene {
   clearedTiles: Set<number>;
   rails: THREE.Mesh | null;
   railKey: number;
+  clouds: CloudLayer;
 }
 
 export interface Overlay {
@@ -54,10 +56,13 @@ interface MoveAnim {
   resolve: () => void;
 }
 
-const LOOKS: Record<PlaneId, SceneLook> = {
-  0: { exposure: 1.0, bloomStrength: 0.25, bloomRadius: 0.4, bloomThreshold: 0.9 },
-  1: { exposure: 1.3, bloomStrength: 0.6, bloomRadius: 0.5, bloomThreshold: 0.7 },
-  2: { exposure: 1.1, bloomStrength: 0.65, bloomRadius: 0.6, bloomThreshold: 0.7 },
+export const LOOKS: Record<PlaneId, SceneLook> = {
+  // Warm late-Victorian afternoon: a little sepia in the shadows.
+  0: { exposure: 1.0, bloomStrength: 0.25, bloomRadius: 0.4, bloomThreshold: 0.9, grade: { tint: [1.04, 1.0, 0.92], lift: [0.018, 0.01, 0.0], saturation: 0.9, contrast: 1.07, vignette: 0.38, grain: 0.022 } },
+  // Ember-lit caverns: deep reds, crushed blacks.
+  1: { exposure: 1.3, bloomStrength: 0.6, bloomRadius: 0.5, bloomThreshold: 0.7, grade: { tint: [1.06, 0.97, 0.9], lift: [0.012, 0.0, 0.0], saturation: 1.05, contrast: 1.1, vignette: 0.55, grain: 0.03 } },
+  // The luminiferous aether: cool teal highlights, violet shadows.
+  2: { exposure: 1.1, bloomStrength: 0.65, bloomRadius: 0.6, bloomThreshold: 0.7, grade: { tint: [0.95, 1.02, 1.05], lift: [0.012, 0.0, 0.02], saturation: 1.08, contrast: 1.05, vignette: 0.48, grain: 0.024 } },
 };
 
 export class MapView {
@@ -92,6 +97,7 @@ export class MapView {
         if (m.geometry) geos.add(m.geometry);
       });
       ps.u.fogTex.value.dispose();
+      ps.clouds.dispose();
       ps.u.overlayTex.value.dispose();
     }
     for (const g of geos) g.dispose();
@@ -100,9 +106,11 @@ export class MapView {
   private buildPlane(state: GameState, plane: PlaneId): PlaneScene {
     const scene = new THREE.Scene();
     const field = buildField(state, plane);
-    const unexplored = [0x1e2028, 0x160a08, 0x0a1a20][plane];
+    // Ground colour under the cloud deck: close to the clouds' own shade so edges blend.
+    const unexplored = [0x6a6c72, 0x24100c, 0x0e2a30][plane];
     const glow = [0x000000, 0xff5a10, 0x4affc8][plane];
     const u = makeWorldUniforms(state.width, state.height, unexplored, glow);
+    u.cloudShadow.value = plane === 0 ? 1 : 0;
     const terrain = buildTerrainMesh(field, u);
     scene.add(terrain);
     if (plane === 0) scene.add(buildWater(field, u));
@@ -149,7 +157,9 @@ export class MapView {
     }
     const markers = new THREE.Group();
     scene.add(markers);
-    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set(), rails: null, railKey: 0 };
+    const clouds = new CloudLayer(field, plane);
+    scene.add(clouds.mesh);
+    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set(), rails: null, railKey: 0, clouds };
   }
 
   private voidBackdrop(field: TerrainField): THREE.Mesh {
@@ -246,6 +256,7 @@ export class MapView {
     for (const ps of this.planes) {
       if (this.revealMap || !p) revealAll(ps.u.fogTex.value);
       else writeFog(ps.u.fogTex.value, p.explored[ps.plane], p.visible[ps.plane]);
+      ps.clouds.update(this.revealMap || !p ? null : p.explored[ps.plane]);
     }
   }
 

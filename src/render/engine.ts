@@ -9,15 +9,58 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 export type Quality = 'low' | 'medium' | 'high';
+
+/** Final colour grade applied after tone mapping. */
+export interface Grade {
+  tint: [number, number, number];
+  lift: [number, number, number];
+  saturation: number;
+  contrast: number;
+  vignette: number;
+  grain: number;
+}
+
+export const NEUTRAL_GRADE: Grade = { tint: [1, 1, 1], lift: [0, 0, 0], saturation: 1, contrast: 1, vignette: 0.3, grain: 0.02 };
 
 export interface SceneLook {
   exposure: number;
   bloomStrength: number;
   bloomRadius: number;
   bloomThreshold: number;
+  grade?: Grade;
 }
+
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    tint: { value: new THREE.Vector3(1, 1, 1) },
+    lift: { value: new THREE.Vector3(0, 0, 0) },
+    saturation: { value: 1 },
+    contrast: { value: 1 },
+    vignette: { value: 0.3 },
+    grain: { value: 0.02 },
+    time: { value: 0 },
+    aspect: { value: 1 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 tint; uniform vec3 lift; uniform float saturation; uniform float contrast; uniform float vignette; uniform float grain; uniform float time; uniform float aspect; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec4 src = texture2D(tDiffuse, vUv);
+      vec3 c = src.rgb * tint;
+      c += lift * (1.0 - c);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, saturation);
+      c = (c - 0.5) * contrast + 0.5;
+      vec2 d = (vUv - 0.5) * vec2(aspect, 1.0);
+      c *= 1.0 - vignette * smoothstep(0.35, 1.05, length(d) * 1.25);
+      c += (h(vUv * 1000.0 + time) - 0.5) * grain;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), src.a);
+    }`,
+};
 
 export class CameraRig {
   target = new THREE.Vector3();
@@ -95,6 +138,7 @@ export class Engine {
   private gtao: GTAOPass | null = null;
   private smaa: SMAAPass | null = null;
   private output!: OutputPass;
+  private grade!: ShaderPass;
   private clock = new THREE.Clock();
   private frameHooks: ((dt: number, t: number) => void)[] = [];
   quality: Quality;
@@ -131,6 +175,8 @@ export class Engine {
     this.composer.addPass(this.bloom);
     this.output = new OutputPass();
     this.composer.addPass(this.output);
+    this.grade = new ShaderPass(GradeShader);
+    this.composer.addPass(this.grade);
     if (this.quality !== 'low') {
       this.smaa = new SMAAPass();
       this.composer.addPass(this.smaa);
@@ -151,13 +197,21 @@ export class Engine {
 
   setScene(scene: THREE.Scene, look: Partial<SceneLook> = {}) {
     this.scene = scene;
-    this.look = { ...this.look, ...look };
+    this.look = { ...this.look, grade: undefined, ...look };
     this.renderPass.scene = scene;
     if (this.gtao) this.gtao.scene = scene;
     this.renderer.toneMappingExposure = this.look.exposure;
     this.bloom.strength = this.look.bloomStrength;
     this.bloom.radius = this.look.bloomRadius;
     this.bloom.threshold = this.look.bloomThreshold;
+    const g = this.look.grade ?? NEUTRAL_GRADE;
+    const u = this.grade.uniforms;
+    u.tint.value.set(...g.tint);
+    u.lift.value.set(...g.lift);
+    u.saturation.value = g.saturation;
+    u.contrast.value = g.contrast;
+    u.vignette.value = g.vignette;
+    u.grain.value = this.quality === 'low' ? 0 : g.grain;
   }
 
   onFrame(fn: (dt: number, t: number) => void): () => void {
@@ -177,10 +231,12 @@ export class Engine {
     this.composer.setSize(w, h);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    if (this.grade) this.grade.uniforms.aspect.value = this.camera.aspect;
   }
 
   renderOnce(dt = 0.016) {
     this.elapsed += dt;
+    this.grade.uniforms.time.value = this.elapsed % 100;
     for (const f of this.frameHooks) f(dt, this.elapsed);
     this.rig.update(dt);
     this.composer.render(dt);

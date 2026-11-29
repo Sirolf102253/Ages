@@ -10,6 +10,7 @@ import { TERRAIN, type PlaneId } from '../core/data/terrain';
 import { SPELLS, THREAD_INFO } from '../core/data/spells';
 import type { Engine, SceneLook } from './engine';
 import { baseDisc, mat, unitFigure, wakeRing } from './models';
+import { LOOKS as WORLD_LOOKS } from './mapView';
 import { PropGeo } from './props';
 
 const FIG_SCALE = 2.1;
@@ -114,7 +115,7 @@ export class BattleView {
   }
 
   look(): SceneLook {
-    return LOOK[this.b.plane];
+    return { ...LOOK[this.b.plane], grade: WORLD_LOOKS[this.b.plane].grade };
   }
 
   tileWorld(i: number): THREE.Vector3 {
