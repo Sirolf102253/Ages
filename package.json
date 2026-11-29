@@ -2,7 +2,7 @@
   "name": "ages-iron-and-aether",
   "version": "0.1.0",
   "private": true,
-  "description": "AGES: Iron & Aether \u2014 a turn-based gaslamp-fantasy 4X strategy game with three linked worlds",
+  "description": "AGES: Iron & Aether — a turn-based gaslamp-fantasy 4X strategy game with three linked worlds",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -20,6 +20,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "@types/three": "^0.187.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",

@@ -16,6 +16,11 @@ export interface MenuHooks {
   load(state: GameState): void;
   quality(): Quality;
   setQuality(q: Quality): void;
+  gpu(): { renderer: string; software: boolean };
+  showFps(): boolean;
+  setShowFps(v: boolean): void;
+  dynamicResolution(): boolean;
+  setDynamicResolution(v: boolean): void;
 }
 
 export const MAP_SIZES = [
@@ -31,7 +36,13 @@ export function settingsModal(hooks: MenuHooks) {
   const render = () => {
     clear(body);
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Graphics quality'), h('div', { class: 'seg' }, (['low', 'medium', 'high'] as Quality[]).map((q) => h('button', { class: `btn ${hooks.quality() === q ? 'active' : ''}`, onclick: () => { hooks.setQuality(q); render(); } }, q[0].toUpperCase() + q.slice(1))))));
-    body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Low disables shadows and anti-aliasing. High adds ambient occlusion and multisampling.'));
+    body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Low disables shadows, anti-aliasing and ground textures. High adds ambient occlusion, multisampling and full resolution on high-DPI screens.'));
+    const toggle = (label: string, on: boolean, set: (v: boolean) => void, note: string) =>
+      h('label', { class: 'toggle-row' }, h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); render(); } }), h('span', null, label), h('span', { class: 'muted' }, note));
+    body.appendChild(toggle('Dynamic resolution', hooks.dynamicResolution(), hooks.setDynamicResolution, 'lowers the render resolution when the frame rate drops'));
+    body.appendChild(toggle('Show frame rate (F3)', hooks.showFps(), hooks.setShowFps, 'fps, resolution and graphics driver'));
+    const g = hooks.gpu();
+    body.appendChild(h('div', { class: `gpu-line ${g.software ? 'warn' : 'muted'}` }, `Graphics driver: ${g.renderer}${g.software ? ' — software rendering, no GPU acceleration' : ''}`));
     body.appendChild(h('div', { class: 'sect-title' }, 'Controls'));
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.7' }, html: `
       <b>Left click</b> select · <b>Right click</b> move / attack · <b>Drag</b> or <b>WASD</b> pan · <b>Wheel</b> zoom<br>
@@ -183,6 +194,80 @@ export function newGameScreen(hooks: MenuHooks) {
   ], { width: 'min(1000px, 94vw)' });
 }
 
+// ───────────────────────── desktop updater ─────────────────────────
+
+interface DesktopBridge {
+  updateInfo(): Promise<{ repoDir: string | null; branch: string; usingLocalBuild: boolean; lastRepo: string | null }>;
+  chooseRepo(): Promise<{ ok: boolean; repoDir?: string; error?: string }>;
+  update(opts?: { clone?: boolean }): Promise<{ ok: boolean; upToDate?: boolean; before?: string; commit?: string; subject?: string; error?: string }>;
+  reload(): Promise<void>;
+  useBundled(): Promise<void>;
+  onUpdateLog(cb: (line: string) => void): () => void;
+}
+
+function desktop(): DesktopBridge | null {
+  return (window as unknown as { agesDesktop?: DesktopBridge }).agesDesktop ?? null;
+}
+
+/** Pull the latest version from GitHub into the local clone, rebuild it and load it. */
+function updateModal() {
+  const d = desktop();
+  if (!d) return;
+  const body = h('div', { class: 'col', style: { gap: '10px' } });
+  const status = h('div', { class: 'update-status' });
+  const logBox = h('pre', { class: 'update-log' });
+  const actions = h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } });
+  body.append(status, actions, logBox);
+  let busy = false;
+  const unhook = d.onUpdateLog((line) => {
+    logBox.textContent += `${line}\n`;
+    logBox.scrollTop = logBox.scrollHeight;
+  });
+  const button = (label: string, primary: boolean, fn: () => void) => h('button', { class: `btn ${primary ? 'primary' : ''}`, onclick: fn }, label);
+  const runUpdate = async (clone: boolean) => {
+    if (busy) return;
+    busy = true;
+    clear(actions);
+    logBox.textContent = '';
+    status.textContent = clone ? 'Downloading the game from GitHub…' : 'Pulling the latest version from GitHub and rebuilding…';
+    const r = await d.update({ clone });
+    busy = false;
+    clear(actions);
+    if (!r.ok) {
+      status.innerHTML = `<b class="warn">Update failed.</b> ${r.error ?? ''}`;
+      actions.append(button('Try again', true, () => void runUpdate(clone)));
+      void refresh(false);
+      return;
+    }
+    if (r.upToDate) {
+      status.innerHTML = `You already have the latest version: <b>${r.commit}</b> — ${r.subject ?? ''}`;
+      return;
+    }
+    status.innerHTML = `Updated ${r.before ? `from <b>${r.before}</b> ` : ''}to <b>${r.commit}</b> — ${r.subject ?? ''}`;
+    actions.append(button('Load the new version', true, () => void d.reload()));
+  };
+  const refresh = async (showButtons = true) => {
+    const info = await d.updateInfo();
+    if (!showButtons) return;
+    clear(actions);
+    if (info.repoDir) {
+      status.innerHTML = `Updates come from your local copy of the game at <b>${info.repoDir}</b> (branch ${info.branch}). This runs <code>git pull</code>, installs any new dependencies and rebuilds the game.${info.usingLocalBuild ? '' : ' Needs Node.js and git on this computer.'}`;
+      actions.append(button('Update now', true, () => void runUpdate(false)), button('Use a different folder…', false, () => void choose()));
+    } else {
+      status.innerHTML = `No local copy of the game was found${info.lastRepo ? ` (last used: ${info.lastRepo})` : ''}. Point me at the folder where you cloned it, or let me clone it into <b>~/Ages</b>. Needs git and Node.js on this computer.`;
+      actions.append(button('Choose folder…', true, () => void choose()), button('Clone into ~/Ages', false, () => void runUpdate(true)));
+    }
+    if (info.usingLocalBuild) actions.append(button('Go back to the bundled version', false, () => void d.useBundled()));
+  };
+  const choose = async () => {
+    const r = await d.chooseRepo();
+    if (!r.ok && r.error) status.innerHTML = `<b class="warn">${r.error}</b>`;
+    else void refresh();
+  };
+  void refresh();
+  openModal('Update to Latest Version', body, [{ label: 'Close', onClick: () => unhook() }], { width: '640px' });
+}
+
 export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
   const saves = listSaves();
   const latest = saves[0];
@@ -198,9 +283,14 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
     h('button', { class: `btn ${latest ? '' : 'primary'}`, onclick: () => newGameScreen(hooks) }, icon(I.star), 'New Game'),
     h('button', { class: 'btn', onclick: () => loadModal((s) => hooks.load(s)) }, icon(I.book), 'Load Game'),
     h('button', { class: 'btn', onclick: () => settingsModal(hooks) }, icon(I.menu), 'Settings'),
+    desktop() ? h('button', { class: 'btn', onclick: () => updateModal() }, icon(I.next), 'Update to Latest Version') : null,
     navigator.userAgent.includes('Electron') ? h('button', { class: 'btn', onclick: () => window.close() }, icon(I.close), 'Quit') : null,
+    hooks.gpu().software
+      ? h('div', { class: 'gpu-warn' }, h('b', null, 'No GPU acceleration. '), `The game is being drawn by the CPU (${hooks.gpu().renderer}), so it will be slow. Graphics quality has been set to Low. Check that your graphics drivers are installed; the README has tips.`)
+      : null,
   );
-  const screen = h('div', { class: 'menu-screen' }, box, h('div', { class: 'menu-foot' }, 'A turn-based strategy game of empire, sorcery and the outer dark · 1899 · v0.2'));
+  const build = typeof __BUILD__ !== 'undefined' && __BUILD__.commit ? ` · build ${__BUILD__.commit} (${__BUILD__.date})` : '';
+  const screen = h('div', { class: 'menu-screen' }, box, h('div', { class: 'menu-foot' }, `A turn-based strategy game of empire, sorcery and the outer dark · 1899 · v0.2${build}`));
   host.appendChild(screen);
   return () => screen.remove();
 }

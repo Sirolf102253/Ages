@@ -20,6 +20,7 @@
     "productName": "AGES - Iron and Aether",
     "files": [
       "main.cjs",
+      "preload.cjs",
       "web/**"
     ],
     "directories": {

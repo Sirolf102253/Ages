@@ -100,6 +100,24 @@ run the file with `--appimage-extract-and-run` instead. The packaged launcher
 starts Electron with `--no-sandbox` (see `desktop/afterPack.cjs`), because
 recent Ubuntu releases otherwise stop Electron AppImages at launch.
 
+**Updating from inside the game:** the desktop app's main menu has an
+*Update to Latest Version* button. It runs `git pull` in your local clone of
+this repository (it looks for `~/Ages` and similar folders, or you can point
+it at one), installs new dependencies if needed, rebuilds the game and loads
+the new build. If you don't have a clone yet, it can clone one into `~/Ages`.
+It needs git and Node.js on the computer. If the repository is private, git
+must already be signed in to GitHub (an SSH key or a credential helper).
+
+### Performance
+
+Press **F3** to show the frame rate, render resolution and graphics driver.
+*Dynamic resolution* (in Settings, on by default) lowers the render
+resolution when the frame rate drops. If the driver shown is *SwiftShader* or
+*llvmpipe*, the game is running without GPU acceleration. It switches to Low
+quality automatically, but you should install or fix your graphics drivers.
+The desktop app already asks Chromium to ignore its GPU blocklist and to use
+Wayland natively where available.
+
 ### Tests
 
 ```bash

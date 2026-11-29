@@ -178,6 +178,16 @@ export class Engine {
   look: SceneLook = { exposure: 1, bloomStrength: 0.4, bloomRadius: 0.5, bloomThreshold: 0.85 };
   running = false;
   elapsed = 0;
+  /** The graphics driver WebGL is running on, and whether it's a CPU fallback. */
+  readonly gpu: { renderer: string; software: boolean };
+  /** Smoothed frames per second (real time, not clamped). */
+  fps = 60;
+  /** Fraction of the native resolution we render at (dynamic resolution). */
+  renderScale = 1;
+  dynamicResolution = true;
+  private fpsWindow: number[] = [];
+  private lastTune = 0;
+  private goodStreak = 0;
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality = 'medium') {
     this.quality = quality;
@@ -191,6 +201,7 @@ export class Engine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = quality !== 'low';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.gpu = Engine.detectGpu(this.renderer);
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
     this.rig = new CameraRig(this.camera);
     this.buildComposer();
@@ -262,10 +273,46 @@ export class Engine {
     };
   }
 
+  static detectGpu(r: THREE.WebGLRenderer): { renderer: string; software: boolean } {
+    let renderer = 'unknown';
+    try {
+      const gl = r.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      renderer = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    } catch {
+      /* not available */
+    }
+    return { renderer, software: /swiftshader|llvmpipe|softpipe|software|basic render|lavapipe/i.test(renderer) };
+  }
+
+  /** Track real frame times; adjust the render resolution to hold a playable rate. */
+  private trackFrame(realDt: number) {
+    if (realDt <= 0 || realDt > 1) return;
+    this.fpsWindow.push(realDt);
+    if (this.fpsWindow.length > 60) this.fpsWindow.shift();
+    const avg = this.fpsWindow.reduce((a, b) => a + b, 0) / this.fpsWindow.length;
+    this.fps = 1 / avg;
+    if (!this.dynamicResolution || this.elapsed - this.lastTune < 1.5 || this.fpsWindow.length < 30) return;
+    this.lastTune = this.elapsed;
+    if (this.fps < 34 && this.renderScale > 0.5) {
+      this.renderScale = Math.max(0.5, this.renderScale - (this.fps < 20 ? 0.25 : 0.12));
+      this.goodStreak = 0;
+      this.fpsWindow.length = 0;
+      this.resize();
+    } else if (this.fps > 56 && this.renderScale < 1) {
+      if (++this.goodStreak >= 3) {
+        this.renderScale = Math.min(1, this.renderScale + 0.1);
+        this.goodStreak = 0;
+        this.fpsWindow.length = 0;
+        this.resize();
+      }
+    } else this.goodStreak = 0;
+  }
+
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' ? 1.5 : 1);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' ? 1.25 : 1) * this.renderScale;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
@@ -289,7 +336,9 @@ export class Engine {
     this.clock.start();
     const loop = () => {
       if (!this.running) return;
-      const dt = Math.min(0.1, this.clock.getDelta());
+      const real = this.clock.getDelta();
+      this.trackFrame(real);
+      const dt = Math.min(0.1, real);
       this.renderOnce(dt);
       requestAnimationFrame(loop);
     };

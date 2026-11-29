@@ -15,6 +15,7 @@ import { PropLayer } from './props';
 import { makeWorldUniforms, revealAll, writeFog, type WorldUniforms } from './shaders';
 import { buildRailMesh, railCount } from './rails';
 import { CloudLayer } from './clouds';
+import { NOISE_TEX_GLSL, noiseTexture } from './noise';
 import { FLAG_TIME, baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing, type Emitter } from './models';
 import { Particles } from './particles';
 
@@ -120,6 +121,7 @@ export class MapView {
     const glow = [0x000000, 0xff5a10, 0x4affc8][plane];
     const u = makeWorldUniforms(state.width, state.height, unexplored, glow);
     u.cloudShadow.value = plane === 0 ? 1 : 0;
+    u.texDetail.value = this.engine.quality === 'low' ? 0 : 1;
     // Mud on the Surface, ash and cinders below.
     u.mud.value.set([0x3a3024, 0x1c1410, 0x2a2a34][plane]);
     u.mudAmount.value = [0.65, 0.5, 0.15][plane];
@@ -181,14 +183,14 @@ export class MapView {
     const w = field.maxX - field.minX + 200;
     const h = field.maxZ - field.minZ + 200;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 } },
+      uniforms: { time: { value: 0 }, noiseTex: { value: noiseTexture() } },
       depthWrite: false,
       fog: false,
       vertexShader: `varying vec2 vP; void main(){ vP = (modelMatrix * vec4(position,1.0)).xz; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform float time; varying vec2 vP;
         float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-        float fbm(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<5;i++){ s+=a*vn(p); p*=2.02; a*=0.5; } return s; }
+        ${NOISE_TEX_GLSL}
+        float fbm(vec2 p){ return fbm5(p); }
         void main(){
           vec2 p = vP * 0.025;
           float n = fbm(p + vec2(time*0.01, time*0.006));

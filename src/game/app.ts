@@ -18,14 +18,31 @@ import { Controller } from './controller';
 import { BattleController } from './battleController';
 import { exportSave, saveGame } from './saves';
 
-function storedQuality(): Quality {
+function storedQuality(): Quality | null {
   try {
     const q = localStorage.getItem('ages.quality');
     if (q === 'low' || q === 'medium' || q === 'high') return q;
   } catch {
     /* ignore */
   }
-  return 'medium';
+  return null;
+}
+
+function storedFlag(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v == null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+function storeFlag(key: string, v: boolean) {
+  try {
+    localStorage.setItem(key, v ? '1' : '0');
+  } catch {
+    /* ignore */
+  }
 }
 
 interface Session {
@@ -42,8 +59,14 @@ export class App {
   private session: Session | null = null;
   private hooks: MenuHooks;
 
+  private perfHud: HTMLElement | null = null;
+
   constructor(canvas: HTMLCanvasElement) {
-    this.engine = new Engine(canvas, storedQuality());
+    const chosen = storedQuality();
+    this.engine = new Engine(canvas, chosen ?? 'medium');
+    // No GPU acceleration: start on Low unless the player picked a quality themselves.
+    if (this.engine.gpu.software && !chosen) this.engine.setQuality('low');
+    this.engine.dynamicResolution = storedFlag('ages.dynres', true);
     this.hooks = {
       newGame: (o) => this.newGame(o),
       load: (s) => this.withLoading('Consulting the archives…', () => this.startSession(s)),
@@ -56,8 +79,57 @@ export class App {
           /* ignore */
         }
       },
+      gpu: () => ({ ...this.engine.gpu }),
+      showFps: () => !!this.perfHud,
+      setShowFps: (v) => this.setPerfHud(v),
+      dynamicResolution: () => this.engine.dynamicResolution,
+      setDynamicResolution: (v) => {
+        this.engine.dynamicResolution = v;
+        storeFlag('ages.dynres', v);
+        if (!v && this.engine.renderScale !== 1) {
+          this.engine.renderScale = 1;
+          this.engine.resize();
+        }
+      },
     };
     this.engine.start();
+    this.setPerfHud(storedFlag('ages.fps', false));
+    // F3 toggles the frame-rate readout anywhere.
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F3') {
+        e.preventDefault();
+        this.setPerfHud(!this.perfHud);
+      }
+    });
+  }
+
+  /** Frame rate, render scale and graphics driver, for diagnosing slow machines. */
+  private setPerfHud(on: boolean) {
+    storeFlag('ages.fps', on);
+    if (!on) {
+      this.perfHud?.remove();
+      this.perfHud = null;
+      return;
+    }
+    if (this.perfHud) return;
+    const el = h('div', { class: 'perf-hud' });
+    document.body.appendChild(el);
+    this.perfHud = el;
+    let acc = 0;
+    const unhook = this.engine.onFrame((dt) => {
+      if (!this.perfHud) {
+        unhook();
+        return;
+      }
+      acc += dt;
+      if (acc < 0.5) return;
+      acc = 0;
+      const e = this.engine;
+      const w = e.renderer.domElement.width;
+      const hh = e.renderer.domElement.height;
+      el.textContent = `${e.fps.toFixed(0)} fps · ${w}×${hh} (${Math.round(e.renderScale * 100)}%) · ${e.quality} · ${e.gpu.software ? 'SOFTWARE ' : ''}${e.gpu.renderer}`;
+      el.classList.toggle('bad', e.fps < 25 || e.gpu.software);
+    });
   }
 
   // ───────────────────────── menu ─────────────────────────

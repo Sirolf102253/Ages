@@ -15,6 +15,17 @@ export const MARGIN = 7;
 
 const OUTSIDE: Record<PlaneId, TerrainId> = { 0: 'ocean', 1: 'bedrock', 2: 'void' };
 
+/**
+ * Which photographic ground texture shows through on each terrain:
+ * [vegetation, rock]. Whatever is neither shows bare, trampled earth.
+ */
+export const SURFACE: Record<TerrainId, [number, number]> = {
+  ocean: [0, 0.1], shallows: [0, 0.1], grass: [1, 0], plains: [0.4, 0.05], forest: [0.85, 0.05], hills: [0.55, 0.3],
+  mountain: [0.1, 0.85], desert: [0, 0.15], tundra: [0.2, 0.4], swamp: [0.5, 0],
+  cavern: [0, 0.45], fungal: [0.15, 0.2], crystal: [0, 0.6], magma: [0, 0.85], bedrock: [0, 0.9],
+  starglass: [0, 0.65], aethergrove: [0.35, 0.25], cloudmoor: [0.25, 0.2], shardspire: [0, 0.9], void: [0, 1],
+};
+
 export interface TerrainField {
   plane: PlaneId;
   grid: Grid;
@@ -153,6 +164,7 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
   const col = new Float32Array(count * 3);
   const hexIdx = new Float32Array(count);
   const glow = new Float32Array(count);
+  const surf = new Float32Array(count * 2);
   const cnoise = new Noise2D(field.grid.width * 31 + plane);
   const tmp = new THREE.Color();
   const tmp2 = new THREE.Color();
@@ -171,7 +183,7 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
       hexIdx[k] = clampedHex(grid, x, z);
       // colour blend with sharper weights
       const a = worldToAxial(x, z);
-      let r = 0, g = 0, b = 0, ws = 0, wGlow = 0;
+      let r = 0, g = 0, b = 0, ws = 0, wGlow = 0, sVeg = 0, sRock = 0;
       for (let dq = -1; dq <= 1; dq++) for (let dr = -1; dr <= 1; dr++) {
         if (dq + dr > 1 || dq + dr < -1) continue;
         const q = a.q + dq;
@@ -190,6 +202,8 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
         g += tmp.g * w;
         b += tmp.b * w;
         ws += w;
+        sVeg += SURFACE[t][0] * w;
+        sRock += SURFACE[t][1] * w;
         if (t === 'magma') wGlow += w;
         else if (t === 'crystal') wGlow += w * 0.12;
       }
@@ -203,6 +217,8 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
       col[k * 3 + 1] = tmp.g;
       col[k * 3 + 2] = tmp.b;
       glow[k] = Math.min(1, wGlow / ws);
+      surf[k * 2] = sVeg / ws;
+      surf[k * 2 + 1] = sRock / ws;
     }
   }
   const index: number[] = [];
@@ -224,6 +240,7 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('hexIdx', new THREE.BufferAttribute(hexIdx, 1));
   geo.setAttribute('glow', new THREE.BufferAttribute(glow, 1));
+  geo.setAttribute('surf', new THREE.BufferAttribute(surf, 2));
   geo.setIndex(index);
   geo.computeVertexNormals();
   // slope-based rock colouring now that normals exist

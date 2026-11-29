@@ -4,13 +4,11 @@
  * shadows while gaining fog of war, hex overlays and glow.
  */
 import * as THREE from 'three';
+import { groundTextures } from './textures';
+import { NOISE_TEX_GLSL, noiseTexture } from './noise';
 
-export const NOISE_GLSL = /* glsl */ `
-float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-float fbm2(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=2.03; a*=0.5; } return s; }
-`;
+/** Noise for world shaders: texture lookups (see noise.ts), needs the `noiseTex` uniform. */
+export const NOISE_GLSL = NOISE_TEX_GLSL;
 
 /** Shared uniforms for one plane's world materials. */
 export interface WorldUniforms {
@@ -28,6 +26,19 @@ export interface WorldUniforms {
   /** Mud (Surface) or ash (Hollow Earth) smeared over flat ground. */
   mud: { value: THREE.Color };
   mudAmount: { value: number };
+  /** Photographic ground detail (colour + normal) and each colour map's average. */
+  tGroundC: { value: THREE.Texture };
+  tGroundN: { value: THREE.Texture };
+  tDirtC: { value: THREE.Texture };
+  tDirtN: { value: THREE.Texture };
+  tRockC: { value: THREE.Texture };
+  tRockN: { value: THREE.Texture };
+  mGround: { value: THREE.Vector3 };
+  mDirt: { value: THREE.Vector3 };
+  mRock: { value: THREE.Vector3 };
+  /** 0 disables the photographic detail (low quality). */
+  texDetail: { value: number };
+  noiseTex: { value: THREE.Texture };
 }
 
 export function makeWorldUniforms(w: number, h: number, unexplored: number, glow: number): WorldUniforms {
@@ -35,6 +46,7 @@ export function makeWorldUniforms(w: number, h: number, unexplored: number, glow
   fog.needsUpdate = true;
   const ov = new THREE.DataTexture(new Uint8Array(w * h * 4), w, h, THREE.RGBAFormat);
   ov.needsUpdate = true;
+  const gt = groundTextures();
   return {
     fogTex: { value: fog },
     overlayTex: { value: ov },
@@ -47,8 +59,39 @@ export function makeWorldUniforms(w: number, h: number, unexplored: number, glow
     detail: { value: 1 },
     mud: { value: new THREE.Color(0x30281e) },
     mudAmount: { value: 0 },
+    tGroundC: { value: gt.ground.color },
+    tGroundN: { value: gt.ground.normal },
+    tDirtC: { value: gt.dirt.color },
+    tDirtN: { value: gt.dirt.normal },
+    tRockC: { value: gt.rock.color },
+    tRockN: { value: gt.rock.normal },
+    mGround: { value: gt.ground.mean },
+    mDirt: { value: gt.dirt.mean },
+    mRock: { value: gt.rock.mean },
+    texDetail: { value: 1 },
+    noiseTex: { value: noiseTexture() },
   };
 }
+
+/** Declarations for the photographic ground detail (terrain only). */
+const TERRAIN_TEX_GLSL = /* glsl */ `
+uniform sampler2D tGroundC;
+uniform sampler2D tGroundN;
+uniform sampler2D tDirtC;
+uniform sampler2D tDirtN;
+uniform sampler2D tRockC;
+uniform sampler2D tRockN;
+uniform vec3 mGround;
+uniform vec3 mDirt;
+uniform vec3 mRock;
+uniform float texDetail;
+varying vec2 vSurf;
+vec3 gSurfW;
+vec3 gTriW;
+vec2 gUvA;
+vec2 gUvB;
+float gMixAB;
+`;
 
 const FOG_FETCH = /* glsl */ `
 float fetchFog(float idx){
@@ -69,9 +112,13 @@ const FOG_APPLY = /* glsl */ `
   }
   float lum = dot(c, vec3(0.299, 0.587, 0.114));
   vec3 dim = mix(vec3(lum), c, 0.3) * 0.5;
-  float cloud = fbm2(vWorldP.xz * 0.35 + vec2(time * 0.03, time * 0.017));
-  vec3 mist = unexplored * (0.7 + 0.6 * cloud);
-  c = fv < 0.5 ? mix(mist, dim, smoothstep(0.0, 0.5, fv)) : mix(dim, c, smoothstep(0.5, 1.0, fv));
+  if (fv < 0.5) {
+    float cloud = fbm2(vWorldP.xz * 0.35 + vec2(time * 0.03, time * 0.017));
+    vec3 mist = unexplored * (0.7 + 0.6 * cloud);
+    c = mix(mist, dim, smoothstep(0.0, 0.5, fv));
+  } else if (fv < 0.999) {
+    c = mix(dim, c, smoothstep(0.5, 1.0, fv));
+  }
   gl_FragColor.rgb = c;
 }
 `;
@@ -94,6 +141,7 @@ export function patchWorldMaterial(
         `#include <common>
 attribute float ${hexAttr};
 ${opts.glow ? 'attribute float glow; varying float vGlow;' : ''}
+${opts.terrain ? 'attribute vec2 surf; varying vec2 vSurf;' : ''}
 uniform sampler2D fogTex;
 uniform vec2 mapSize;
 varying float vFog;
@@ -105,6 +153,7 @@ ${FOG_FETCH}`,
         `#include <fog_vertex>
 vFog = fetchFog(${hexAttr});
 ${opts.glow ? 'vGlow = glow;' : ''}
+${opts.terrain ? 'vSurf = surf;' : ''}
 #ifdef USE_INSTANCING
 vWorldP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 #else
@@ -125,6 +174,7 @@ uniform float cloudShadow;
 uniform float detail;
 uniform vec3 mud;
 uniform float mudAmount;
+${opts.terrain ? TERRAIN_TEX_GLSL : ''}
 varying float vFog;
 varying vec3 vWorldP;
 ${opts.glow ? 'varying float vGlow;' : ''}
@@ -173,6 +223,23 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   float low = 1.0 - smoothstep(0.05, 0.6, vWorldP.y);
   float mudMask = smoothstep(0.62, 0.95, m + 0.25 * low) * flatGround * mudAmount;
   diffuseColor.rgb = mix(diffuseColor.rgb, mud * (0.85 + 0.3 * fine), mudMask);
+  // Photographic ground: grass worn to dirt, churned earth, and rock on the steeps.
+  gSurfW = vec3(0.0, 1.0, 0.0);
+  if (texDetail > 0.0) {
+    float rockW = clamp(max(vSurf.y, smoothstep(0.3, 0.62, slope)), 0.0, 1.0);
+    float groundW = vSurf.x * (1.0 - rockW) * (1.0 - mudMask);
+    gSurfW = vec3(groundW, max(0.0, 1.0 - rockW - groundW), rockW);
+    gUvA = vec2(vWorldP.x, -vWorldP.z) * 0.32;
+    gUvB = vec2(vWorldP.x * 0.766 - vWorldP.z * 0.643, -(vWorldP.x * 0.643 + vWorldP.z * 0.766)) * 0.11 + 0.37;
+    gMixAB = smoothstep(0.35, 0.65, fbm2(vWorldP.xz * 0.19 + 5.0));
+    gTriW = pow(abs(gn), vec3(4.0));
+    gTriW /= gTriW.x + gTriW.y + gTriW.z;
+    vec3 cg = mix(texture2D(tGroundC, gUvA).rgb, texture2D(tGroundC, gUvB).rgb, gMixAB) / mGround;
+    vec3 cd = mix(texture2D(tDirtC, gUvA * 1.13).rgb, texture2D(tDirtC, gUvB * 1.13).rgb, gMixAB) / mDirt;
+    vec3 cr = (texture2D(tRockC, vWorldP.zy * 0.45).rgb * gTriW.x + texture2D(tRockC, gUvA * 1.4).rgb * gTriW.y + texture2D(tRockC, vWorldP.xy * 0.45).rgb * gTriW.z) / mRock;
+    vec3 photo = cg * gSurfW.x + cd * gSurfW.y + cr * gSurfW.z;
+    diffuseColor.rgb *= mix(vec3(1.0), clamp(photo, 0.0, 2.2), texDetail * smoothstep(0.08, 0.3, vFog));
+  }
   // Wheel ruts and trampled tracks: thin dark streaks.
   float rut = smoothstep(0.035, 0.0, abs(fbm2(vWorldP.xz * 0.5 + 11.0) - 0.5)) * flatGround * mudAmount;
   diffuseColor.rgb *= 1.0 - 0.25 * rut;
@@ -213,6 +280,20 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   float bz = vnoise(bp + vec2(0.0, e * 5.0));
   vec3 pert = vec3(b0 - bx, 0.0, b0 - bz) * 0.9 * detail;
   normal = normalize(normal + (viewMatrix * vec4(pert, 0.0)).xyz);
+  if (texDetail > 0.0) {
+    // Planar normal maps (u = +x, v = -z) for ground and dirt; tri-planar for rock.
+    vec2 ng = mix(texture2D(tGroundN, gUvA).xy, texture2D(tGroundN, gUvB).xy, gMixAB) * 2.0 - 1.0;
+    vec2 nd = mix(texture2D(tDirtN, gUvA * 1.13).xy, texture2D(tDirtN, gUvB * 1.13).xy, gMixAB) * 2.0 - 1.0;
+    vec2 rx = texture2D(tRockN, vWorldP.zy * 0.45).xy * 2.0 - 1.0;
+    vec2 ry = texture2D(tRockN, gUvA * 1.4).xy * 2.0 - 1.0;
+    vec2 rz = texture2D(tRockN, vWorldP.xy * 0.45).xy * 2.0 - 1.0;
+    vec2 flatN = ng * gSurfW.x + nd * gSurfW.y + ry * gSurfW.z * gTriW.y;
+    vec3 tp = vec3(flatN.x, 0.0, -flatN.y)
+      + gSurfW.z * (vec3(0.0, rx.y, rx.x) * gTriW.x + vec3(rz.x, rz.y, 0.0) * gTriW.z);
+    vec3 wn = (vec4(normal, 0.0) * viewMatrix).xyz;
+    wn = normalize(wn + tp * 0.75 * texDetail);
+    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+  }
 }`,
       );
     }

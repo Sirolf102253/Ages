@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { PlaneId } from '../core/data/terrain';
 import type { TerrainField } from './terrain';
+import { NOISE_TEX_GLSL, noiseTexture } from './noise';
 
 const PX_PER_UNIT = 4;
 
@@ -58,12 +59,12 @@ export class CloudLayer {
         shade: { value: new THREE.Vector3(shade.r, shade.g, shade.b) },
         opacity: { value: st.opacity },
         scale: { value: st.scale },
+        noiseTex: { value: noiseTexture() },
       },
       vertexShader: `varying vec2 vP; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vP = wp.xz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
       fragmentShader: `uniform sampler2D mask; uniform vec4 bounds; uniform float time; uniform vec3 lit; uniform vec3 shade; uniform float opacity; uniform float scale; varying vec2 vP;
-        float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-        float fbm(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<5;i++){ s+=a*vn(p); p*=2.03; a*=0.5; } return s; }
+        ${NOISE_TEX_GLSL}
+        float fbm(vec2 p){ return fbm5(p); }
         void main(){
           vec2 uv = (vP - bounds.xy) / bounds.zw;
           float m = texture2D(mask, uv).r;
