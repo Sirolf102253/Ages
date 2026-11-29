@@ -1,0 +1,971 @@
+#!/usr/bin/env python3
+"""
+Build the figure parts library for AGES: Iron & Aether with Blender (bpy).
+
+    /opt/bpyenv/bin/python tools/blender/build_figures.py            # export
+    /opt/bpyenv/bin/python tools/blender/build_figures.py --preview  # + Cycles preview PNG
+
+Needs the `bpy` module (pip install bpy, Python 3.13) or Blender's own Python.
+Writes public/models/figures.glb and public/models/figures.json.
+
+Everything is modelled procedurally at real scale (a man is 1.8 m tall) in
+Blender's Z-up space with figures facing -Y, then scaled so a standing figure
+is 0.44 units tall in the game. glTF export converts to Y-up facing +Z.
+
+Organic shapes (bodies, heads, the horse) are built from simple volumes,
+fused with the voxel remesher, smoothed and decimated, then painted by
+region: each face takes the material of the volume whose surface it is
+closest to. Small hard-edged kit (belts, buttons, weapons, hats) is added
+as separate pieces.
+
+Material names are roles the game maps to per-unit colours:
+  body (coat/tunic), trim (trousers), skin, facing (owner colour), owner,
+  metal, glow, hide (horse coat).  Any other name keeps its colour from here.
+"""
+import json
+import math
+import os
+import random
+import sys
+
+import bpy  # must come first: it makes bmesh and mathutils importable
+
+import bmesh
+from mathutils import Matrix, Vector
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+OUT_DIR = os.path.join(ROOT, 'public', 'models')
+K = 0.44 / 1.8  # metres -> game units
+PREVIEW = '--preview' in sys.argv
+V = Vector
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+SCENE = bpy.context.scene
+random.seed(7)
+
+# ───────────────────────── materials ─────────────────────────
+
+# name: (rgb, metallic, roughness, emission strength)
+MAT_DEF = {
+    'body': ((0.42, 0.10, 0.08), 0.0, 0.85, 0),
+    'trim': ((0.12, 0.12, 0.16), 0.0, 0.9, 0),
+    'skin': ((0.72, 0.52, 0.42), 0.0, 0.65, 0),
+    'facing': ((0.75, 0.62, 0.2), 0.0, 0.7, 0),
+    'owner': ((0.25, 0.4, 0.7), 0.0, 0.7, 0),
+    'metal': ((0.62, 0.62, 0.64), 0.75, 0.35, 0),
+    'glow': ((0.4, 0.9, 1.0), 0.0, 0.4, 4.0),
+    'hide': ((0.30, 0.17, 0.09), 0.0, 0.75, 0),
+    'leather': ((0.15, 0.10, 0.06), 0.0, 0.6, 0),
+    'boots': ((0.06, 0.045, 0.035), 0.0, 0.45, 0),
+    'puttee': ((0.32, 0.29, 0.21), 0.0, 0.95, 0),
+    'cloth': ((0.38, 0.35, 0.24), 0.0, 0.95, 0),
+    'iron': ((0.16, 0.16, 0.17), 0.6, 0.45, 0),
+    'brass': ((0.72, 0.53, 0.24), 0.85, 0.32, 0),
+    'wood': ((0.30, 0.18, 0.09), 0.0, 0.6, 0),
+    'darkwood': ((0.12, 0.08, 0.05), 0.0, 0.7, 0),
+    'hair': ((0.12, 0.08, 0.05), 0.0, 0.8, 0),
+    'black': ((0.025, 0.025, 0.03), 0.0, 0.35, 0),
+    'khaki': ((0.70, 0.62, 0.44), 0.0, 0.9, 0),
+    'khaki2': ((0.52, 0.45, 0.31), 0.0, 0.9, 0),
+    'fur': ((0.06, 0.05, 0.045), 0.0, 1.0, 0),
+    'fur_grey': ((0.30, 0.27, 0.24), 0.0, 1.0, 0),
+    'felt': ((0.30, 0.23, 0.15), 0.0, 0.95, 0),
+    'tweed': ((0.40, 0.31, 0.20), 0.0, 1.0, 0),
+    'steel': ((0.30, 0.33, 0.28), 0.35, 0.55, 0),
+    'navy': ((0.05, 0.07, 0.13), 0.0, 0.75, 0),
+    'linen': ((0.82, 0.79, 0.70), 0.0, 1.0, 0),
+    'lapis': ((0.08, 0.17, 0.45), 0.1, 0.5, 0),
+    'white': ((0.80, 0.78, 0.72), 0.0, 0.8, 0),
+    'mane': ((0.05, 0.035, 0.03), 0.0, 0.9, 0),
+    'hoof': ((0.08, 0.07, 0.06), 0.0, 0.5, 0),
+}
+_mats = {}
+
+
+def material(name):
+    if name in _mats:
+        return _mats[name]
+    rgb, metal, rough, emit = MAT_DEF[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = (*rgb, 1)
+    bsdf.inputs['Metallic'].default_value = metal
+    bsdf.inputs['Roughness'].default_value = rough
+    if emit:
+        bsdf.inputs['Emission Color'].default_value = (*rgb, 1)
+        bsdf.inputs['Emission Strength'].default_value = emit
+    _mats[name] = m
+    return m
+
+
+# ───────────────────────── geometry helpers ─────────────────────────
+
+def T(v):
+    return Matrix.Translation(V(v))
+
+
+def S(sx, sy, sz):
+    return Matrix.Diagonal((sx, sy, sz, 1))
+
+
+def frame(z_dir, front=(0, -1, 0)):
+    """Rotation whose +Z is z_dir and whose -Y faces `front` (as far as possible)."""
+    z = V(z_dir).normalized()
+    f = V(front)
+    f = f - z * f.dot(z)
+    if f.length < 1e-4:
+        f = V((0, 0, 1)) - z * z.z if abs(z.z) < 0.9 else V((0, -1, 0)) - z * (-z.y)
+    f.normalize()
+    y = -f
+    x = y.cross(z)
+    return Matrix((x, y, z)).transposed().to_4x4()
+
+
+class Prim:
+    """A volume used for region painting (signed-distance approximation)."""
+
+    def __init__(self, kind, region, **kw):
+        self.kind = kind
+        self.region = region
+        self.__dict__.update(kw)
+
+    def sd(self, p):
+        if self.kind == 'E':
+            q = self.inv @ (p - self.c)
+            k = V((q.x / self.r[0], q.y / self.r[1], q.z / self.r[2])).length
+            return (k - 1) * min(self.r)
+        # A flat-ended tapered cylinder: beyond either end the distance grows
+        # with the overshoot, so a coat skirt doesn't claim the legs below it.
+        d = self.p1 - self.p0
+        L = max(1e-9, d.length)
+        tr = (p - self.p0).dot(d) / (L * L)
+        t = max(0.0, min(1.0, tr))
+        q = self.p0 + d * t
+        radial = (p - q).length - (self.r0 + (self.r1 - self.r0) * t)
+        axial = max(0.0, (tr - 1.0) * L, -tr * L)
+        return max(radial, axial) if not self.round else (p - q).length - (self.r0 + (self.r1 - self.r0) * t)
+
+
+def add_ellipsoid(bm, c, r, rot=None, segs=(20, 14)):
+    rot = rot or Matrix.Identity(4)
+    bmesh.ops.create_uvsphere(bm, u_segments=segs[0], v_segments=segs[1], radius=1.0, matrix=T(c) @ rot @ S(*r))
+
+
+def add_cone(bm, p0, p1, r0, r1, segs=16, sx=1.0, sy=1.0, caps=True, front=(0, -1, 0)):
+    p0, p1 = V(p0), V(p1)
+    d = p1 - p0
+    M = T((p0 + p1) / 2) @ frame(d, front) @ S(sx, sy, 1)
+    bmesh.ops.create_cone(bm, cap_ends=caps, cap_tris=False, segments=segs, radius1=r0, radius2=r1, depth=d.length, matrix=M)
+
+
+def add_box(bm, c, size, rot=None):
+    rot = rot or Matrix.Identity(4)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=T(c) @ rot @ S(*size))
+
+
+def add_torus(bm, c, R, r, rot=None, segs=(28, 8), ry_scale=1.0, arc=1.0):
+    """Torus in the local XY plane (ry_scale squashes the ring along Y); arc < 1 makes an open arc."""
+    rot = rot or Matrix.Identity(4)
+    M = T(c) @ rot
+    nu, nv = segs
+    closed = arc >= 0.999
+    cols = nu if closed else nu + 1
+    rings = []
+    for i in range(cols):
+        u = (i / nu) * 2 * math.pi * arc
+        ring = []
+        for j in range(nv):
+            v = j / nv * 2 * math.pi
+            rr = R + r * math.cos(v)
+            p = V((rr * math.cos(u), rr * math.sin(u) * ry_scale, r * math.sin(v)))
+            ring.append(bm.verts.new(M @ p))
+        rings.append(ring)
+    for i in range(cols if closed else cols - 1):
+        a, b = rings[i], rings[(i + 1) % cols]
+        for j in range(nv):
+            bm.faces.new((a[j], b[j], b[(j + 1) % nv], a[(j + 1) % nv]))
+
+
+def add_tube(bm, pts, radii, segs=8, caps=True, flat=1.0):
+    """A tube along a polyline with per-point radius (flat < 1 squashes it)."""
+    pts = [V(p) for p in pts]
+    rings = []
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)])
+        R = frame(d, (0, 0, 1) if abs(d.normalized().z) < 0.9 else (0, -1, 0))
+        ring = []
+        for j in range(segs):
+            a = j / segs * 2 * math.pi
+            q = R @ V((math.cos(a) * radii[i], math.sin(a) * radii[i] * flat, 0))
+            ring.append(bm.verts.new(p + q.to_3d()))
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        a, b = rings[i], rings[i + 1]
+        for j in range(segs):
+            bm.faces.new((a[j], a[(j + 1) % segs], b[(j + 1) % segs], b[j]))
+    if caps:
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+
+
+def add_loft(bm, sections, segs=12, M=None):
+    """Loft ellipse sections (z, cx, cy, rx, ry) along local Z, capped."""
+    M = M or Matrix.Identity(4)
+    rings = []
+    for (z, cx, cy, rx, ry) in sections:
+        ring = []
+        for j in range(segs):
+            a = j / segs * 2 * math.pi
+            ring.append(bm.verts.new(M @ V((cx + math.cos(a) * rx, cy + math.sin(a) * ry, z))))
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        a, b = rings[i], rings[i + 1]
+        for j in range(segs):
+            bm.faces.new((a[j], a[(j + 1) % segs], b[(j + 1) % segs], b[j]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+
+
+def cut(bm, keep):
+    """Delete vertices for which keep(co) is False."""
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep(v.co)], context='VERTS')
+
+
+def jitter(bm, amount, seed=1):
+    rnd = random.Random(seed)
+    for v in bm.verts:
+        v.co += V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * amount
+
+
+def link_mesh(name, me):
+    ob = bpy.data.objects.new(name, me)
+    SCENE.collection.objects.link(ob)
+    return ob
+
+
+def evaluate(ob):
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), depsgraph=dg)
+    ob.modifiers.clear()
+    old = ob.data
+    ob.data = me
+    bpy.data.meshes.remove(old)
+    return me
+
+
+def fuse(name, build, voxel, tris, smooth_iter=4):
+    """Build volumes into a bmesh, voxel-remesh, smooth and decimate to ~tris triangles."""
+    bm = bmesh.new()
+    build(bm)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = link_mesh(name, me)
+    r = ob.modifiers.new('remesh', 'REMESH')
+    r.mode = 'VOXEL'
+    r.voxel_size = voxel
+    s = ob.modifiers.new('smooth', 'SMOOTH')
+    s.factor = 0.55
+    s.iterations = smooth_iter
+    me = evaluate(ob)
+    faces = len(me.polygons)
+    d = ob.modifiers.new('decimate', 'DECIMATE')
+    d.ratio = min(1.0, tris / max(1, faces * 2))
+    me = evaluate(ob)
+    for p in me.polygons:
+        p.use_smooth = True
+    bpy.data.objects.remove(ob)
+    return me
+
+
+class Part:
+    """One exported part: a single mesh with named material slots."""
+
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.slots = []
+        self.anchors = {}
+
+    def slot(self, mat):
+        if mat not in self.slots:
+            self.slots.append(mat)
+        return self.slots.index(mat)
+
+    def add_mesh(self, me):
+        self.bm.from_mesh(me)
+
+    def piece(self, mat, build, smooth=True):
+        """Build geometry into a temporary bmesh and append it with one material."""
+        bm = bmesh.new()
+        build(bm)
+        idx = self.slot(mat)
+        for f in bm.faces:
+            f.material_index = idx
+            f.smooth = smooth
+        me = bpy.data.meshes.new('tmp')
+        bm.to_mesh(me)
+        bm.free()
+        self.bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+
+    def painted(self, me, prims, region_mat):
+        """Append a fused mesh, giving each face the material of its nearest volume."""
+        for p in me.polygons:
+            c = p.center
+            best = min(prims, key=lambda pr: pr.sd(c))
+            p.material_index = self.slot(region_mat[best.region])
+        self.bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+
+
+PARTS = []
+
+
+def finish(part):
+    me = bpy.data.meshes.new(part.name)
+    part.bm.transform(S(K, K, K))
+    part.bm.to_mesh(me)
+    part.bm.free()
+    for m in part.slots:
+        me.materials.append(material(m))
+    ob = link_mesh(part.name, me)
+    PARTS.append((part, ob))
+    return ob
+
+
+# Blender (x, y, z) -> three.js (x, z, -y)
+C3 = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
+
+
+def to_three_point(p):
+    p = V(p) * K
+    return [round(p.x, 5), round(p.z, 5), round(-p.y, 5)]
+
+
+def to_three_matrix(M):
+    """Anchor frame in Blender metres -> column-major matrix in three.js units."""
+    M = M.copy()
+    M.translation = M.translation * K
+    M3 = C3 @ M @ C3.transposed()
+    return [round(M3[r][c], 6) for c in range(4) for r in range(4)]
+
+
+# ───────────────────────── human bodies ─────────────────────────
+
+HEAD_C = V((0, -0.005, 1.70))
+
+
+def mirror(p):
+    return V((-p[0], p[1], p[2]))
+
+
+def pose_joints(pose, rider):
+    """Joint positions (figure's right is -X, facing -Y)."""
+    J = {
+        'sho_r': V((-0.185, 0.01, 1.43)),
+        'hip_r': V((-0.092, 0.0, 0.92)),
+    }
+    J['sho_l'] = mirror(J['sho_r'])
+    J['hip_l'] = mirror(J['hip_r'])
+    # legs
+    if rider:
+        J.update(knee_r=V((-0.27, -0.27, 0.73)), ankle_r=V((-0.27, -0.13, 0.36)))
+        J.update(knee_l=mirror(J['knee_r']), ankle_l=mirror(J['ankle_r']))
+    elif pose == 'rifle':
+        J.update(knee_r=V((-0.10, 0.07, 0.50)), ankle_r=V((-0.11, 0.15, 0.09)), knee_l=V((0.10, -0.13, 0.50)), ankle_l=V((0.11, -0.17, 0.09)))
+    else:
+        J.update(knee_r=V((-0.10, -0.01, 0.50)), ankle_r=V((-0.105, 0.01, 0.09)), knee_l=V((0.10, -0.02, 0.50)), ankle_l=V((0.105, -0.03, 0.09)))
+    # arms
+    rest_r = dict(elb_r=V((-0.225, 0.02, 1.15)), wri_r=V((-0.235, -0.01, 0.88)), hand_r=V((-0.235, -0.02, 0.80)))
+    rest_l = {k.replace('_r', '_l'): mirror(v) for k, v in rest_r.items()}
+    J.update(rest_r)
+    J.update(rest_l)
+    if pose == 'rifle':
+        J.update(elb_r=V((-0.26, 0.07, 1.19)), wri_r=V((-0.14, -0.05, 1.03)), hand_r=V((-0.11, -0.095, 1.01)))
+        J.update(elb_l=V((0.20, -0.20, 1.24)), wri_l=V((0.07, -0.37, 1.18)), hand_l=V((0.035, -0.43, 1.17)))
+    elif pose == 'one':
+        J.update(elb_r=V((-0.27, -0.13, 1.25)), wri_r=V((-0.245, -0.33, 1.27)), hand_r=V((-0.24, -0.40, 1.27)))
+        J.update(elb_l=V((0.25, 0.06, 1.17)), wri_l=V((0.27, 0.03, 0.92)), hand_l=V((0.27, 0.02, 0.85)))
+    elif pose == 'pole':
+        J.update(elb_r=V((-0.26, 0.02, 1.17)), wri_r=V((-0.245, -0.16, 1.11)), hand_r=V((-0.24, -0.22, 1.11)))
+    elif pose == 'lance':
+        J.update(elb_r=V((-0.27, 0.10, 1.16)), wri_r=V((-0.21, -0.05, 1.05)), hand_r=V((-0.19, -0.11, 1.04)))
+        J.update(elb_l=V((0.22, -0.12, 1.18)), wri_l=V((0.12, -0.30, 1.08)), hand_l=V((0.09, -0.35, 1.07)))
+    return J
+
+
+def weapon_anchor(pose, J):
+    if pose == 'rifle':
+        d = J['hand_l'] - J['hand_r']
+        return T(J['hand_r']) @ frame(d, (0, 0, -1))
+    if pose == 'one':
+        return T(J['hand_r']) @ frame(V((0.12, -0.42, 0.9)), (0, -1, 0))
+    if pose == 'pole':
+        return T(J['hand_r']) @ frame(V((0.0, -0.1, 1.0)), (0, -1, 0))
+    if pose == 'lance':
+        return T(J['hand_r']) @ frame(V((0.16, -1.0, 0.12)), (0, 0, 1))
+    return T(J['hand_r']) @ frame(V((0.0, -0.3, -1.0)), (0, -1, 0))
+
+
+def build_body(name, outfit, pose, rider=False):
+    J = pose_joints(pose, rider)
+    prims = []
+
+    def E(bm, c, r, region, rot=None, segs=(20, 14)):
+        rot = rot or Matrix.Identity(4)
+        add_ellipsoid(bm, c, r, rot, segs)
+        prims.append(Prim('E', region, c=V(c), r=r, inv=rot.to_3x3().transposed()))
+
+    def Cn(bm, p0, p1, r0, r1, region, sy=1.0, segs=16, round_ends=True):
+        add_cone(bm, p0, p1, r0, r1, segs=segs, sy=sy)
+        prims.append(Prim('C', region, p0=V(p0), p1=V(p1), r0=r0, r1=r1, round=round_ends))
+
+    def build(bm):
+        # torso
+        E(bm, (0, 0.0, 0.97), (0.155, 0.11, 0.12), 'trousers')
+        E(bm, (0, 0.0, 1.10), (0.142, 0.10, 0.12), 'jacket')
+        E(bm, (0, -0.005, 1.29), (0.172, 0.112, 0.16), 'jacket')
+        Cn(bm, J['sho_r'], J['sho_l'], 0.062, 0.062, 'jacket')
+        Cn(bm, (0, 0.0, 1.42), (0, -0.005, 1.62), 0.056, 0.05, 'skin')
+        for s in ('r', 'l'):
+            sho, elb, wri, hand = J[f'sho_{s}'], J[f'elb_{s}'], J[f'wri_{s}'], J[f'hand_{s}']
+            Cn(bm, sho, elb, 0.056, 0.045, 'jacket')
+            E(bm, elb, (0.045, 0.045, 0.045), 'jacket', segs=(12, 8))
+            Cn(bm, elb, wri, 0.045, 0.034, 'jacket')
+            Cn(bm, wri, hand, 0.03, 0.03, 'skin', segs=10)
+            E(bm, hand + (hand - wri).normalized() * 0.01, (0.03, 0.022, 0.045), 'skin', rot=frame(hand - wri), segs=(12, 8))
+            hip, knee, ank = J[f'hip_{s}'], J[f'knee_{s}'], J[f'ankle_{s}']
+            if outfit != 'robe' or rider:
+                Cn(bm, hip, knee, 0.082, 0.055, 'trousers')
+                E(bm, knee, (0.055, 0.055, 0.055), 'trousers', segs=(12, 8))
+                Cn(bm, knee, ank, 0.056, 0.04, 'puttee')
+            foot_dir = V((0, -1, 0)) if not rider else V((0, -1, -0.25))
+            E(bm, ank + foot_dir * 0.065 + V((0, 0, -0.045)), (0.045, 0.115, 0.042), 'boots', rot=frame(V((0, 0, 1)), foot_dir), segs=(14, 10))
+        # garment skirts
+        if outfit == 'tunic' and not rider:
+            Cn(bm, (0, 0, 1.08), (0, 0.0, 0.86), 0.150, 0.172, 'jacket', sy=0.76, round_ends=False)
+        elif outfit == 'tunic' and rider:
+            Cn(bm, (0, 0, 1.08), (0, 0.0, 0.92), 0.150, 0.165, 'jacket', sy=0.76, round_ends=False)
+        elif outfit == 'coat':
+            Cn(bm, (0, 0, 1.10), (0, 0.02, 0.46), 0.155, 0.25, 'jacket', sy=0.8, round_ends=False)
+        elif outfit == 'robe':
+            Cn(bm, (0, 0, 1.25), (0, 0.02, 0.03), 0.16, 0.31, 'jacket', sy=0.85, round_ends=False)
+
+    me = fuse(name, build, voxel=0.0135, tris=2600)
+    part = Part(name)
+    region_mat = {'jacket': 'body', 'trousers': 'trim', 'puttee': 'puttee', 'boots': 'boots', 'skin': 'skin'}
+    if outfit == 'robe':
+        region_mat['trousers'] = 'body'
+        region_mat['puttee'] = 'body'
+    part.painted(me, prims, region_mat)
+
+    # kit
+    waist_z = 1.06
+    part.piece('leather', lambda bm: add_torus(bm, (0, 0.0, waist_z), 0.150, 0.018, ry_scale=0.74, segs=(32, 6)))
+    part.piece('brass', lambda bm: add_box(bm, (0, -0.118, waist_z), (0.038, 0.012, 0.03)), smooth=False)
+    part.piece('facing', lambda bm: add_torus(bm, (0, -0.002, 1.47), 0.06, 0.016, segs=(20, 6)))  # collar
+    for s in ('r', 'l'):
+        wri, elb = J[f'wri_{s}'], J[f'elb_{s}']
+        d = (wri - elb).normalized()
+        part.piece('facing', lambda bm, wri=wri, d=d: add_cone(bm, wri - d * 0.035, wri + d * 0.004, 0.039, 0.037, segs=12))  # cuffs
+    if outfit in ('tunic', 'coat'):
+        # cross-strap, cartridge pouches, haversack, water bottle, buttons
+        part.piece('leather', lambda bm: add_torus(bm, (0, 0.0, 1.24), 0.165, 0.012, rot=Matrix.Rotation(0.62, 4, 'Y'), ry_scale=0.72, segs=(32, 5)))
+        for x in (-0.085, 0.085):
+            part.piece('leather', lambda bm, x=x: add_box(bm, (x, -0.108, waist_z - 0.005), (0.06, 0.03, 0.05), Matrix.Rotation(x * 1.6, 4, 'Z')), smooth=False)
+        if not rider:
+            part.piece('cloth', lambda bm: add_box(bm, (0.15, 0.06, 0.95), (0.05, 0.12, 0.13), Matrix.Rotation(0.2, 4, 'Y')), smooth=False)
+            part.piece('cloth', lambda bm: add_cone(bm, (-0.155, 0.05, 0.90), (-0.155, 0.05, 1.0), 0.05, 0.05, segs=12, sy=0.55, front=(1, 0, 0)))
+        for i in range(5):
+            z = 1.40 - i * 0.075
+            part.piece('brass', lambda bm, z=z: add_ellipsoid(bm, (0, -0.112 - (0.01 if z < 1.2 else 0.0), z), (0.008, 0.005, 0.008), segs=(8, 6)))
+        # shoulder straps in the facing colour
+        for s in (-1, 1):
+            part.piece('facing', lambda bm, s=s: add_box(bm, (s * 0.15, 0.0, 1.475), (0.07, 0.06, 0.012), Matrix.Rotation(-s * 0.25, 4, 'Y')), smooth=False)
+    else:
+        # robe: rope belt in the facing colour and a hanging tassel
+        part.piece('facing', lambda bm: add_torus(bm, (0, 0.0, 1.07), 0.16, 0.014, ry_scale=0.82, segs=(32, 6)))
+        part.piece('facing', lambda bm: add_tube(bm, [(0.05, -0.13, 1.06), (0.06, -0.15, 0.9), (0.065, -0.16, 0.74)], [0.012, 0.01, 0.014], segs=6))
+
+    part.anchors['head'] = to_three_point(HEAD_C)
+    part.anchors['weapon'] = to_three_matrix(weapon_anchor(pose, J))
+    sh = (J['elb_l'] + J['wri_l']) / 2 + V((0.07, -0.02, 0))
+    part.anchors['shield'] = to_three_matrix(T(sh) @ frame(V((0, 0, 1)), V((0.7, -0.7, 0))))
+    if rider:
+        part.anchors['seat'] = to_three_point((0, 0.02, 0.88))
+    finish(part)
+
+
+# ───────────────────────── heads ─────────────────────────
+
+def build_head():
+    prims = []
+
+    def E(bm, c, r):
+        add_ellipsoid(bm, c, r)
+        prims.append(Prim('E', 'skin', c=V(c), r=r, inv=Matrix.Identity(3)))
+
+    def build(bm):
+        E(bm, (0, 0.008, 0.012), (0.081, 0.097, 0.1))
+        E(bm, (0, -0.033, -0.045), (0.066, 0.068, 0.072))
+        E(bm, (0, -0.07, -0.088), (0.03, 0.026, 0.026))  # chin
+        E(bm, (0, -0.078, 0.028), (0.058, 0.02, 0.014))  # brow
+        for s in (-1, 1):
+            E(bm, (s * 0.04, -0.074, -0.02), (0.022, 0.016, 0.018))  # cheekbones
+            E(bm, (s * 0.082, 0.004, -0.004), (0.012, 0.026, 0.034))  # ears
+        add_cone(bm, (0, -0.088, 0.008), (0, -0.104, -0.036), 0.011, 0.017, segs=10)  # nose
+        add_cone(bm, (0, 0.005, -0.05), (0, 0.012, -0.17), 0.05, 0.054, segs=14)  # neck
+
+    me = fuse('head', build, voxel=0.0042, tris=1100, smooth_iter=3)
+    part = Part('head')
+    part.painted(me, prims, {'skin': 'skin'})
+    finish(part)
+
+    hair = Part('hair')
+
+    def cap(bm):
+        add_ellipsoid(bm, (0, 0.012, 0.018), (0.087, 0.103, 0.103), segs=(24, 16))
+        cut(bm, lambda co: co.z > -0.035 + max(0.0, -co.y - 0.035) * 1.6 and not (co.y < -0.05 and co.z < 0.07))
+    hair.piece('hair', cap)
+    finish(hair)
+
+    tache = Part('moustache')
+    for s in (-1, 1):
+        tache.piece('hair', lambda bm, s=s: add_tube(bm, [(0, -0.104, -0.047), (s * 0.022, -0.1, -0.052), (s * 0.042, -0.088, -0.048)], [0.0085, 0.008, 0.004], segs=6))
+    finish(tache)
+
+
+# ───────────────────────── headgear (head centre at origin) ─────────────────────────
+
+def dome(bm, c, r, zcut, segs=(28, 16)):
+    add_ellipsoid(bm, c, r, segs=segs)
+    cut(bm, lambda co: co.z >= zcut)
+
+
+def build_hats():
+    def hat(name):
+        return Part(f'hat_{name}')
+
+    p = hat('pith')
+    p.piece('khaki', lambda bm: dome(bm, (0, 0.006, 0.035), (0.104, 0.125, 0.115), 0.03))
+    p.piece('khaki', lambda bm: add_cone(bm, (0, 0.006, 0.045), (0, 0.006, 0.02), 0.104, 0.148, segs=32, sy=1.12, caps=False))
+    p.piece('khaki2', lambda bm: add_torus(bm, (0, 0.006, 0.055), 0.104, 0.012, ry_scale=1.13, segs=(32, 6)))
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0, 0.006, 0.152), (0.012, 0.012, 0.01), segs=(10, 6)))
+    finish(p)
+
+    p = hat('shako')
+    p.piece('black', lambda bm: add_cone(bm, (0, 0.0, 0.035), (0, 0.0, 0.2), 0.096, 0.108, segs=24, sy=1.08))
+    p.piece('black', lambda bm: add_box(bm, (0, -0.108, 0.04), (0.15, 0.065, 0.008), Matrix.Rotation(0.3, 4, 'X')), smooth=False)
+    p.piece('owner', lambda bm: add_ellipsoid(bm, (0, -0.085, 0.215), (0.024, 0.024, 0.03), segs=(12, 8)))
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0, -0.112, 0.13), (0.03, 0.006, 0.036), segs=(12, 8)))
+    p.piece('brass', lambda bm: add_torus(bm, (0, 0.0, 0.045), 0.098, 0.005, ry_scale=1.08, segs=(28, 4)))
+    finish(p)
+
+    p = hat('busby')
+
+    def busby(bm):
+        add_cone(bm, (0, 0.0, 0.03), (0, 0.0, 0.25), 0.104, 0.11, segs=24, sy=1.05)
+        add_ellipsoid(bm, (0, 0.0, 0.25), (0.11, 0.115, 0.03), segs=(24, 8))
+        jitter(bm, 0.006, 3)
+    p.piece('fur', busby)
+    p.piece('owner', lambda bm: add_cone(bm, (0.08, 0.02, 0.23), (0.12, 0.03, 0.12), 0.035, 0.02, segs=10))
+    p.piece('white', lambda bm: add_cone(bm, (-0.07, -0.06, 0.2), (-0.08, -0.07, 0.36), 0.022, 0.004, segs=10))
+    finish(p)
+
+    p = hat('pickelhaube')
+    p.piece('black', lambda bm: dome(bm, (0, 0.0, 0.04), (0.1, 0.116, 0.104), 0.032))
+    p.piece('black', lambda bm: add_box(bm, (0, -0.11, 0.04), (0.13, 0.06, 0.007), Matrix.Rotation(0.25, 4, 'X')), smooth=False)
+    p.piece('black', lambda bm: add_box(bm, (0, 0.11, 0.035), (0.12, 0.05, 0.007), Matrix.Rotation(-0.35, 4, 'X')), smooth=False)
+    p.piece('brass', lambda bm: add_cone(bm, (0, 0.0, 0.13), (0, 0.0, 0.155), 0.03, 0.022, segs=14))
+    p.piece('brass', lambda bm: add_cone(bm, (0, 0.0, 0.155), (0, 0.0, 0.24), 0.013, 0.002, segs=10))
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0, -0.104, 0.085), (0.034, 0.008, 0.042), segs=(12, 8)))
+    finish(p)
+
+    p = hat('stahlhelm')
+    p.piece('steel', lambda bm: dome(bm, (0, 0.008, 0.03), (0.112, 0.128, 0.112), 0.02))
+    p.piece('steel', lambda bm: add_cone(bm, (0, 0.008, 0.03), (0, 0.02, -0.045), 0.112, 0.136, segs=32, sy=1.12, caps=False))
+    for s in (-1, 1):
+        p.piece('steel', lambda bm, s=s: add_cone(bm, (s * 0.105, -0.02, 0.07), (s * 0.122, -0.02, 0.07), 0.01, 0.01, segs=8))
+    finish(p)
+
+    p = hat('papakha')
+
+    def papakha(bm):
+        add_cone(bm, (0, 0.0, 0.02), (0, 0.0, 0.17), 0.1, 0.112, segs=24, sy=1.05)
+        jitter(bm, 0.007, 5)
+    p.piece('fur_grey', papakha)
+    p.piece('owner', lambda bm: add_cone(bm, (0, 0.0, 0.168), (0, 0.0, 0.176), 0.1, 0.098, segs=24, sy=1.05))
+    finish(p)
+
+    def tophat(pp, z0=0.07):
+        pp.piece('black', lambda bm: add_cone(bm, (0, 0.0, z0), (0, 0.0, z0 + 0.19), 0.087, 0.094, segs=24, sy=1.1))
+        pp.piece('black', lambda bm: add_cone(bm, (0, 0.0, z0 + 0.004), (0, 0.0, z0 - 0.004), 0.094, 0.14, segs=28, sy=1.15))
+        pp.piece('black', lambda bm: add_torus(bm, (0, 0.0, z0 + 0.004), 0.138, 0.007, ry_scale=1.15, segs=(28, 6)))
+        pp.piece('owner', lambda bm: add_cone(bm, (0, 0.0, z0 + 0.008), (0, 0.0, z0 + 0.034), 0.0885, 0.089, segs=24, sy=1.1, caps=False))
+
+    p = hat('tophat')
+    tophat(p)
+    finish(p)
+
+    p = hat('hood')
+
+    def hood(bm):
+        add_ellipsoid(bm, (0, 0.02, 0.01), (0.122, 0.135, 0.14), segs=(26, 18))
+        cut(bm, lambda co: not (co.y < -0.05 and abs(co.x) < 0.075 and -0.11 < co.z < 0.07))
+        add_cone(bm, (0, 0.025, -0.06), (0, 0.04, -0.25), 0.122, 0.2, segs=26, sy=0.95, caps=False)
+    p.piece('body', hood)
+    p.piece('black', lambda bm: add_ellipsoid(bm, (0, -0.035, -0.01), (0.075, 0.07, 0.1), segs=(16, 12)))
+    for s in (-1, 1):
+        p.piece('glow', lambda bm, s=s: add_ellipsoid(bm, (s * 0.026, -0.098, 0.005), (0.009, 0.004, 0.006), segs=(8, 6)))
+    finish(p)
+
+    p = hat('nemes')
+    p.piece('brass', lambda bm: dome(bm, (0, 0.012, 0.02), (0.104, 0.12, 0.112), 0.0))
+    for z in (0.03, 0.06, 0.09):
+        p.piece('lapis', lambda bm, z=z: add_torus(bm, (0, 0.012, z), 0.1 - (z - 0.03) * 0.25, 0.008, ry_scale=1.15, segs=(28, 4)))
+    for s in (-1, 1):
+        p.piece('lapis', lambda bm, s=s: add_loft(bm, [(0.02, 0, 0, 0.03, 0.012), (-0.1, 0, -0.01, 0.034, 0.012), (-0.2, 0, -0.012, 0.03, 0.01)], segs=8, M=T((s * 0.088, -0.04, 0.0))))
+    p.piece('brass', lambda bm: add_loft(bm, [(0.02, 0, 0, 0.07, 0.02), (-0.12, 0, 0, 0.05, 0.02), (-0.22, 0, 0, 0.02, 0.015)], segs=10, M=T((0, 0.1, 0.0))))
+    p.piece('brass', lambda bm: add_tube(bm, [(0, -0.118, 0.06), (0, -0.13, 0.085), (0, -0.122, 0.105)], [0.008, 0.007, 0.01], segs=6))
+    finish(p)
+
+    p = hat('crest')
+    p.piece('metal', lambda bm: dome(bm, (0, 0.006, 0.02), (0.108, 0.122, 0.118), -0.02))
+    for s in (-1, 1):
+        p.piece('metal', lambda bm, s=s: add_box(bm, (s * 0.085, -0.06, -0.05), (0.012, 0.06, 0.08), Matrix.Rotation(-s * 0.2, 4, 'Z')), smooth=False)
+    p.piece('glow', lambda bm: add_loft(bm, [(-0.13, 0.0, 0, 0.01, 0.02), (-0.06, 0.0, 0, 0.012, 0.03), (0.0, 0.0, 0, 0.012, 0.03), (0.08, 0.0, 0, 0.01, 0.02)], segs=8, M=T((0, 0.0, 0.17)) @ Matrix.Rotation(math.pi / 2, 4, 'X')))
+    finish(p)
+
+    p = hat('deerstalker')
+    p.piece('tweed', lambda bm: dome(bm, (0, 0.006, 0.03), (0.1, 0.114, 0.095), 0.02))
+    for sgn in (-1, 1):
+        p.piece('tweed', lambda bm, sgn=sgn: add_box(bm, (0, sgn * 0.12, 0.03), (0.11, 0.05, 0.008), Matrix.Rotation(-sgn * 0.3, 4, 'X')), smooth=False)
+        p.piece('tweed', lambda bm, sgn=sgn: add_box(bm, (sgn * 0.075, 0.0, 0.1), (0.03, 0.06, 0.012), Matrix.Rotation(sgn * 0.7, 4, 'Y')), smooth=False)
+    p.piece('tweed', lambda bm: add_ellipsoid(bm, (0, 0.006, 0.125), (0.012, 0.012, 0.008), segs=(8, 6)))
+    finish(p)
+
+    p = hat('goggles')
+    p.piece('leather', lambda bm: dome(bm, (0, 0.008, 0.012), (0.094, 0.108, 0.108), 0.0))
+    for s in (-1, 1):
+        p.piece('leather', lambda bm, s=s: add_box(bm, (s * 0.085, 0.0, -0.03), (0.014, 0.06, 0.08)), smooth=False)
+        p.piece('brass', lambda bm, s=s: add_cone(bm, (s * 0.034, -0.09, 0.055), (s * 0.034, -0.118, 0.055), 0.026, 0.024, segs=14, front=(0, 0, 1)))
+        p.piece('glow', lambda bm, s=s: add_cone(bm, (s * 0.034, -0.116, 0.055), (s * 0.034, -0.12, 0.055), 0.019, 0.019, segs=14, front=(0, 0, 1)))
+    p.piece('leather', lambda bm: add_torus(bm, (0, 0.0, 0.055), 0.098, 0.008, ry_scale=1.1, segs=(28, 4)))
+    finish(p)
+
+    p = hat('slouch')
+    p.piece('felt', lambda bm: add_cone(bm, (0, 0.0, 0.04), (0, 0.0, 0.15), 0.1, 0.082, segs=24, sy=1.1))
+
+    def brim(bm):
+        add_cone(bm, (0, 0.0, 0.048), (0, 0.0, 0.040), 0.1, 0.175, segs=36, sy=1.08)
+        for v in bm.verts:
+            if v.co.x > 0.06:
+                v.co.z += (v.co.x - 0.06) * 1.25
+    p.piece('felt', brim)
+    p.piece('black', lambda bm: add_cone(bm, (0, 0.0, 0.05), (0, 0.0, 0.075), 0.1, 0.098, segs=24, sy=1.1, caps=False))
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0.1, -0.01, 0.1), (0.006, 0.022, 0.022), segs=(10, 6)))
+    finish(p)
+
+    p = hat('bandages')
+
+    def wrap(bm):
+        add_ellipsoid(bm, (0, -0.012, -0.012), (0.092, 0.11, 0.128), segs=(24, 18))
+        for i in range(5):
+            add_torus(bm, (0, -0.01, -0.07 + i * 0.035), 0.094 - abs(i - 2) * 0.008, 0.007, rot=Matrix.Rotation(0.18 * (i - 2), 4, 'X'), ry_scale=1.15, segs=(24, 4))
+    p.piece('linen', wrap)
+    for s in (-1, 1):
+        p.piece('black', lambda bm, s=s: add_cone(bm, (s * 0.03, -0.1, 0.0), (s * 0.03, -0.112, 0.0), 0.02, 0.02, segs=12, front=(0, 0, 1)))
+    tophat(p, z0=0.085)
+    finish(p)
+
+    p = hat('tiara')
+    p.piece('hair', lambda bm: add_ellipsoid(bm, (0, 0.07, 0.07), (0.055, 0.05, 0.06), segs=(14, 10)))
+    p.piece('brass', lambda bm: add_torus(bm, (0, 0.006, 0.07), 0.096, 0.006, rot=Matrix.Rotation(-0.25, 4, 'X'), ry_scale=1.12, segs=(28, 4), arc=0.55))
+    p.piece('glow', lambda bm: add_ellipsoid(bm, (0, -0.103, 0.1), (0.012, 0.006, 0.016), segs=(10, 6)))
+    finish(p)
+
+    p = hat('captain')
+    p.piece('navy', lambda bm: add_ellipsoid(bm, (0, 0.005, 0.108), (0.112, 0.124, 0.035), segs=(26, 10)))
+    p.piece('black', lambda bm: add_cone(bm, (0, 0.0, 0.04), (0, 0.0, 0.098), 0.098, 0.1, segs=24, sy=1.1))
+    p.piece('black', lambda bm: add_box(bm, (0, -0.112, 0.045), (0.13, 0.055, 0.007), Matrix.Rotation(0.32, 4, 'X')), smooth=False)
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0, -0.11, 0.075), (0.026, 0.006, 0.016), segs=(10, 6)))
+    finish(p)
+
+
+# ───────────────────────── weapons (grip at origin, long axis +Z, front -Y) ─────────────────────────
+
+def build_weapons():
+    p = Part('wpn_rifle')
+    p.piece('wood', lambda bm: add_loft(bm, [(-0.40, 0, 0.015, 0.021, 0.062), (-0.30, 0, 0.01, 0.021, 0.05), (-0.06, 0, 0.0, 0.016, 0.022), (0.0, 0, 0.0, 0.017, 0.022)], segs=10))
+    p.piece('wood', lambda bm: add_loft(bm, [(0.0, 0, 0.004, 0.018, 0.026), (0.3, 0, 0.002, 0.017, 0.021), (0.56, 0, 0.0, 0.015, 0.017)], segs=10))
+    p.piece('iron', lambda bm: add_box(bm, (0, 0.012, 0.07), (0.027, 0.03, 0.12)), smooth=False)
+    p.piece('iron', lambda bm: add_box(bm, (0, -0.036, 0.07), (0.022, 0.045, 0.06)), smooth=False)
+    p.piece('iron', lambda bm: add_cone(bm, (0, 0.012, 0.5), (0, 0.012, 0.79), 0.0095, 0.0085, segs=10))
+    p.piece('iron', lambda bm: add_box(bm, (0, 0.006, 0.57), (0.024, 0.03, 0.03)), smooth=False)
+    p.piece('iron', lambda bm: add_tube(bm, [(0.0, 0.02, 0.09), (-0.035, 0.025, 0.085), (-0.05, 0.02, 0.07)], [0.004, 0.004, 0.008], segs=6))
+    p.piece('metal', lambda bm: add_loft(bm, [(0.76, 0, -0.012, 0.004, 0.012), (1.0, 0, -0.012, 0.003, 0.011), (1.17, 0, -0.008, 0.001, 0.002)], segs=6))
+    p.piece('leather', lambda bm: add_tube(bm, [(0, -0.04, -0.3), (0, -0.09, 0.05), (0, -0.04, 0.45)], [0.006, 0.006, 0.006], segs=4, flat=0.4))
+    finish(p)
+
+    p = Part('wpn_sword')
+    p.piece('leather', lambda bm: add_cone(bm, (0, 0, -0.06), (0, 0, 0.075), 0.014, 0.012, segs=10))
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0, 0, -0.07), (0.016, 0.016, 0.014), segs=(10, 6)))
+    p.piece('brass', lambda bm: add_torus(bm, (0, -0.03, 0.0), 0.06, 0.005, rot=Matrix.Rotation(math.pi / 2, 4, 'Y'), arc=0.5, segs=(14, 5)))
+    p.piece('brass', lambda bm: add_box(bm, (0, 0.0, 0.08), (0.02, 0.07, 0.01)), smooth=False)
+    secs = []
+    for i in range(9):
+        t = i / 8
+        secs.append((0.085 + t * 0.8, 0, 0.045 * t * t, 0.0035, 0.017 * (1 - t) + 0.003))
+    p.piece('metal', lambda bm: add_loft(bm, secs, segs=6))
+    finish(p)
+
+    p = Part('wpn_pistol')
+    p.piece('wood', lambda bm: add_box(bm, (0, -0.045, -0.025), (0.022, 0.075, 0.03), Matrix.Rotation(-0.35, 4, 'X')), smooth=False)
+    p.piece('iron', lambda bm: add_box(bm, (0, 0.005, 0.035), (0.02, 0.035, 0.07)), smooth=False)
+    p.piece('iron', lambda bm: add_cone(bm, (0, 0.006, 0.02), (0, 0.006, 0.06), 0.019, 0.019, segs=10))
+    p.piece('iron', lambda bm: add_cone(bm, (0, 0.016, 0.06), (0, 0.016, 0.2), 0.008, 0.007, segs=8))
+    finish(p)
+
+    p = Part('wpn_cane')
+    p.piece('black', lambda bm: add_cone(bm, (0, 0, 0.0), (0, 0, 0.86), 0.011, 0.009, segs=8))
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0, 0, -0.02), (0.02, 0.02, 0.022), segs=(10, 8)))
+    finish(p)
+
+    p = Part('wpn_axe')
+    p.piece('wood', lambda bm: add_cone(bm, (0, 0, -0.08), (0, 0, 0.66), 0.016, 0.014, segs=8))
+    p.piece('metal', lambda bm: add_loft(bm, [(-0.05, 0, 0.0, 0.009, 0.02), (0.0, 0, -0.07, 0.006, 0.03), (0.06, 0, -0.12, 0.002, 0.06)], segs=6, M=T((0, 0, 0.58)) @ Matrix.Rotation(math.pi / 2, 4, 'X')))
+    finish(p)
+
+    p = Part('wpn_hammer')
+    p.piece('wood', lambda bm: add_cone(bm, (0, 0, -0.08), (0, 0, 0.64), 0.016, 0.014, segs=8))
+    p.piece('metal', lambda bm: add_box(bm, (0, 0.0, 0.6), (0.06, 0.15, 0.07)), smooth=False)
+    finish(p)
+
+    p = Part('wpn_spear')
+    p.piece('wood', lambda bm: add_cone(bm, (0, 0, -1.0), (0, 0, 1.22), 0.015, 0.013, segs=8))
+    p.piece('metal', lambda bm: add_loft(bm, [(1.2, 0, 0, 0.012, 0.012), (1.28, 0, 0, 0.005, 0.035), (1.45, 0, 0, 0.002, 0.003)], segs=6))
+    finish(p)
+
+    p = Part('wpn_lance')
+    p.piece('wood', lambda bm: add_cone(bm, (0, 0, -0.6), (0, 0, 2.55), 0.02, 0.013, segs=8))
+    p.piece('metal', lambda bm: add_cone(bm, (0, 0, 2.55), (0, 0, 2.72), 0.016, 0.001, segs=8))
+    p.piece('owner', lambda bm: add_loft(bm, [(2.25, 0.07, 0, 0.07, 0.002), (2.47, 0.07, 0, 0.07, 0.002)], segs=4))
+    finish(p)
+
+    p = Part('wpn_staff')
+
+    def staff(bm):
+        pts = [(math.sin(i * 1.7) * 0.008, math.cos(i * 1.3) * 0.008, -0.95 + i * 0.19) for i in range(11)]
+        add_tube(bm, pts, [0.016 - i * 0.0006 for i in range(11)], segs=7)
+    p.piece('darkwood', staff)
+    for a in range(3):
+        ang = a / 3 * 2 * math.pi
+        p.piece('brass', lambda bm, ang=ang: add_tube(bm, [(0, 0, 0.98), (math.cos(ang) * 0.045, math.sin(ang) * 0.045, 1.05), (math.cos(ang) * 0.02, math.sin(ang) * 0.02, 1.13)], [0.006, 0.005, 0.003], segs=5))
+    p.piece('glow', lambda bm: add_ellipsoid(bm, (0, 0, 1.06), (0.035, 0.035, 0.035), segs=(12, 8)))
+    finish(p)
+
+    p = Part('wpn_bow')
+    pts = []
+    for i in range(13):
+        t = -1 + i / 6
+        pts.append((0, -0.06 * (1 - t * t) + 0.03 * t ** 4, t * 0.62))
+    p.piece('darkwood', lambda bm: add_tube(bm, pts, [0.012 - abs(i - 6) * 0.0012 for i in range(13)], segs=6, caps=True))
+    p.piece('white', lambda bm: add_tube(bm, [pts[0], (0, 0.0, 0.0), pts[-1]], [0.002, 0.002, 0.002], segs=4))
+    finish(p)
+
+    p = Part('shield')
+    p.piece('owner', lambda bm: add_cone(bm, (0, 0.0, 0), (0, -0.03, 0), 0.24, 0.23, segs=28, front=(0, 0, 1)))
+    p.piece('brass', lambda bm: add_ellipsoid(bm, (0, -0.035, 0), (0.05, 0.03, 0.05), segs=(12, 8)))
+    p.piece('brass', lambda bm: add_torus(bm, (0, -0.016, 0), 0.236, 0.012, rot=Matrix.Rotation(math.pi / 2, 4, 'X'), segs=(32, 5)))
+    finish(p)
+
+
+# ───────────────────────── horse ─────────────────────────
+
+def build_horse():
+    prims = []
+    legs = {
+        'fl': [V((0.15, -0.46, 1.06)), V((0.15, -0.52, 0.56)), V((0.15, -0.52, 0.18)), V((0.15, -0.55, 0.06))],
+        'fr': [V((-0.15, -0.46, 1.06)), V((-0.15, -0.40, 0.56)), V((-0.15, -0.34, 0.18)), V((-0.15, -0.36, 0.06))],
+        'hl': [V((0.16, 0.5, 1.02)), V((0.15, 0.66, 0.56)), V((0.15, 0.56, 0.18)), V((0.15, 0.53, 0.06))],
+        'hr': [V((-0.16, 0.5, 1.02)), V((-0.15, 0.62, 0.56)), V((-0.15, 0.62, 0.18)), V((-0.15, 0.6, 0.06))],
+    }
+
+    def E(bm, c, r, rot=None):
+        rot = rot or Matrix.Identity(4)
+        add_ellipsoid(bm, c, r, rot)
+        prims.append(Prim('E', 'hide', c=V(c), r=r, inv=rot.to_3x3().transposed()))
+
+    def Cn(bm, a, b, r0, r1, region='hide'):
+        add_cone(bm, a, b, r0, r1, segs=14)
+        prims.append(Prim('C', region, p0=V(a), p1=V(b), r0=r0, r1=r1, round=True))
+
+    def build(bm):
+        E(bm, (0, 0.05, 1.22), (0.25, 0.6, 0.3))
+        E(bm, (0, -0.42, 1.26), (0.23, 0.3, 0.32))
+        E(bm, (0, 0.48, 1.28), (0.26, 0.3, 0.29))
+        Cn(bm, (0, -0.5, 1.38), (0, -0.82, 1.86), 0.19, 0.105)
+        E(bm, (0, -0.68, 1.66), (0.11, 0.18, 0.2), rot=Matrix.Rotation(-0.6, 4, 'X'))
+        Cn(bm, (0, -0.86, 1.9), (0, -1.17, 1.5), 0.095, 0.062)
+        E(bm, (0, -0.9, 1.84), (0.085, 0.1, 0.09))
+        E(bm, (0, -1.16, 1.5), (0.068, 0.075, 0.07))
+        for s in (-1, 1):
+            Cn(bm, (s * 0.045, -0.86, 1.96), (s * 0.05, -0.83, 2.08), 0.025, 0.006)
+        for name, (a, b, c, d) in legs.items():
+            hind = name[0] == 'h'
+            Cn(bm, a, b, 0.11 if hind else 0.085, 0.052)
+            E(bm, b, (0.052, 0.058, 0.06))
+            Cn(bm, b, c, 0.04, 0.034)
+            E(bm, c, (0.045, 0.05, 0.045))
+            Cn(bm, c, d + V((0, 0, 0.03)), 0.042, 0.046)
+
+    me = fuse('horse', build, voxel=0.022, tris=4200, smooth_iter=5)
+    part = Part('horse')
+    part.painted(me, prims, {'hide': 'hide'})
+    for (a, b, c, d) in legs.values():
+        part.piece('hoof', lambda bm, d=d: add_cone(bm, d + V((0, 0, 0.04)), d + V((0, 0, -0.05)), 0.05, 0.062, segs=12))
+    part.piece('mane', lambda bm: add_tube(bm, [(0, -0.48, 1.6), (0, -0.62, 1.79), (0, -0.76, 1.97), (0, -0.86, 2.02)], [0.05, 0.05, 0.045, 0.03], segs=6, flat=0.45))
+    part.piece('mane', lambda bm: add_tube(bm, [(0, 0.74, 1.36), (0, 0.86, 1.2), (0, 0.92, 0.95), (0, 0.9, 0.72)], [0.045, 0.06, 0.07, 0.04], segs=8))
+    # tack: saddle blanket (owner colour), saddle, girth, bridle, reins, stirrups
+    part.piece('owner', lambda bm: add_box(bm, (0, -0.06, 1.47), (0.5, 0.62, 0.02), Matrix.Rotation(0.0, 4, 'X')), smooth=False)
+    part.piece('owner', lambda bm: add_cone(bm, (0, -0.06, 1.505), (0, -0.06, 1.39), 0.24, 0.28, segs=24, sy=1.35, caps=False))
+    part.piece('leather', lambda bm: add_loft(bm, [(-0.22, 0, 0, 0.17, 0.05), (-0.05, 0, 0.0, 0.2, 0.045), (0.12, 0, 0.01, 0.17, 0.06), (0.2, 0, 0.03, 0.12, 0.06)], segs=12, M=T((0, -0.06, 1.55)) @ Matrix.Rotation(math.pi / 2, 4, 'X')))
+    part.piece('leather', lambda bm: add_torus(bm, (0, -0.2, 1.22), 0.27, 0.018, rot=Matrix.Rotation(math.pi / 2, 4, 'Y'), ry_scale=1.12, segs=(32, 5)))
+    part.piece('leather', lambda bm: add_torus(bm, (0, -1.05, 1.62), 0.075, 0.01, rot=Matrix.Rotation(-0.9, 4, 'X'), segs=(20, 4)))
+    part.piece('leather', lambda bm: add_torus(bm, (0, -0.9, 1.86), 0.09, 0.009, rot=Matrix.Rotation(1.1, 4, 'X'), segs=(20, 4)))
+    for s in (-1, 1):
+        part.piece('leather', lambda bm, s=s: add_tube(bm, [(s * 0.07, -1.12, 1.52), (s * 0.12, -0.8, 1.45), (s * 0.12, -0.45, 1.6)], [0.008, 0.008, 0.008], segs=4))
+        part.piece('leather', lambda bm, s=s: add_tube(bm, [(s * 0.2, -0.06, 1.52), (s * 0.27, -0.08, 1.2), (s * 0.28, -0.1, 0.98)], [0.01, 0.01, 0.01], segs=4))
+        part.piece('iron', lambda bm, s=s: add_torus(bm, (s * 0.28, -0.1, 0.95), 0.04, 0.008, rot=Matrix.Rotation(math.pi / 2, 4, 'Y'), segs=(14, 4)))
+    part.anchors['saddle'] = to_three_point((0, -0.06, 1.6))
+    finish(part)
+
+
+# ───────────────────────── export ─────────────────────────
+
+def main():
+    os.makedirs(OUT_DIR, exist_ok=True)
+    for outfit in ('tunic', 'coat', 'robe'):
+        for pose in ('rifle', 'one', 'pole', 'rest'):
+            if outfit == 'robe' and pose == 'rifle':
+                continue
+            build_body(f'body_{outfit}_{pose}', outfit, pose)
+    for pose in ('one', 'lance', 'rest'):
+        build_body(f'rider_{pose}', 'tunic', pose, rider=True)
+    build_head()
+    build_hats()
+    build_weapons()
+    build_horse()
+
+    info = {'scale': K, 'parts': {}}
+    for part, ob in PARTS:
+        tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+        info['parts'][part.name] = {'tris': tris, 'materials': part.slots, 'anchors': part.anchors}
+    glb = os.path.join(OUT_DIR, 'figures.glb')
+    bpy.ops.export_scene.gltf(
+        filepath=glb, export_format='GLB', use_selection=False, export_yup=True, export_apply=True,
+        export_texcoords=False, export_normals=True, export_materials='EXPORT', export_vertex_color='NONE',
+        export_animations=False, export_cameras=False, export_extras=False,
+    )
+    with open(os.path.join(OUT_DIR, 'figures.json'), 'w') as f:
+        json.dump(info, f, indent=1)
+    total = sum(p['tris'] for p in info['parts'].values())
+    print(f'wrote {glb} ({os.path.getsize(glb) // 1024} KB), {len(PARTS)} parts, {total} triangles')
+
+    if PREVIEW:
+        preview()
+
+
+def preview():
+    """Render a line-up of assembled figures with Cycles for a quick visual check."""
+    import mathutils
+    out = os.path.join(ROOT, 'tools', 'blender', 'preview.png')
+    names = {p.name: ob for p, ob in PARTS}
+    info = {p.name: p.anchors for p, _ in PARTS}
+
+    def place(name, M):
+        ob = names[name].copy()
+        ob.data = names[name].data
+        ob.matrix_world = M
+        ob.hide_render = False
+        SCENE.collection.objects.link(ob)
+
+    def figure(x, body, hat, weapon):
+        base = Matrix.Translation((x, 0, 0))
+        place(body, base)
+        hc = info[body]['head']  # three.js coords -> blender
+        h = V((hc[0], -hc[2], hc[1]))
+        place('head', base @ T(h))
+        place('hair', base @ T(h))
+        if hat:
+            place(f'hat_{hat}', base @ T(h))
+        if weapon:
+            m = info[body]['weapon']
+            M3 = Matrix([[m[c * 4 + r] for c in range(4)] for r in range(4)])
+            Mb = C3.transposed() @ M3 @ C3
+            place(f'wpn_{weapon}', base @ Mb)
+    for o in list(SCENE.collection.objects):
+        o.hide_render = True
+    figs = [('body_tunic_rifle', 'pickelhaube', 'rifle'), ('body_coat_rifle', 'pith', 'rifle'), ('body_tunic_one', 'busby', 'sword'),
+            ('body_coat_pole', 'papakha', 'spear'), ('body_robe_pole', 'hood', 'staff'), ('body_tunic_rest', 'tophat', None),
+            ('body_coat_one', 'deerstalker', 'cane'), ('body_robe_one', 'nemes', 'pistol')]
+    for i, (b, hat, w) in enumerate(figs):
+        figure(i * 0.32, b, hat, w)
+    # a lancer: horse with a rider in the saddle, seen from the side
+    hx = len(figs) * 0.32 + 0.35
+    HM = Matrix.Translation((hx, 0.1, 0)) @ Matrix.Rotation(1.25, 4, 'Z')
+    place('horse', HM)
+    sa = info['horse']['saddle']
+    se = info['rider_lance']['seat']
+    off = V((sa[0] - se[0], -(sa[2] - se[2]), sa[1] - se[1]))
+    RM = HM @ T(off)
+    place('rider_lance', RM)
+    hc = info['rider_lance']['head']
+    h = V((hc[0], -hc[2], hc[1]))
+    place('head', RM @ T(h))
+    place('hair', RM @ T(h))
+    place('hat_shako', RM @ T(h))
+    m = info['rider_lance']['weapon']
+    M3 = Matrix([[m[c * 4 + r] for c in range(4)] for r in range(4)])
+    place('wpn_lance', RM @ (C3.transposed() @ M3 @ C3))
+    # a rifleman in profile
+    PM = Matrix.Translation((-0.4, 0.0, 0)) @ Matrix.Rotation(-1.4, 4, 'Z')
+    place('body_tunic_rifle', PM)
+    hc = info['body_tunic_rifle']['head']
+    h = V((hc[0], -hc[2], hc[1]))
+    place('head', PM @ T(h))
+    place('hair', PM @ T(h))
+    place('moustache', PM @ T(h))
+    place('hat_stahlhelm', PM @ T(h))
+    m = info['body_tunic_rifle']['weapon']
+    M3 = Matrix([[m[c * 4 + r] for c in range(4)] for r in range(4)])
+    place('wpn_rifle', PM @ (C3.transposed() @ M3 @ C3))
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    SCENE.collection.objects.link(cam)
+    cx = (len(figs) * 0.32 + 0.6 - 0.5) / 2
+    cam.location = (cx, -5.2, 0.42)
+    cam.rotation_euler = (math.radians(87.5), 0, 0)
+    cam.data.lens = 50
+    SCENE.camera = cam
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy = 3.5
+    sun.rotation_euler = (math.radians(50), math.radians(-20), math.radians(-30))
+    SCENE.collection.objects.link(sun)
+    world = bpy.data.worlds.new('w')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.25, 0.25, 0.27, 1)
+    SCENE.world = world
+    SCENE.render.engine = 'CYCLES'
+    SCENE.cycles.samples = 24
+    SCENE.cycles.device = 'CPU'
+    SCENE.render.resolution_x = 1600
+    SCENE.render.resolution_y = 560
+    SCENE.render.filepath = out
+    bpy.ops.render.render(write_still=True)
+    print('preview', out)
+
+
+if __name__ == '__main__':
+    main()

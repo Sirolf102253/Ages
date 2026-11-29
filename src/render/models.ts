@@ -13,6 +13,7 @@ import { cityTier } from '../core/data/buildings';
 import { THREAD_INFO } from '../core/data/spells';
 import { unitDef, type ModelSpec } from '../core/data/units';
 import type { City, Site } from '../core/types';
+import { figureAssetsReady, figurePart, type FigurePart, type PartPiece } from './figureAssets';
 
 // ───────────────────────── materials ─────────────────────────
 
@@ -60,15 +61,15 @@ vWeatherP = (modelMatrix * vec4(position, 1.0)).xyz;
     .replace('#include <common>', `#include <common>${WEATHER_FRAG}`)
     .replace('#include <color_fragment>', `#include <color_fragment>${WEATHER_APPLY}`);
 }
-export function mat(color: number, o: { emissive?: number; ei?: number; metal?: number; rough?: number; opacity?: number } = {}): THREE.MeshStandardMaterial {
-  const key = `${color}|${o.emissive ?? -1}|${o.ei ?? 1}|${o.metal ?? 0}|${o.rough ?? 0.7}|${o.opacity ?? 1}`;
+export function mat(color: number, o: { emissive?: number; ei?: number; metal?: number; rough?: number; opacity?: number; smooth?: boolean } = {}): THREE.MeshStandardMaterial {
+  const key = `${color}|${o.emissive ?? -1}|${o.ei ?? 1}|${o.metal ?? 0}|${o.rough ?? 0.7}|${o.opacity ?? 1}|${o.smooth ? 's' : 'f'}`;
   let m = matCache.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
       color,
       roughness: o.rough ?? 0.7,
       metalness: o.metal ?? 0,
-      flatShading: true,
+      flatShading: !o.smooth,
       emissive: o.emissive != null ? new THREE.Color(o.emissive) : new THREE.Color(0),
       emissiveIntensity: o.ei ?? 1,
       transparent: (o.opacity ?? 1) < 1,
@@ -84,16 +85,38 @@ export function mat(color: number, o: { emissive?: number; ei?: number; metal?: 
 
 const glowMat = (c: number, ei = 2.2) => mat(c, { emissive: c, ei });
 
+/** The smooth-shaded twin of a material, for the sculpted Blender parts. */
+const smoothCache = new WeakMap<THREE.Material, THREE.Material>();
+function smoothOf(m: THREE.Material): THREE.Material {
+  let s = smoothCache.get(m);
+  if (!s) {
+    const sm = m as THREE.MeshStandardMaterial;
+    const em = sm.emissive?.getHex() ?? 0;
+    s = mat(sm.color.getHex(), { emissive: em || undefined, ei: sm.emissiveIntensity, metal: sm.metalness, rough: sm.roughness, opacity: sm.opacity, smooth: true });
+    smoothCache.set(m, s);
+  }
+  return s;
+}
+
 class Builder {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private m = new THREE.Matrix4();
   add(geo: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): this {
     this.m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(this.m);
-    if (g.getAttribute('uv')) g.deleteAttribute('uv');
+    return this.addM(geo, material, this.m);
+  }
+  /** Add geometry with an arbitrary transform (keeps only position and normal). */
+  addM(geo: THREE.BufferGeometry, material: THREE.Material, m: THREE.Matrix4): this {
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m);
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
     let list = this.parts.get(material);
     if (!list) this.parts.set(material, (list = []));
     list.push(g);
+    return this;
+  }
+  /** Add every piece of a Blender part, choosing each piece's material. */
+  addPart(part: FigurePart, matFor: (p: PartPiece) => THREE.Material, m: THREE.Matrix4): this {
+    for (const p of part.pieces) this.addM(p.geo, matFor(p), m);
     return this;
   }
   /** Append another builder's parts transformed. */
@@ -111,7 +134,6 @@ class Builder {
     for (const [mtl, geos] of this.parts) {
       const merged = mergeGeometries(geos);
       if (!merged) continue;
-      merged.computeVertexNormals();
       const mesh = new THREE.Mesh(merged, mtl);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
@@ -279,8 +301,99 @@ function headgear(c: FigureCtx, kind: Headgear | undefined, headY: number, s: nu
   }
 }
 
-/** A standing humanoid at origin, ~0.42 tall at s = 1, facing +z. */
-function humanoid(c: FigureCtx, s = 1, opts: { robe?: boolean; noWeapon?: boolean; hat?: Headgear; coat?: boolean; skinHead?: THREE.Material } = {}) {
+interface HumanoidOpts {
+  robe?: boolean;
+  noWeapon?: boolean;
+  hat?: Headgear;
+  coat?: boolean;
+  skinHead?: THREE.Material;
+  /** Seated, for cavalry. */
+  rider?: boolean;
+}
+
+/** Where a humanoid's head and chest ended up (for creatures that add features). */
+interface HumanoidInfo {
+  headY: number;
+  headZ: number;
+  torsoY: number;
+  /** Seat point (riders), in the figure's own coordinates. */
+  seat?: THREE.Vector3;
+}
+
+const HORSE_COATS = [0x4a2e1c, 0x6a4022, 0x1e1814, 0x6e685e, 0x352419];
+const NO_MOUSTACHE = new Set<Headgear>(['tiara', 'slouch', 'hood', 'bandages', 'nemes', 'crest', 'goggles']);
+
+function roleMat(c: FigureCtx, p: PartPiece, skin?: THREE.Material, hide?: number): THREE.Material {
+  switch (p.role) {
+    case 'body':
+      return smoothOf(c.body);
+    case 'trim':
+      return smoothOf(c.trim);
+    case 'skin':
+      return smoothOf(skin ?? c.skin);
+    case 'facing':
+    case 'owner':
+      return smoothOf(c.ownerMat);
+    case 'metal':
+      return smoothOf(c.metal);
+    case 'glow':
+      return c.glow ?? glowMat(p.color.getHex(), 2);
+    case 'hide':
+      return mat(hide ?? HORSE_COATS[0], { rough: 0.7, smooth: true });
+    default:
+      return mat(p.color.getHex(), { metal: p.metalness, rough: p.roughness, smooth: true });
+  }
+}
+
+const translate = (v: number[], s: number) => new THREE.Matrix4().makeTranslation(v[0] * s, v[1] * s, v[2] * s);
+
+/**
+ * A figure assembled from the Blender parts library: a lean, period-correct
+ * body in the right outfit and pose, head, hair, hat, weapon and shield.
+ * ~0.44 tall at s = 1, facing +z. Falls back to simple shapes without assets.
+ */
+function humanoid(c: FigureCtx, s = 1, opts: HumanoidOpts = {}): HumanoidInfo {
+  if (!figureAssetsReady()) return humanoidSimple(c, s, opts);
+  const { b, spec } = c;
+  const w = opts.noWeapon ? 'none' : spec.weapon ?? 'none';
+  const pose = opts.rider
+    ? w === 'lance' || w === 'spear' ? 'lance' : w === 'none' ? 'rest' : 'one'
+    : w === 'none' ? 'rest' : w === 'rifle' && !opts.robe ? 'rifle' : w === 'spear' || w === 'staff' || w === 'lance' ? 'pole' : 'one';
+  const outfit = opts.robe ? 'robe' : opts.coat ? 'coat' : 'tunic';
+  const body = figurePart(opts.rider ? `rider_${pose}` : `body_${outfit}_${pose}`) ?? figurePart('body_tunic_rest');
+  if (!body) return humanoidSimple(c, s, opts);
+  const root = new THREE.Matrix4().makeScale(s, s, s);
+  b.addPart(body, (p) => roleMat(c, p, opts.skinHead), root);
+  const hv = body.anchors.head;
+  const headM = root.clone().multiply(translate(hv, 1));
+  const part = (name: string, m: THREE.Matrix4, skin?: THREE.Material) => {
+    const p = figurePart(name);
+    if (p) b.addPart(p, (pc) => roleMat(c, pc, skin), m);
+  };
+  part('head', headM, opts.skinHead);
+  const hat = opts.hat ?? spec.hat ?? 'none';
+  const bare = opts.skinHead != null;
+  if (!bare && hat !== 'hood' && hat !== 'bandages' && hat !== 'nemes' && hat !== 'crest') part('hair', headM);
+  if (!bare && !NO_MOUSTACHE.has(hat) && hash2(spec.body, spec.trim, 11) < 0.55) part('moustache', headM);
+  if (hat !== 'none') part(`hat_${hat}`, headM);
+  if (w !== 'none' && body.anchors.weapon) part(`wpn_${w}`, root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.weapon)));
+  if (spec.shield && body.anchors.shield) part('shield', root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.shield)));
+  const headY = hv[1] * s;
+  const torsoY = 0.315 * s;
+  if (spec.horns) for (const side of [-1, 1]) b.add(G.cone(0.012 * s, 0.07 * s, 4), mat(0x2a2020), side * 0.022 * s, headY + 0.04 * s, hv[2] * s, 0, 0, side * -0.6);
+  if (spec.wings === 'bat') {
+    const wm = mat(0x1a0a10, { rough: 0.5 });
+    for (const side of [-1, 1]) {
+      b.add(G.box(0.24 * s, 0.14 * s, 0.006 * s), wm, side * 0.15 * s, torsoY + 0.06 * s, -0.06 * s, 0, side * 0.5, side * 0.35);
+      b.add(G.cone(0.01 * s, 0.05 * s, 3), wm, side * 0.26 * s, torsoY + 0.15 * s, -0.12 * s, 0, 0, side * -0.4);
+    }
+  }
+  const seat = body.anchors.seat ? new THREE.Vector3(...body.anchors.seat).multiplyScalar(s) : undefined;
+  return { headY, headZ: hv[2] * s, torsoY, seat };
+}
+
+/** The original primitive figure, used if the parts library didn't load. */
+function humanoidSimple(c: FigureCtx, s = 1, opts: HumanoidOpts = {}): HumanoidInfo {
   const { b, spec } = c;
   const legH = 0.15 * s;
   if (opts.robe) {
@@ -314,6 +427,7 @@ function humanoid(c: FigureCtx, s = 1, opts: { robe?: boolean; noWeapon?: boolea
     }
   }
   if (!opts.noWeapon) weapon(c, 0.11 * s, torsoY - 0.08 * s, 0.05 * s, s);
+  return { headY, headZ: 0, torsoY };
 }
 
 function quadruped(c: FigureCtx, s: number, kind: 'horse' | 'beast' | 'bear' | 'lion' | 'drake', bodyMat: THREE.Material, accent: THREE.Material) {
@@ -422,12 +536,28 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     }
     case 'cavalry': {
       const mount = spec.mount ?? 'horse';
+      const RIDER = 0.72;
+      // Seat the rider so their seat lands at `seatY` (simple figures fall back to the old offsets).
+      const seatRider = (seatY: number, z: number) => {
+        const rider = new Builder();
+        const info = humanoid({ ...c, b: rider }, figureAssetsReady() ? RIDER : 0.8, { rider: true });
+        if (info.seat) b.merge(rider, -info.seat.x, seatY - info.seat.y, z - info.seat.z);
+        else b.merge(rider, 0, seatY - 0.12, z);
+      };
+      const horse = figurePart('horse');
+      if (mount === 'horse' && horse) {
+        const hide = HORSE_COATS[Math.floor(hash2(spec.body, spec.trim, 5) * HORSE_COATS.length)];
+        b.addPart(horse, (p) => roleMat(c, p, undefined, hide), new THREE.Matrix4().makeScale(RIDER, RIDER, RIDER));
+        const sa = horse.anchors.saddle;
+        seatRider(sa[1] * RIDER, sa[2] * RIDER);
+        break;
+      }
       const rider = new Builder();
       humanoid({ ...c, b: rider }, 0.8, {});
       if (mount === 'raptor') {
         theropod(c, 1, mat(0x5a7a4a), mat(0xc8c090));
         b.add(G.box(0.1, 0.03, 0.12), c.ownerMat, 0, 0.29, 0);
-        b.merge(rider, 0, 0.19, -0.02);
+        seatRider(0.31, -0.02);
       } else if (mount === 'chariot') {
         b.add(G.box(0.18, 0.08, 0.14), mat(BRASS, { metal: 0.6, rough: 0.35 }), 0, 0.1, -0.06);
         for (const x of [-0.11, 0.11]) b.add(G.cyl(0.07, 0.07, 0.015, 10), mat(BRASS, { metal: 0.6 }), x, 0.07, -0.06, 0, 0, Math.PI / 2);
@@ -443,12 +573,12 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
           b.add(G.box(0.34, 0.008, 0.18), gm, side * 0.22, 0.34, -0.02, 0, 0, side * 0.35);
           b.add(G.cone(0.012, 0.06, 4), gm, side * 0.025, 0.38, 0.16, 0, 0, side * -0.5);
         }
-        b.merge(rider, 0, 0.2, -0.04);
+        seatRider(0.32, -0.04);
       } else {
         const bodyMat = mount === 'horse' ? mat(0x5a3a26) : mat(0x4a3424, { rough: 1 });
         quadruped(c, 1, mount === 'bear' ? 'bear' : 'horse', bodyMat, mat(0x2a1e14));
         b.add(G.box(0.13, 0.03, 0.14), c.ownerMat, 0, mount === 'bear' ? 0.3 : 0.27, 0);
-        b.merge(rider, 0, mount === 'bear' ? 0.23 : 0.2, -0.02);
+        seatRider(mount === 'bear' ? 0.35 : 0.32, -0.02);
       }
       break;
     }
@@ -487,10 +617,11 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       if (c.glow) for (const x of [-0.02, 0.02]) b.add(G.sph(0.012, 4, 3), c.glow, x, 0.13, 0.13);
       break;
     }
-    case 'skeleton':
-      humanoid({ ...c, skin: mat(spec.body), body: mat(spec.body), trim: mat(spec.trim) }, 0.95, {});
-      if (c.glow) for (const x of [-0.018, 0.018]) b.add(G.sph(0.01, 4, 3), c.glow, x, 0.37, 0.045);
+    case 'skeleton': {
+      const r = humanoid({ ...c, skin: mat(spec.body), body: mat(spec.body), trim: mat(spec.trim) }, 0.95, { hat: spec.hat ?? 'none' });
+      if (c.glow) for (const x of [-0.016, 0.016]) b.add(G.sph(0.008, 4, 3), c.glow, x, r.headY + 0.004, r.headZ + 0.022);
       break;
+    }
     case 'elemental': {
       const gm = c.glow ?? c.body;
       b.add(G.ico(0.11, 0), gm, 0, 0.26, 0);
@@ -624,17 +755,17 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     case 'mummy': {
       const wraps = mat(spec.body, { rough: 1 });
-      humanoid({ ...c, body: wraps, trim: wraps }, 1, { skinHead: wraps, hat: 'none' });
-      b.add(G.box(0.1, 0.04, 0.02), mat(BRASS, { metal: 0.6 }), 0, 0.31, 0.045);
-      if (c.glow) for (const x of [-0.016, 0.016]) b.add(G.sph(0.009, 4, 3), c.glow, x, 0.35, 0.045);
+      const r = humanoid({ ...c, body: wraps, trim: wraps }, 1, { skinHead: wraps, hat: 'none' });
+      b.add(G.box(0.08, 0.03, 0.02), mat(BRASS, { metal: 0.6 }), 0, r.torsoY + 0.045, 0.028);
+      if (c.glow) for (const x of [-0.014, 0.014]) b.add(G.sph(0.007, 4, 3), c.glow, x, r.headY + 0.004, r.headZ + 0.022);
       break;
     }
     case 'jackal': {
-      humanoid({ ...c, skin: mat(0x1e1e24) }, 1, { hat: 'none' });
-      b.add(G.box(0.03, 0.03, 0.08), mat(0x1e1e24), 0, 0.33, 0.06);
-      for (const x of [-0.025, 0.025]) b.add(G.cone(0.014, 0.08, 4), mat(0x1e1e24), x, 0.4, 0, 0, 0, x > 0 ? -0.15 : 0.15);
-      b.add(G.cyl(0.07, 0.07, 0.02, 10), mat(BRASS, { metal: 0.7, rough: 0.3 }), 0, 0.29, 0);
-      if (c.glow) for (const x of [-0.016, 0.016]) b.add(G.sph(0.008, 4, 3), c.glow, x, 0.35, 0.045);
+      const r = humanoid({ ...c, skin: mat(0x1e1e24) }, 1, { hat: 'none', skinHead: mat(0x1e1e24) });
+      b.add(G.box(0.024, 0.024, 0.07), mat(0x1e1e24), 0, r.headY - 0.008, r.headZ + 0.045);
+      for (const x of [-0.018, 0.018]) b.add(G.cone(0.011, 0.07, 4), mat(0x1e1e24), x, r.headY + 0.055, r.headZ, 0, 0, x > 0 ? -0.15 : 0.15);
+      b.add(G.cyl(0.06, 0.06, 0.016, 12), mat(BRASS, { metal: 0.7, rough: 0.3 }), 0, r.torsoY + 0.045, 0);
+      if (c.glow) for (const x of [-0.014, 0.014]) b.add(G.sph(0.007, 4, 3), c.glow, x, r.headY + 0.008, r.headZ + 0.022);
       break;
     }
     case 'sphinx': {
@@ -646,12 +777,12 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'deepone': {
-      humanoid({ ...c, skin: mat(spec.skin ?? 0x5a8a70) }, 1, { hat: 'none' });
       const sk = mat(spec.skin ?? 0x5a8a70);
-      b.add(G.sph(0.055, 7, 5), sk, 0, 0.35, 0.01, 0, 0, 0, 1.1, 0.85, 1.2);
-      for (const x of [-0.035, 0.035]) b.add(G.sph(0.016, 5, 4), mat(0xe8e0a0, { emissive: 0x404020 }), x, 0.36, 0.05);
-      b.add(G.cone(0.02, 0.1, 3), sk, 0, 0.38, -0.04, -0.6);
-      for (const x of [-0.06, 0.06]) b.add(G.cone(0.015, 0.05, 3), sk, x, 0.35, -0.01, 0, 0, x > 0 ? -1.3 : 1.3);
+      const r = humanoid({ ...c, skin: sk }, 1, { hat: 'none', skinHead: sk });
+      b.add(G.sph(0.042, 9, 7), smoothOf(sk), 0, r.headY - 0.004, r.headZ + 0.006, 0, 0, 0, 1.15, 0.85, 1.25);
+      for (const x of [-0.026, 0.026]) b.add(G.sph(0.012, 6, 4), mat(0xe8e0a0, { emissive: 0x404020 }), x, r.headY + 0.006, r.headZ + 0.034);
+      b.add(G.cone(0.016, 0.08, 3), sk, 0, r.headY + 0.03, r.headZ - 0.03, -0.6);
+      for (const x of [-0.045, 0.045]) b.add(G.cone(0.012, 0.04, 3), sk, x, r.headY, r.headZ - 0.008, 0, 0, x > 0 ? -1.3 : 1.3);
       break;
     }
     case 'shoggoth': {
@@ -694,8 +825,8 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     }
     case 'gaunt': {
       const gm = mat(spec.body, { rough: 0.35 });
-      humanoid({ ...c, skin: gm, body: gm, trim: gm, spec: { ...spec, wings: 'none' } }, 1, { noWeapon: true, hat: 'none' });
-      for (const side of [-1, 1]) b.add(G.box(0.34, 0.008, 0.2), gm, side * 0.22, 0.32, -0.06, 0, 0, side * 0.3);
+      const r = humanoid({ ...c, skin: gm, body: gm, trim: gm, spec: { ...spec, wings: 'none' } }, 1, { noWeapon: true, hat: 'none', skinHead: gm });
+      for (const side of [-1, 1]) b.add(G.box(0.34, 0.008, 0.2), gm, side * 0.22, r.torsoY + 0.05, -0.06, 0, 0, side * 0.3);
       break;
     }
   }

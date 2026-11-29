@@ -3,6 +3,10 @@ import { App } from './game/app';
 import { createGame, PLAYER_COLORS } from './core/mapgen';
 import { BattleView } from './render/battleView';
 import type { RaceId } from './core/data/races';
+import { loadFigureAssets } from './render/figureAssets';
+
+// The Blender-built figure parts must be in memory before any unit is drawn.
+await loadFigureAssets();
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const app = new App(canvas);

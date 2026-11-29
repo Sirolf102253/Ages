@@ -118,6 +118,20 @@ quality automatically, but you should install or fix your graphics drivers.
 The desktop app already asks Chromium to ignore its GPU blocklist and to use
 Wayland natively where available.
 
+### Models (Blender)
+
+Unit figures are built from a parts library modelled procedurally in
+Blender: bodies in three outfits and four poses, seated riders, a head with
+hair and moustache, 16 kinds of headgear, the weapons, a shield and a horse
+with tack. The script exports `public/models/figures.glb` plus anchor points
+in `figures.json`, and the game assembles each unit from those parts in its
+own colours. To rebuild them:
+
+```bash
+pip install bpy        # Blender as a Python module (Python 3.13)
+python tools/blender/build_figures.py            # or add --preview for a Cycles render
+```
+
 ### Tests
 
 ```bash
