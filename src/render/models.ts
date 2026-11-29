@@ -698,13 +698,54 @@ export function wakeRing(owner: number, r = 0.32): THREE.Group {
   return b.build(false);
 }
 
+/** Shared clock for waving flags; the map view advances it every frame. */
+export const FLAG_TIME = { value: 0 };
+const FLAG_GEO = new THREE.PlaneGeometry(0.22, 0.14, 10, 3).translate(0.11, 0, 0);
+const flagMats = new Map<number, THREE.MeshStandardMaterial>();
+
+function flagMat(color: number): THREE.MeshStandardMaterial {
+  let m = flagMats.get(color);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.65, side: THREE.DoubleSide, flatShading: true });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.flagTime = FLAG_TIME;
+      sh.vertexShader = 'uniform float flagTime;\n' + sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float fx = clamp(position.x / 0.22, 0.0, 1.0);
+        float ph = flagTime * 4.5 - position.x * 30.0 + modelMatrix[3].x * 3.1 + modelMatrix[3].z * 1.7;
+        transformed.z += (sin(ph) * 0.026 + sin(ph * 2.3) * 0.008) * fx;
+        transformed.y += cos(ph * 0.8) * 0.007 * fx - 0.012 * fx * fx;`,
+      );
+    };
+    m.customProgramCacheKey = () => 'flag';
+    flagMats.set(color, m);
+  }
+  return m;
+}
+
 export function bannerPole(owner: number, h = 0.7): THREE.Group {
   const b = new Builder();
   b.add(G.cyl(0.012, 0.014, h, 5), mat(0x3a2a1a), 0, h / 2, 0);
-  b.add(G.box(0.22, 0.14, 0.008), mat(owner, { emissive: owner, ei: 0.25, rough: 0.6 }), 0.11, h - 0.08, 0);
   b.add(G.sph(0.022, 6, 4), mat(0xe0c060, { metal: 0.8, rough: 0.3 }), 0, h + 0.01, 0);
-  return b.build();
+  const g = b.build();
+  const flag = new THREE.Mesh(FLAG_GEO, flagMat(owner));
+  flag.position.set(0.005, h - 0.08, 0);
+  flag.castShadow = true;
+  g.add(flag);
+  return g;
 }
+
+/** A point on a model that gives off smoke or sparks; collected while a city is built. */
+export interface Emitter {
+  x: number;
+  y: number;
+  z: number;
+  kind: 'chimney' | 'hearth' | 'glow';
+  color?: number;
+}
+let EMIT: Emitter[] | null = null;
+const emit = (x: number, y: number, z: number, kind: Emitter['kind'], color?: number) => EMIT?.push({ x, y, z, kind, color });
 
 // ───────────────────────── cities ─────────────────────────
 
@@ -726,6 +767,7 @@ function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: 
       b.add(G.box(0.15 * s, h, 0.18 * s), wall, x, h / 2, z, 0, ry);
       gableRoof(b, roof, x, h + 0.04 * s, z, 0.15 * s, 0.19 * s, 0.08 * s, ry);
       b.add(G.box(0.025 * s, 0.07 * s, 0.025 * s), wall, x + 0.04 * s, h + 0.08 * s, z, 0, ry);
+      if (hash2(seed, 11) < 0.4) emit(x + 0.04 * s, h + 0.12 * s, z, 'hearth');
       b.add(G.box(0.152 * s, 0.025 * s, 0.03 * s), win, x, h * 0.6, z, 0, ry);
       break;
     }
@@ -735,6 +777,7 @@ function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: 
       b.add(G.box(0.142 * s, 0.012 * s, 0.162 * s), mat(0x3a2818), x, h * 0.55, z, 0, ry);
       gableRoof(b, roof, x, h + 0.06 * s, z, 0.14 * s, 0.17 * s, 0.13 * s, ry);
       b.add(G.box(0.142 * s, 0.02 * s, 0.03 * s), win, x, h * 0.3, z, 0, ry);
+      if (hash2(seed, 11) < 0.35) emit(x, h + 0.13 * s, z, 'hearth');
       break;
     }
     case 'onion': {
@@ -746,13 +789,17 @@ function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: 
         b.add(G.sph(0.045 * s, 8, 6), mat(0xe0b040, { metal: 0.7, rough: 0.3 }), x, h + 0.12 * s, z, 0, 0, 0, 1, 1.2, 1);
       }
       b.add(G.box(0.142 * s, 0.022 * s, 0.03 * s), win, x, h * 0.5, z, 0, ry);
+      if (hash2(seed, 11) < 0.35) emit(x, h + 0.07 * s, z, 'hearth');
       break;
     }
     case 'ziggurat': {
       b.add(G.box(0.16 * s, 0.06 * s, 0.16 * s), wall, x, 0.03 * s, z, 0, ry);
       b.add(G.box(0.11 * s, 0.05 * s, 0.11 * s), wall, x, 0.085 * s, z, 0, ry);
       b.add(G.box(0.06 * s, 0.04 * s, 0.06 * s), roof, x, 0.13 * s, z, 0, ry);
-      if (hash2(seed, 6) < 0.5) b.add(G.oct(0.025 * s).scale(1, 1.6, 1), glowMat(pal.accent, 2), x, 0.18 * s, z);
+      if (hash2(seed, 6) < 0.5) {
+        b.add(G.oct(0.025 * s).scale(1, 1.6, 1), glowMat(pal.accent, 2), x, 0.18 * s, z);
+        if (hash2(seed, 12) < 0.5) emit(x, 0.2 * s, z, 'glow', pal.accent);
+      }
       break;
     }
     case 'pyramid': {
@@ -771,6 +818,7 @@ function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: 
       b.add(G.cyl(0.035 * s, 0.06 * s, h, 5), wall, x, h / 2, z, tilt, ry, -tilt);
       b.add(G.cone(0.05 * s, 0.1 * s, 5), roof, x + Math.sin(-tilt) * h * 0.5, h + 0.03 * s, z + Math.sin(tilt) * h * 0.5, tilt * 1.4, ry, -tilt * 1.4);
       b.add(G.box(0.02 * s, 0.03 * s, 0.065 * s), glowMat(pal.accent, 2), x, h * 0.6, z, tilt, ry, -tilt);
+      if (hash2(seed, 13) < 0.3) emit(x, h + 0.08 * s, z, 'glow', pal.accent);
       break;
     }
   }
@@ -793,6 +841,7 @@ function keep(race: RaceId, b: Builder, k: number, tier: number) {
       if (tier >= 2) for (const [x, z] of [[-0.42, -0.3], [0.45, -0.22]]) {
         b.add(G.cyl(0.03 * k, 0.04 * k, 0.5 * k, 8), mat(0x6a3a2a), x * k, 0.25 * k, z * k);
         b.add(G.cyl(0.032 * k, 0.032 * k, 0.02 * k, 8), glowMat(0xff8a3a, 2.5), x * k, 0.505 * k, z * k);
+        emit(x * k, 0.52 * k, z * k, 'chimney');
       }
       break;
     }
@@ -810,6 +859,7 @@ function keep(race: RaceId, b: Builder, k: number, tier: number) {
         for (const x of [-0.12, 0.22]) {
           b.add(G.cyl(0.03 * k, 0.04 * k, 0.55 * k, 8), mat(0x4a3a34), x * k, 0.28 * k, -0.52 * k);
           b.add(G.cyl(0.032 * k, 0.032 * k, 0.02 * k, 8), glowMat(0xff7a2a, 2.5), x * k, 0.555 * k, -0.52 * k);
+          emit(x * k, 0.57 * k, -0.52 * k, 'chimney');
         }
       }
       break;
@@ -830,6 +880,7 @@ function keep(race: RaceId, b: Builder, k: number, tier: number) {
       const steps = 3 + Math.min(2, tier);
       for (let i = 0; i < steps; i++) b.add(G.box((0.42 - i * 0.08) * k, 0.07 * k, (0.42 - i * 0.08) * k), i % 2 ? roof : wall, 0, (0.035 + i * 0.07) * k, 0);
       b.add(G.oct(0.07 * k).scale(1, 1.8, 1), glowMat(pal.accent, 2.6), 0, (steps * 0.07 + 0.14) * k, 0);
+      emit(0, (steps * 0.07 + 0.14) * k, 0, 'glow', pal.accent);
       b.add(G.tor(0.12 * k, 0.008 * k), glowMat(pal.accent, 1.8), 0, (steps * 0.07 + 0.14) * k, 0, Math.PI / 2);
       break;
     }
@@ -837,6 +888,7 @@ function keep(race: RaceId, b: Builder, k: number, tier: number) {
       const h = (0.42 + tier * 0.05) * k;
       b.add(G.cone(0.32 * k, h, 4), wall, 0, h / 2, 0, 0, Math.PI / 4);
       b.add(G.cone(0.06 * k, 0.08 * k, 4), mat(BRASS, { metal: 0.9, rough: 0.2, emissive: 0x4a3008 }), 0, h - 0.03 * k, 0, 0, Math.PI / 4);
+      emit(0, h + 0.02 * k, 0, 'glow', 0xffd070);
       for (const x of [-1, 1]) {
         b.add(G.cyl(0.018 * k, 0.03 * k, 0.36 * k, 4), wall, x * 0.38 * k, 0.18 * k, 0.32 * k, 0, Math.PI / 4);
         b.add(G.cone(0.025 * k, 0.05 * k, 4), mat(BRASS, { metal: 0.8 }), x * 0.38 * k, 0.385 * k, 0.32 * k, 0, Math.PI / 4);
@@ -852,6 +904,7 @@ function keep(race: RaceId, b: Builder, k: number, tier: number) {
         b.add(G.cyl(0.03 * k, 0.07 * k, h, 5), wall, Math.cos(a) * 0.1 * k, h / 2, Math.sin(a) * 0.1 * k, tilt, a, tilt * 0.6);
       }
       b.add(G.sph(0.09 * k, 10, 8), glowMat(pal.accent, 1.6), 0, 0.68 * k, 0);
+      emit(0, 0.68 * k, 0, 'glow', pal.accent);
       b.add(G.sph(0.04 * k, 8, 6), mat(0x050505), 0, 0.68 * k, 0.065 * k);
       b.add(G.tor(0.15 * k, 0.01 * k), roof, 0, 0.68 * k, 0, 0.5, 0, 0.3);
       break;
@@ -863,6 +916,8 @@ export function cityModel(city: City): THREE.Group {
   const b = new Builder();
   const tier = cityTier(city.pop);
   const race = city.race;
+  const emitters: Emitter[] = [];
+  EMIT = emitters;
   keep(race, b, city.isCapital ? 1.2 : 1, tier);
   const n = 3 + tier * 3;
   for (let i = 0; i < n; i++) {
@@ -910,13 +965,16 @@ export function cityModel(city: City): THREE.Group {
     b.add(G.box(0.28, 0.015, 0.14), mat(st.roof), -0.5, 0.09, 0.5, 0, 0.5);
     b.add(G.box(0.07, 0.06, 0.18), mat(0x1a1a1e, { metal: 0.5, rough: 0.4 }), -0.42, 0.05, 0.62, 0, 0.5);
     b.add(G.cyl(0.018, 0.018, 0.05, 6), mat(0x1a1a1e), -0.4, 0.1, 0.68);
+    emit(-0.4, 0.13, 0.68, 'chimney');
     b.add(G.box(0.071, 0.012, 0.03), glowMat(LAMP, 2), -0.42, 0.05, 0.72, 0, 0.5);
   }
   if (city.buildings.includes('navalyard') && city.coastal) {
     b.add(G.box(0.08, 0.3, 0.08), mat(0x6a6a6a), 0.62, 0.15, 0.42);
     b.add(G.box(0.3, 0.03, 0.03), mat(0x6a6a6a), 0.5, 0.3, 0.42);
   }
+  EMIT = null;
   const g = b.build();
+  g.userData.emitters = emitters;
   const banner = bannerPole(city.owner === -1 ? 0x8a8a8a : city.owner, city.isCapital ? 1.05 : 0.8);
   banner.position.set(0.2, 0.1, -0.16);
   g.add(banner);

@@ -246,3 +246,4 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .work-chip .bar { width: 90px; height: 5px; }
 .work-chip .bar > i { background: linear-gradient(90deg, #ffd27a, #ff8a3a); }
 @keyframes workPulse { 50% { box-shadow: 0 0 26px rgba(255, 190, 90, 0.45); } }
+.path-turn { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(20, 16, 10, 0.85); border: 1.5px solid var(--gold-2); color: var(--gold-2); font: 700 11px/1 var(--font); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); pointer-events: none; }

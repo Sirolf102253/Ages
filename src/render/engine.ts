@@ -76,8 +76,19 @@ export class CameraRig {
   pitchNear = 0.78;
   pitchFar = 1.12;
   heightAt: (x: number, z: number) => number = () => 0;
+  /** Current shake amplitude in world units; decays on its own. */
+  private shakeAmp = 0;
+  private shakeT = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
+
+  /** Jolt the camera, e.g. for a shell burst. Respects the reduced-motion setting. */
+  shake(amount: number) {
+    if (CameraRig.reduceMotion) return;
+    this.shakeAmp = Math.min(0.5, Math.max(this.shakeAmp, amount));
+  }
+
+  static reduceMotion = false;
 
   pitch(): number {
     const t = (this.distance - this.minDistance) / (this.maxDistance - this.minDistance);
@@ -124,6 +135,15 @@ export class CameraRig {
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.distance);
     this.camera.position.copy(this.target).add(off);
     this.camera.lookAt(this.target);
+    if (this.shakeAmp > 0.002) {
+      this.shakeT += dt;
+      const a = this.shakeAmp;
+      const t = this.shakeT * 38;
+      this.camera.position.x += Math.sin(t * 1.1) * a;
+      this.camera.position.y += Math.sin(t * 1.7 + 1.3) * a * 0.6;
+      this.camera.position.z += Math.cos(t * 0.9 + 0.4) * a;
+      this.shakeAmp *= Math.exp(-dt * 7);
+    } else this.shakeAmp = 0;
   }
 }
 
@@ -148,6 +168,11 @@ export class Engine {
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality = 'medium') {
     this.quality = quality;
+    try {
+      CameraRig.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      /* no matchMedia */
+    }
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

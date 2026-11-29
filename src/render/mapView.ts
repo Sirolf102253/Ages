@@ -15,7 +15,8 @@ import { PropLayer } from './props';
 import { makeWorldUniforms, revealAll, writeFog, type WorldUniforms } from './shaders';
 import { buildRailMesh, railCount } from './rails';
 import { CloudLayer } from './clouds';
-import { baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing } from './models';
+import { FLAG_TIME, baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing, type Emitter } from './models';
+import { Particles } from './particles';
 
 interface Marker {
   obj: THREE.Object3D;
@@ -39,6 +40,8 @@ interface PlaneScene {
   rails: THREE.Mesh | null;
   railKey: number;
   clouds: CloudLayer;
+  smoke: Particles;
+  sparks: Particles;
 }
 
 export interface Overlay {
@@ -71,6 +74,9 @@ export class MapView {
   viewer: number;
   revealMap = false;
   private anims: MoveAnim[] = [];
+  private pathMarks: { tile: number; n: number }[] = [];
+  private emitAcc = 0;
+  private readonly tmpV = new THREE.Vector3();
   private labelLayer: HTMLElement;
   private labels = new Map<string, HTMLElement>();
   private state: GameState;
@@ -98,6 +104,8 @@ export class MapView {
       });
       ps.u.fogTex.value.dispose();
       ps.clouds.dispose();
+      ps.smoke.dispose();
+      ps.sparks.dispose();
       ps.u.overlayTex.value.dispose();
     }
     for (const g of geos) g.dispose();
@@ -159,7 +167,10 @@ export class MapView {
     scene.add(markers);
     const clouds = new CloudLayer(field, plane);
     scene.add(clouds.mesh);
-    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set(), rails: null, railKey: 0, clouds };
+    const smoke = new Particles(700, false);
+    const sparks = new Particles(500, true);
+    scene.add(smoke.points, sparks.points);
+    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set(), rails: null, railKey: 0, clouds, smoke, sparks };
   }
 
   private voidBackdrop(field: TerrainField): THREE.Mesh {
@@ -268,6 +279,16 @@ export class MapView {
     if (o.range) for (const t of o.range) d[t * 4] = 255;
     if (o.attack) for (const t of o.attack) d[t * 4 + 2] = 255;
     if (o.path) o.path.tiles.forEach((t, i) => (d[t * 4 + 1] = o.path!.turns[i] === 0 ? 255 : 128));
+    // Number each turn's stopping point once the route takes more than one turn.
+    this.pathMarks = [];
+    if (o.path && o.path.tiles.length) {
+      const { tiles, turns } = o.path;
+      if (turns[turns.length - 1] > 0) {
+        for (let i = 0; i < tiles.length; i++) {
+          if (i === tiles.length - 1 || turns[i + 1] !== turns[i]) this.pathMarks.push({ tile: tiles[i], n: turns[i] + 1 });
+        }
+      }
+    }
     if (o.hover != null && o.hover >= 0) d[o.hover * 4 + 3] = Math.max(d[o.hover * 4 + 3], 64);
     if (o.selected != null && o.selected >= 0) d[o.selected * 4 + 3] = 255;
     tex.needsUpdate = true;
@@ -465,6 +486,8 @@ export class MapView {
       return;
     }
     ps.u.time.value = t;
+    FLAG_TIME.value = t;
+    this.emitAmbient(ps, dt);
     // shadow follows the camera target
     const tgt = this.engine.rig.target;
     ps.sun.position.set(tgt.x - 22, 34, tgt.z + 16);
@@ -505,6 +528,54 @@ export class MapView {
       }
     }
     this.updateLabels();
+  }
+
+  /** Chimney smoke, glowing vents, Rift motes and the Aether's drifting dust. */
+  private emitAmbient(ps: PlaneScene, dt: number) {
+    const h = this.engine.renderer.domElement.clientHeight || 800;
+    const fov = this.engine.camera.fov;
+    ps.smoke.update(dt, h, fov);
+    ps.sparks.update(dt, h, fov);
+    if (this.engine.quality === 'low') return;
+    this.emitAcc += dt;
+    if (this.emitAcc < 0.1) return;
+    const step = this.emitAcc;
+    this.emitAcc = 0;
+    const tgt = this.engine.rig.target;
+    const near = (x: number, z: number) => Math.abs(x - tgt.x) < 22 && Math.abs(z - tgt.z) < 18;
+    const v = this.tmpV;
+    const smokeCol = [0x6a665e, 0x4a302a, 0x506070][ps.plane];
+    const smokeEnd = [0xd0ccc4, 0x7a5a50, 0x90a0b0][ps.plane];
+    /** Poisson-ish: whole particles owed this step plus a chance at one more. */
+    const owed = (rate: number) => Math.floor(rate * step + Math.random());
+    for (const [id, m] of ps.cities) {
+      const c = this.state.cities[id];
+      if (!c || !near(m.obj.position.x, m.obj.position.z) || !this.isVisible(ps.plane, c.tile)) continue;
+      const list = m.obj.userData.emitters as Emitter[] | undefined;
+      if (!list) continue;
+      for (const e of list) {
+        const n = owed(e.kind === 'chimney' ? 5 : e.kind === 'hearth' ? 1.2 : 2.2);
+        if (!n) continue;
+        v.set(m.obj.position.x + e.x, m.obj.position.y + e.y, m.obj.position.z + e.z);
+        if (e.kind === 'glow') {
+          ps.sparks.emit({ pos: v, count: n, spread: 0.04, vel: new THREE.Vector3(0, 0.35, 0), velSpread: 0.08, life: [1.2, 2.0], size: [0.05, 0.01], color: e.color ?? 0xffd890, intensity: 2.2 });
+        } else {
+          const big = e.kind === 'chimney';
+          ps.smoke.emit({ pos: v, count: n, spread: 0.015, vel: new THREE.Vector3(0.1, big ? 0.34 : 0.2, -0.05), velSpread: 0.05, life: big ? [3, 4.5] : [2, 3], size: big ? [0.09, 0.55] : [0.05, 0.26], color: smokeCol, color2: smokeEnd, alpha: big ? 0.75 : 0.45, drag: 0.25 });
+        }
+      }
+    }
+    for (const m of ps.seams.values()) {
+      if (!near(m.obj.position.x, m.obj.position.z) || !owed(3)) continue;
+      const a = Math.random() * Math.PI * 2;
+      v.set(m.obj.position.x + Math.cos(a) * 0.45, m.obj.position.y + 0.1, m.obj.position.z + Math.sin(a) * 0.45);
+      ps.sparks.emit({ pos: v, count: 1, vel: new THREE.Vector3(-Math.cos(a) * 0.15, 0.45, -Math.sin(a) * 0.15), life: [1.2, 1.8], size: [0.06, 0.01], color: Math.random() < 0.5 ? 0xc08aff : 0x6af0e0, intensity: 2.5 });
+    }
+    if (ps.plane === 2 && owed(6)) {
+      // golden dust drifting on the aetheric currents around the view
+      v.set(tgt.x + (Math.random() - 0.5) * 26, 0.3 + Math.random() * 1.8, tgt.z + (Math.random() - 0.5) * 20);
+      ps.sparks.emit({ pos: v, count: 2, spread: 0.5, vel: new THREE.Vector3(0.12, 0.05, -0.04), velSpread: 0.05, life: [3, 5], size: [0.06, 0.04], color: 0xffd890, color2: 0x8affe0, intensity: 2 });
+    }
   }
 
   private updateLabels() {
@@ -551,6 +622,9 @@ export class MapView {
         if (el) el.style.setProperty('--owner', color);
       }
     }
+    this.pathMarks.forEach((pm, i) => {
+      show(`p${i}`, this.tileWorld(this.current, pm.tile).add(new THREE.Vector3(0, 0.12, 0)), `${pm.n}`, 'label path-turn');
+    });
     for (const [k, el] of this.labels) if (!used.has(k)) el.style.display = 'none';
   }
 }

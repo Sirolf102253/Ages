@@ -12,6 +12,8 @@ import type { Engine, SceneLook } from './engine';
 import { baseDisc, mat, unitFigure, wakeRing } from './models';
 import { LOOKS as WORLD_LOOKS } from './mapView';
 import { PropGeo } from './props';
+import { Particles } from './particles';
+import { unitDef } from '../core/data/units';
 
 const FIG_SCALE = 2.1;
 const grid = battleGrid();
@@ -41,6 +43,11 @@ export class BattleView {
   private time = 0;
   private selRing: THREE.Mesh;
   private markers = new THREE.Group();
+  /** Additive sparks, flashes and fire; normally blended smoke and dust. */
+  private glowFx = new Particles(900, true);
+  private smokeFx = new Particles(700, false);
+  /** One permanent light for blasts, so flashes never change the shader light count. */
+  private boomLight = new THREE.PointLight(0xffa040, 0, 7, 2);
 
   constructor(private engine: Engine, private b: Battle, private labels: HTMLElement) {
     const plane = b.plane;
@@ -103,7 +110,7 @@ export class BattleView {
     this.buildObstacles();
     // scenery ring
     this.buildScenery(plane);
-    this.scene.add(this.markers);
+    this.scene.add(this.markers, this.glowFx.points, this.smokeFx.points, this.boomLight);
 
     this.selRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 6, 32), mat(0xf6dc9c, { emissive: 0xf6dc9c, ei: 1.6 }));
     this.selRing.rotation.x = Math.PI / 2;
@@ -289,10 +296,63 @@ export class BattleView {
     }).then(() => this.scene.remove(glow));
   }
 
+  // ───────────────────────── effects ─────────────────────────
+
+  private dust(at: THREE.Vector3, n = 4, color = 0x9a8a70) {
+    const wet = this.isWater(at);
+    this.smokeFx.emit({ pos: at.clone().setY(at.y + 0.05), count: n, spread: 0.18, velSpread: 0.5, upBias: 0.4, vel: new THREE.Vector3(0, 0.25, 0), life: [0.5, 0.9], size: [0.18, 0.5], color: wet ? 0xdfeaf0 : color, alpha: wet ? 0.7 : 0.45, drag: 3 });
+  }
+
+  private isWater(at: THREE.Vector3): boolean {
+    const t = grid.fromWorld(at.x + this.center.x, at.z + this.center.z);
+    return t >= 0 && this.b.tiles[t]?.kind === 'water';
+  }
+
+  private muzzle(from: THREE.Vector3, to: THREE.Vector3, heavy: boolean) {
+    const dir = to.clone().sub(from).setY(0).normalize();
+    const at = from.clone().addScaledVector(dir, 0.3);
+    this.glowFx.emit({ pos: at, count: heavy ? 12 : 6, spread: 0.04, vel: dir.clone().multiplyScalar(heavy ? 2.5 : 1.6), velSpread: 0.8, life: [0.1, 0.2], size: [heavy ? 0.8 : 0.45, 0.1], color: 0xfff0b0, color2: 0xff7a20, intensity: 3.2 });
+    this.flashLight(at, 0xffc070, heavy ? 18 : 8);
+    this.smokeFx.emit({ pos: at, count: heavy ? 9 : 4, spread: 0.06, vel: dir.clone().multiplyScalar(0.6).setY(0.25), velSpread: 0.35, life: [1.2, 2.2], size: [0.16, heavy ? 0.9 : 0.55], color: 0xd8d4cc, color2: 0xa8a49c, alpha: 0.55, drag: 1.6 });
+    if (heavy) this.engine.rig.shake(0.05);
+  }
+
+  private flashLight(at: THREE.Vector3, color: number, power: number) {
+    this.boomLight.color.set(color);
+    this.boomLight.position.copy(at).setY(at.y + 0.6);
+    this.boomLight.intensity = Math.max(this.boomLight.intensity, power);
+  }
+
+  private explode(at: THREE.Vector3, big: boolean) {
+    const s = big ? 1 : 0.65;
+    this.flashLight(at, 0xffa040, big ? 40 : 22);
+    this.glowFx.emit({ pos: at, count: 3, life: [0.12, 0.18], size: [1.6 * s, 2.2 * s], color: 0xfff4d0, intensity: 2.2 });
+    this.glowFx.emit({ pos: at, count: Math.round(26 * s), spread: 0.15 * s, velSpread: 2.4 * s, upBias: 0.8, vel: new THREE.Vector3(0, 0.9, 0), life: [0.35, 0.65], size: [0.9 * s, 0.25], color: 0xfff2c0, color2: 0xff4a10, intensity: 3.2, drag: 4 });
+    this.glowFx.emit({ pos: at, count: Math.round(14 * s), spread: 0.05, velSpread: 4 * s, upBias: 1, vel: new THREE.Vector3(0, 2, 0), life: [0.4, 0.8], size: [0.07, 0.03], color: 0xffd080, intensity: 3, gravity: -9, drag: 0.8 });
+    this.smokeFx.emit({ pos: at, count: Math.round(14 * s), spread: 0.2 * s, velSpread: 0.9 * s, upBias: 0.6, vel: new THREE.Vector3(0, 0.7, 0), life: [1.4, 2.6], size: [0.35 * s, 1.3 * s], color: 0x3a3430, color2: 0x8a847c, alpha: 0.75, drag: 1.8 });
+    this.smokeFx.emit({ pos: at, count: Math.round(10 * s), spread: 0.1, velSpread: 3 * s, upBias: 1, vel: new THREE.Vector3(0, 2.4, 0), life: [0.5, 0.9], size: [0.07, 0.05], color: 0x4a3a2a, alpha: 1, gravity: -9 });
+    this.engine.rig.shake(big ? 0.2 : 0.09);
+  }
+
+  private sparks(at: THREE.Vector3, color = 0xfff0c0, n = 8) {
+    this.glowFx.emit({ pos: at, count: n, spread: 0.05, velSpread: 2.4, upBias: 1, vel: new THREE.Vector3(0, 1.2, 0), life: [0.2, 0.4], size: [0.08, 0.02], color, intensity: 3, gravity: -7 });
+  }
+
+  private arcane(at: THREE.Vector3, color: number, n = 16) {
+    this.glowFx.emit({ pos: at, count: n, spread: 0.3, velSpread: 1.0, vel: new THREE.Vector3(0, 1.0, 0), life: [0.6, 1.1], size: [0.26, 0.03], color, color2: 0xffffff, intensity: 2.6, drag: 1.5 });
+    this.glowFx.emit({ pos: at, count: 2, life: [0.3, 0.4], size: [1.4, 2.2], color, intensity: 1.4 });
+    this.flashLight(at, color, 14);
+  }
+
   private async die(uid: number) {
     const o = this.units.get(uid);
     if (!o || o.dead) return;
     o.dead = true;
+    const bu = this.b.units.find((x) => x.uid === uid);
+    const arch = bu ? unitDef(bu.def).model.arch : null;
+    const at = o.root.position.clone().setY(o.root.position.y + 0.3);
+    if (arch && ['landship', 'airship', 'ship', 'submarine', 'artillery', 'gunteam'].includes(arch)) this.explode(at, arch !== 'gunteam');
+    else this.dust(o.root.position, 6, 0x6a6058);
     const y0 = o.root.position.y;
     await this.tween(0.5, (k) => {
       o.root.position.y = y0 - k * 0.6;
@@ -316,10 +376,12 @@ export class BattleView {
             const dx = to.x - from.x;
             const dz = to.z - from.z;
             o.root.rotation.y = Math.atan2(dx, dz);
+            const flying = !!o.fig.userData.flying;
             await this.tween(0.16 * sp, (k) => {
               o.root.position.lerpVectors(from, to, k);
               o.root.position.y = o.fig.userData.naval ? -0.12 : Math.sin(k * Math.PI) * 0.12;
             });
+            if (!flying) this.dust(to, o.fig.userData.naval ? 3 : 2);
             prev = to;
           }
           const u = this.b.units.find((x) => x.uid === fx.uid)!;
@@ -336,6 +398,9 @@ export class BattleView {
           a.root.rotation.y = Math.atan2(dir.x, dir.z);
           await this.tween(0.14 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.38 * k));
           this.flash(fx.target, 0xff5030);
+          const hitAt = from.clone().addScaledVector(dir, 0.62).setY(0.55);
+          if (fx.dmg) this.sparks(hitAt, 0xffe0a0, 9);
+          this.dust(to, 3);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.38 * (1 - k)));
           if (fx.killed) void this.die(fx.target);
@@ -348,15 +413,33 @@ export class BattleView {
           const KIND_COLOR: Record<string, number> = { fire: 0xff7a2a, magic: 0xc9a4ff, light: 0xffe8a0, lightning: 0xa8d8ff, vril: 0x4ff0d0, eldritch: 0x6aff9a, bullet: 0xffd070, shell: 0x2a2a2a, grenade: 0x3a4030, stone: 0x8a8070, arrow: 0xf0e0b0 };
           const color = KIND_COLOR[fx.kind] ?? 0xf0e0b0;
           const glow = ['fire', 'magic', 'light', 'lightning', 'vril', 'eldritch', 'bullet'].includes(fx.kind);
+          const gun = fx.kind === 'bullet' || fx.kind === 'shell' || fx.kind === 'grenade';
+          const arcaneKind = ['magic', 'light', 'lightning', 'vril', 'eldritch', 'fire'].includes(fx.kind);
+          if (gun) this.muzzle(from, to, fx.kind === 'shell');
           const proj = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.14 : 0.07, 8, 6), glow ? new THREE.MeshBasicMaterial({ color }) : mat(color));
           if (glow) (proj.material as THREE.MeshBasicMaterial).color.multiplyScalar(3);
+          if (fx.kind === 'bullet') proj.scale.setScalar(0.45);
           this.scene.add(proj);
           const dist = from.distanceTo(to);
-          await this.tween((0.22 + dist * 0.03) * sp, (k) => {
+          const arc = fx.kind === 'bullet' || fx.kind === 'lightning' ? 0.02 : fx.kind === 'shell' ? 0.2 : 0.12;
+          let trailT = 0;
+          await this.tween((fx.kind === 'bullet' ? 0.1 + dist * 0.012 : 0.22 + dist * 0.03) * sp, (k) => {
             proj.position.lerpVectors(from, to, k);
-            proj.position.y += Math.sin(k * Math.PI) * dist * 0.12;
+            proj.position.y += Math.sin(k * Math.PI) * dist * arc;
+            if (k - trailT > 0.06) {
+              trailT = k;
+              if (fx.kind === 'shell' || fx.kind === 'grenade') this.smokeFx.emit({ pos: proj.position, count: 1, life: [0.5, 0.9], size: [0.1, 0.35], color: 0xb0aca4, alpha: 0.5, velSpread: 0.1 });
+              else if (arcaneKind) this.glowFx.emit({ pos: proj.position, count: 2, spread: 0.05, velSpread: 0.25, life: [0.2, 0.45], size: [0.16, 0.02], color, intensity: 2.4 });
+              else if (fx.kind === 'bullet') this.glowFx.emit({ pos: proj.position, count: 1, life: [0.08, 0.12], size: [0.07, 0.02], color: 0xffd890, intensity: 2.5 });
+            }
           });
           this.scene.remove(proj);
+          if (fx.kind === 'shell') this.explode(to.clone().setY(0.3), true);
+          else if (fx.kind === 'grenade') this.explode(to.clone().setY(0.3), false);
+          else if (arcaneKind) this.arcane(to, color, fx.kind === 'fire' ? 20 : 14);
+          else if (fx.kind === 'bullet' && fx.dmg) this.sparks(to, 0xffe8b0, 5);
+          else this.dust(to, 3);
+          if (fx.kind === 'fire') this.smokeFx.emit({ pos: to, count: 5, spread: 0.2, vel: new THREE.Vector3(0, 0.6, 0), velSpread: 0.2, life: [0.9, 1.5], size: [0.2, 0.6], color: 0x2a2420, alpha: 0.5 });
           this.flash(fx.target, color);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           if (fx.killed) void this.die(fx.target);
@@ -366,10 +449,15 @@ export class BattleView {
         case 'spell': {
           const s = SPELLS[fx.spell];
           const color = THREAD_INFO[s.thread].color;
-          if (fx.caster != null) this.flash(fx.caster, color);
+          if (fx.caster != null) {
+            this.flash(fx.caster, color);
+            this.glowFx.emit({ pos: this.unitPos(fx.caster).setY(0.2), count: 24, spread: 0.45, vel: new THREE.Vector3(0, 1.4, 0), velSpread: 0.3, life: [0.5, 0.9], size: [0.14, 0.02], color, intensity: 2.5 });
+          }
           await this.wait(0.15 * sp);
+          if (s.combat?.type === 'damage' && fx.hits.length > 2) this.engine.rig.shake(0.1);
           for (const hit of fx.hits) {
             this.flash(hit.uid, color);
+            this.arcane(this.unitPos(hit.uid).setY(0.5), color, hit.dmg ? 18 : 10);
             const pos = this.unitPos(hit.uid).setY(1.7);
             if (hit.dmg != null) this.floatText(pos, hit.dmg ? `-${hit.dmg}` : 'resisted', hit.dmg ? '' : 'miss');
             else if (hit.heal != null) this.floatText(pos, `+${hit.heal}`, 'heal');
@@ -383,6 +471,7 @@ export class BattleView {
         case 'regen': {
           const target = fx.t === 'heal' ? fx.target : fx.uid;
           this.flash(target, 0x8aff7a);
+          this.glowFx.emit({ pos: this.unitPos(target).setY(0.1), count: 10, spread: 0.3, vel: new THREE.Vector3(0, 1, 0), velSpread: 0.2, life: [0.6, 1.0], size: [0.1, 0.02], color: 0x8aff7a, intensity: 2 });
           this.floatText(this.unitPos(target).setY(1.6), `+${fx.amount}`, 'heal');
           if (fx.t === 'heal') await this.wait(0.25 * sp);
           break;
@@ -406,6 +495,10 @@ export class BattleView {
 
   private frame(dt: number) {
     this.time += dt;
+    const h = this.engine.renderer.domElement.clientHeight || 800;
+    this.glowFx.update(dt, h, this.engine.camera.fov);
+    this.boomLight.intensity *= Math.exp(-dt * 9);
+    this.smokeFx.update(dt, h, this.engine.camera.fov);
     for (const tw of [...this.tweens]) {
       tw.t += dt;
       const k = Math.min(1, tw.t / tw.dur);
@@ -433,6 +526,8 @@ export class BattleView {
 
   dispose() {
     this.unhook();
+    this.glowFx.dispose();
+    this.smokeFx.dispose();
     for (const o of this.units.values()) o.hp.remove();
     this.labels.querySelectorAll('.float-num').forEach((e) => e.remove());
   }

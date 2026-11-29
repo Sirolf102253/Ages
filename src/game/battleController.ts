@@ -18,12 +18,17 @@ import { confirmModal } from '../ui/modals';
 import type { BattleRunner } from './controller';
 
 export class BattleController implements BattleRunner {
+  /** The battle on screen, if any (handy from the dev console). */
+  active: BattleSession | null = null;
+
   constructor(private engine: Engine, private uiHost: HTMLElement, private labels: HTMLElement, private restore: () => void) {}
 
   run(state: GameState, e: Engagement, humanSides: number[]): Promise<BattleOutcome> {
     const b = B.createBattle(state, e, humanSides);
     const session = new BattleSession(this.engine, this.uiHost, this.labels, state, b);
+    this.active = session;
     return session.play().then((o) => {
+      this.active = null;
       session.dispose();
       this.restore();
       return o;
