@@ -1,36 +1,39 @@
-import type { RaceId } from './races';
+import type { Headgear, RaceId } from './races';
 import { RACES } from './races';
 import type { PlaneId } from './terrain';
 
 export type Ability =
   | 'flying' | 'astral' | 'darksight' | 'firstStrike' | 'charge' | 'regenerate'
   | 'fireImmune' | 'forester' | 'mountaineer' | 'lifesteal' | 'poison' | 'healer'
-  | 'settler' | 'undead' | 'summoned' | 'ascendant' | 'marksman' | 'fear';
+  | 'settler' | 'undead' | 'summoned' | 'ascendant' | 'marksman' | 'fear' | 'naval';
 
 export const ABILITY_INFO: Record<Ability, { name: string; desc: string }> = {
-  flying: { name: 'Flying', desc: 'Crosses water, void and rough ground at cost 2. Ignores battlefield obstacles.' },
-  astral: { name: 'Astral', desc: 'May walk the void of the Skein.' },
-  darksight: { name: 'Darksight', desc: 'Sees normally in the Emberdeep.' },
-  firstStrike: { name: 'First Strike', desc: 'Retaliates before a melee attacker strikes.' },
+  flying: { name: 'Flying', desc: 'Crosses water, the open aether and rough ground at cost 2. Ignores battlefield obstacles.' },
+  astral: { name: 'Aetheric', desc: 'May cross the open aether and suffers no aether-sickness.' },
+  darksight: { name: 'Darksight', desc: 'Sees and fights normally in the Hollow Earth.' },
+  firstStrike: { name: 'First Strike', desc: 'Bayonet wall: retaliates before a melee attacker strikes.' },
   charge: { name: 'Charge', desc: '+2 attack on a melee attack made after moving 2+ hexes.' },
   regenerate: { name: 'Regeneration', desc: 'Heals 2 HP each battle round and fully between turns.' },
-  fireImmune: { name: 'Fire Immune', desc: 'Immune to fire damage and magma.' },
-  forester: { name: 'Forester', desc: 'Moves through forests and groves at reduced cost.' },
-  mountaineer: { name: 'Mountaineer', desc: 'Moves through hills and mountains at reduced cost.' },
-  lifesteal: { name: 'Life Steal', desc: 'Heals for half the melee damage it deals.' },
-  poison: { name: 'Poison', desc: 'Melee hits deal 1 extra damage per 3 hits.' },
-  healer: { name: 'Healer', desc: 'Can heal an adjacent ally for 5 HP instead of attacking. Heals its army 2 HP per turn.' },
-  settler: { name: 'Settler', desc: 'Can found a new city.' },
-  undead: { name: 'Undead', desc: 'Never retreats; immune to life steal.' },
-  summoned: { name: 'Summoned', desc: 'Conjured by magic. Upkeep paid in mana.' },
-  ascendant: { name: 'Ascendant', desc: 'Your sorcerer-sovereign. Casts combat spells in battle. If slain, re-forms at the capital.' },
+  fireImmune: { name: 'Fire-proof', desc: 'Immune to fire damage and magma.' },
+  forester: { name: 'Forester', desc: 'Moves through forests, fungus forests and coral at reduced cost.' },
+  mountaineer: { name: 'Mountaineer', desc: 'Moves through hills, mountains and monoliths at reduced cost.' },
+  lifesteal: { name: 'Life Drain', desc: 'Heals for half the melee damage it deals.' },
+  poison: { name: 'Venom', desc: 'Melee hits deal 1 extra damage per 3 hits.' },
+  healer: { name: 'Healer', desc: 'Can heal an adjacent ally for 5 HP instead of attacking. Heals its stack 2 HP per turn.' },
+  settler: { name: 'Colonist', desc: 'Can found a new city.' },
+  undead: { name: 'Undead', desc: 'Already dead; immune to life drain.' },
+  summoned: { name: 'Summoned', desc: 'Called up by ritual. Upkeep paid in aether.' },
+  ascendant: { name: 'Luminary', desc: 'Your extraordinary leader. Works combat rituals in battle. If slain, re-coalesces at the capital.' },
   marksman: { name: 'Marksman', desc: 'No penalty for long-range shots.' },
-  fear: { name: 'Terrifying', desc: 'Adjacent enemies suffer −1 attack.' },
+  fear: { name: 'Terror', desc: 'Adjacent enemies suffer −1 attack.' },
+  naval: { name: 'Naval', desc: 'Sails oceans and shallows; cannot go ashore. May bombard adjacent coastal hexes but never captures them.' },
 };
 
 export type Archetype =
-  | 'infantry' | 'archer' | 'cavalry' | 'mage' | 'flyer' | 'beast' | 'golem' | 'giant'
-  | 'drake' | 'whale' | 'treant' | 'settler' | 'ascendant' | 'spider' | 'skeleton' | 'engine' | 'elemental' | 'wraith';
+  | 'infantry' | 'rifleman' | 'archer' | 'cavalry' | 'mage' | 'flyer' | 'beast' | 'golem' | 'giant' | 'drake'
+  | 'settler' | 'ascendant' | 'spider' | 'skeleton' | 'elemental' | 'wraith'
+  | 'gunteam' | 'artillery' | 'landship' | 'airship' | 'ship'
+  | 'sauropod' | 'theropod' | 'mummy' | 'jackal' | 'sphinx' | 'deepone' | 'shoggoth' | 'starspawn' | 'firebird' | 'gaunt';
 
 export interface ModelSpec {
   arch: Archetype;
@@ -40,27 +43,34 @@ export interface ModelSpec {
   skin?: number;
   metal?: number;
   glow?: number;
-  weapon?: 'sword' | 'spear' | 'axe' | 'hammer' | 'bow' | 'crossbow' | 'staff' | 'lance' | 'none';
+  weapon?: 'sword' | 'spear' | 'axe' | 'hammer' | 'bow' | 'rifle' | 'staff' | 'lance' | 'none';
   shield?: boolean;
-  mount?: 'horse' | 'stag' | 'hound' | 'gryphon' | 'moth';
-  wings?: 'feather' | 'moth' | 'none';
-  antlers?: boolean;
+  hat?: Headgear;
+  mount?: 'horse' | 'bear' | 'raptor' | 'chariot' | 'gaunt';
+  wings?: 'feather' | 'bat' | 'none';
   horns?: boolean;
-  tail?: boolean;
+  antlers?: boolean;
+  /** Ships: number of gun turrets. */
+  turrets?: number;
 }
+
+export type RangedKind = 'arrow' | 'bullet' | 'shell' | 'grenade' | 'fire' | 'magic' | 'light' | 'lightning' | 'vril' | 'eldritch' | 'stone';
 
 export interface RangedDef {
   attack: number;
   damage: number;
   range: number;
   ammo: number;
-  kind: 'arrow' | 'bolt' | 'fire' | 'magic' | 'light' | 'stone';
+  kind: RangedKind;
 }
+
+/** Ranged kinds resisted by Resistance rather than Defence. */
+export const ARCANE_KINDS: readonly RangedKind[] = ['magic', 'light', 'lightning', 'vril', 'eldritch'];
 
 export interface UnitDef {
   id: string;
   name: string;
-  race: RaceId | 'monster' | 'summon' | 'any';
+  race: RaceId | 'monster' | 'summon' | 'any' | 'navy';
   tier: 1 | 2 | 3 | 4;
   /** Production cost. */
   cost: number;
@@ -91,92 +101,118 @@ function add(...defs: UnitDef[]) {
   for (const d of defs) UNITS[d.id] = d;
 }
 
-// ───────────────────────── Aldermen ─────────────────────────
-const al = P.aldermen.palette;
+// A rifle volley: short range, two shots, then the bayonet.
+const VOLLEY = (attack = 4): RangedDef => ({ attack, damage: 3, range: 3, ammo: 2, kind: 'bullet' });
+
+// ───────────────────────── Albion ─────────────────────────
+const al = P.albion.palette;
 add(
-  U({ id: 'alder_settler', name: 'Alder Settlers', race: 'aldermen', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 1, defense: 2, damage: 1, resistance: 3, speed: 2, moves: 8, abilities: ['settler'], requires: [], model: { arch: 'settler', body: al.cloth, trim: al.accent, skin: al.skin }, desc: 'Colonists with wagons and seed-grain. Founds a new city (costs 1k population).' }),
-  U({ id: 'alder_halberdier', name: 'Halberdier', race: 'aldermen', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 4, defense: 5, damage: 4, resistance: 4, speed: 3, moves: 8, abilities: ['firstStrike'], requires: ['barracks'], model: { arch: 'infantry', body: al.cloth, trim: al.accent, skin: al.skin, metal: al.metal, weapon: 'spear', shield: false }, desc: 'Steady polearm infantry. First Strike blunts cavalry charges.' }),
-  U({ id: 'alder_crossbow', name: 'Crossbowman', race: 'aldermen', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 3, defense: 3, damage: 3, resistance: 4, ranged: { attack: 5, damage: 4, range: 5, ammo: 6, kind: 'bolt' }, speed: 3, moves: 8, abilities: [], requires: ['archery'], model: { arch: 'archer', body: al.cloth, trim: al.accent, skin: al.skin, metal: al.metal, weapon: 'crossbow' }, desc: 'Heavy bolts punch through armour.' }),
-  U({ id: 'alder_knight', name: 'Knight of the Banner', race: 'aldermen', tier: 2, cost: 78, upkeepGold: 2, upkeepMana: 0, hp: 16, attack: 6, defense: 6, damage: 5, resistance: 5, speed: 4, moves: 12, abilities: ['charge'], requires: ['stables'], model: { arch: 'cavalry', body: al.cloth, trim: al.accent, skin: al.skin, metal: al.metal, weapon: 'lance', shield: true, mount: 'horse' }, desc: 'Armoured lancers. Devastating on the charge.' }),
-  U({ id: 'alder_sunpriest', name: 'Sunpriest', race: 'aldermen', tier: 2, cost: 70, upkeepGold: 2, upkeepMana: 0, hp: 10, attack: 3, defense: 4, damage: 3, resistance: 8, ranged: { attack: 6, damage: 4, range: 4, ammo: 4, kind: 'light' }, speed: 3, moves: 8, abilities: ['healer'], requires: ['temple'], model: { arch: 'mage', body: 0xf0e6c8, trim: al.accent, skin: al.skin, glow: 0xffe08a, weapon: 'staff' }, desc: 'Channels sunfire at foes and mends allies.' }),
-  U({ id: 'alder_paladin', name: 'Oathsworn Paladin', race: 'aldermen', tier: 3, cost: 120, upkeepGold: 4, upkeepMana: 0, hp: 22, attack: 7, defense: 8, damage: 6, resistance: 8, speed: 3, moves: 8, abilities: ['firstStrike'], requires: ['academy'], model: { arch: 'infantry', scale: 1.15, body: 0xe8e0d0, trim: al.accent, skin: al.skin, metal: 0xe0d8c0, weapon: 'hammer', shield: true }, desc: 'Plate-clad champions sworn to the Banner.' }),
-  U({ id: 'alder_gryphon', name: 'Gryphon Rider', race: 'aldermen', tier: 4, cost: 220, upkeepGold: 7, upkeepMana: 0, hp: 32, attack: 9, defense: 6, damage: 7, resistance: 7, speed: 5, moves: 14, abilities: ['flying', 'charge'], requires: ['wonder'], model: { arch: 'cavalry', scale: 1.2, body: al.cloth, trim: al.accent, skin: al.skin, metal: al.metal, weapon: 'lance', mount: 'gryphon', wings: 'feather' }, desc: 'Sky-knights on great gryphons.' }),
+  U({ id: 'albion_colonists', name: 'Colonial Expedition', race: 'albion', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 1, defense: 2, damage: 1, resistance: 3, speed: 2, moves: 8, abilities: ['settler'], requires: [], model: { arch: 'settler', body: 0xc8b48a, trim: al.cloth, skin: al.skin, hat: 'pith' }, desc: 'Surveyors, missionaries and a great deal of luggage. Founds a new city (costs 1k population).' }),
+  U({ id: 'albion_fusiliers', name: 'Redcoat Fusiliers', race: 'albion', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 4, defense: 5, damage: 4, resistance: 4, ranged: VOLLEY(), speed: 3, moves: 8, abilities: ['firstStrike'], requires: ['barracks'], model: { arch: 'rifleman', body: al.cloth, trim: 0x1c1c28, skin: al.skin, metal: al.metal, weapon: 'rifle', hat: 'pith' }, desc: 'Line infantry. One volley, then a wall of bayonets that blunts any charge.' }),
+  U({ id: 'albion_riflemen', name: 'Rifle Brigade', race: 'albion', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 3, defense: 3, damage: 3, resistance: 4, ranged: { attack: 5, damage: 4, range: 6, ammo: 6, kind: 'bullet' }, speed: 3, moves: 8, abilities: ['marksman'], requires: ['archery'], model: { arch: 'rifleman', body: 0x2a4a30, trim: 0x1c1c18, skin: al.skin, metal: al.metal, weapon: 'rifle', hat: 'shako' }, desc: 'Green-jacketed sharpshooters. No penalty at long range.' }),
+  U({ id: 'albion_lancers', name: 'Imperial Lancers', race: 'albion', tier: 2, cost: 76, upkeepGold: 2, upkeepMana: 0, hp: 16, attack: 6, defense: 5, damage: 5, resistance: 5, speed: 5, moves: 13, abilities: ['charge'], requires: ['stables'], model: { arch: 'cavalry', body: 0x26346a, trim: al.accent, skin: al.skin, metal: al.metal, weapon: 'lance', mount: 'horse', hat: 'busby' }, desc: 'Plumed lancers. Devastating on the charge.' }),
+  U({ id: 'albion_thaumaturge', name: 'Royal Society Thaumaturge', race: 'albion', tier: 2, cost: 70, upkeepGold: 2, upkeepMana: 0, hp: 10, attack: 3, defense: 4, damage: 3, resistance: 8, ranged: { attack: 6, damage: 4, range: 4, ammo: 4, kind: 'magic' }, speed: 3, moves: 8, abilities: ['healer'], requires: ['temple'], model: { arch: 'mage', body: 0x22222a, trim: al.accent, skin: al.skin, glow: 0x9ad8ff, weapon: 'staff', hat: 'tophat' }, desc: 'Fellows of the Society, armed with aetheric apparatus and smelling salts.' }),
+  U({ id: 'albion_maxim', name: 'Maxim Gun Company', race: 'albion', tier: 3, cost: 115, upkeepGold: 4, upkeepMana: 0, hp: 14, attack: 3, defense: 5, damage: 3, resistance: 5, ranged: { attack: 6, damage: 8, range: 5, ammo: 4, kind: 'bullet' }, speed: 2, moves: 8, abilities: [], requires: ['academy'], model: { arch: 'gunteam', body: 0xb8a070, trim: 0x4a3a24, skin: al.skin, metal: 0x3a3a3a, hat: 'pith' }, desc: 'Water-cooled machine guns. Eight strikes a burst.' }),
+  U({ id: 'albion_dreadnought', name: 'Aether Dreadnought', race: 'albion', tier: 4, cost: 230, upkeepGold: 7, upkeepMana: 0, hp: 44, attack: 6, defense: 9, damage: 5, resistance: 8, ranged: { attack: 9, damage: 8, range: 6, ammo: 4, kind: 'shell' }, speed: 3, moves: 14, abilities: ['flying', 'fear'], requires: ['wonder'], model: { arch: 'airship', scale: 1.5, body: 0x9a9284, trim: 0x3a4048, metal: al.metal, glow: 0x9ad8ff }, desc: 'A rigid aerial battleship with twelve-inch guns. Rules whatever sky it is in.' }),
 );
 
-// ───────────────────────── Thornkin ─────────────────────────
-const th = P.thornkin.palette;
+// ───────────────────────── Iron Electorate ─────────────────────────
+const el = P.electorate.palette;
 add(
-  U({ id: 'thorn_settler', name: 'Thornkin Seedbearers', race: 'thornkin', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 1, defense: 2, damage: 1, resistance: 3, speed: 2, moves: 8, abilities: ['settler', 'forester'], requires: [], model: { arch: 'settler', body: th.cloth, trim: th.accent, skin: th.skin, antlers: true }, desc: 'Carry a living seedling of the First Root. Founds a new city.' }),
-  U({ id: 'thorn_guard', name: 'Thornguard', race: 'thornkin', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 4, defense: 4, damage: 4, resistance: 4, speed: 3, moves: 9, abilities: ['forester'], requires: ['barracks'], model: { arch: 'infantry', body: th.cloth, trim: th.accent, skin: th.skin, metal: th.metal, weapon: 'sword', shield: true, antlers: true }, desc: 'Bark-shielded warriors of the hedge.' }),
-  U({ id: 'thorn_archer', name: 'Briar Archer', race: 'thornkin', tier: 1, cost: 36, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 3, defense: 3, damage: 3, resistance: 4, ranged: { attack: 5, damage: 4, range: 6, ammo: 8, kind: 'arrow' }, speed: 3, moves: 9, abilities: ['forester'], requires: ['archery'], model: { arch: 'archer', body: th.cloth, trim: th.accent, skin: th.skin, weapon: 'bow', antlers: true }, desc: 'Longbows of living yew. Long range, plenty of arrows.' }),
-  U({ id: 'thorn_stagrider', name: 'Stag Rider', race: 'thornkin', tier: 2, cost: 74, upkeepGold: 2, upkeepMana: 0, hp: 15, attack: 6, defense: 4, damage: 5, resistance: 5, speed: 5, moves: 14, abilities: ['forester', 'charge'], requires: ['stables'], model: { arch: 'cavalry', body: th.cloth, trim: th.accent, skin: th.skin, metal: th.metal, weapon: 'spear', mount: 'stag', antlers: true }, desc: 'Swift riders on great white stags.' }),
-  U({ id: 'thorn_grovecaller', name: 'Grovecaller', race: 'thornkin', tier: 2, cost: 68, upkeepGold: 2, upkeepMana: 0, hp: 10, attack: 3, defense: 4, damage: 3, resistance: 8, ranged: { attack: 5, damage: 5, range: 4, ammo: 4, kind: 'magic' }, speed: 3, moves: 9, abilities: ['healer', 'forester'], requires: ['temple'], model: { arch: 'mage', body: 0x5a7a3a, trim: th.accent, skin: th.skin, glow: 0xb0ff7a, weapon: 'staff', antlers: true }, desc: 'Druids who sing thorns from the earth.' }),
-  U({ id: 'thorn_warden', name: 'Briar Warden', race: 'thornkin', tier: 3, cost: 115, upkeepGold: 4, upkeepMana: 0, hp: 22, attack: 7, defense: 7, damage: 6, resistance: 7, speed: 3, moves: 9, abilities: ['forester', 'regenerate'], requires: ['academy'], model: { arch: 'infantry', scale: 1.2, body: 0x4a5a2a, trim: th.accent, skin: 0x6a5030, metal: th.metal, weapon: 'axe', antlers: true }, desc: 'Ancient guardians whose wounds close like bark.' }),
-  U({ id: 'thorn_treant', name: 'Elder Treant', race: 'thornkin', tier: 4, cost: 230, upkeepGold: 7, upkeepMana: 0, hp: 46, attack: 10, defense: 9, damage: 8, resistance: 8, speed: 2, moves: 8, abilities: ['forester', 'regenerate', 'fear'], requires: ['wonder'], model: { arch: 'treant', scale: 1.5, body: 0x5a4028, trim: 0x5a8a3a, glow: 0xc8ff8a }, desc: 'A walking forest-lord. Slow, colossal, unkillable.' }),
+  U({ id: 'electorate_pioneers', name: 'Pioneer Column', race: 'electorate', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 1, defense: 3, damage: 1, resistance: 3, speed: 2, moves: 8, abilities: ['settler'], requires: [], model: { arch: 'settler', body: el.cloth, trim: el.accent, skin: el.skin, hat: 'stahlhelm' }, desc: 'Engineers, surveyors and a mobile printing press. Founds a new city.' }),
+  U({ id: 'electorate_grenadiers', name: 'Grenadier Guard', race: 'electorate', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 11, attack: 5, defense: 4, damage: 4, resistance: 4, ranged: VOLLEY(), speed: 3, moves: 8, abilities: [], requires: ['barracks'], model: { arch: 'rifleman', body: el.cloth, trim: 0x2a2a2a, skin: el.skin, metal: el.metal, weapon: 'rifle', hat: 'pickelhaube' }, desc: 'Tall, drilled, spike-helmeted infantry who hit hard with the bayonet.' }),
+  U({ id: 'electorate_jaeger', name: 'Jäger Sharpshooters', race: 'electorate', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 3, defense: 3, damage: 3, resistance: 4, ranged: { attack: 5, damage: 4, range: 6, ammo: 6, kind: 'bullet' }, speed: 3, moves: 9, abilities: ['forester'], requires: ['archery'], model: { arch: 'rifleman', body: 0x485838, trim: 0x2a2a22, skin: el.skin, metal: el.metal, weapon: 'rifle', hat: 'shako' }, desc: 'Foresters’ sons with scoped rifles. At home in the woods.' }),
+  U({ id: 'electorate_sturm', name: 'Sturm Pioneers', race: 'electorate', tier: 2, cost: 74, upkeepGold: 2, upkeepMana: 0, hp: 14, attack: 7, defense: 4, damage: 5, resistance: 5, ranged: { attack: 6, damage: 5, range: 2, ammo: 3, kind: 'grenade' }, speed: 4, moves: 10, abilities: ['charge'], requires: ['stables'], model: { arch: 'rifleman', body: 0x5a6050, trim: 0x2a2a2a, skin: el.skin, metal: 0x4a4c50, weapon: 'hammer', hat: 'stahlhelm' }, desc: 'Assault troops with grenades and trench clubs. They do not walk; they rush.' }),
+  U({ id: 'electorate_mechanicus', name: 'Field Mechanicus', race: 'electorate', tier: 2, cost: 70, upkeepGold: 2, upkeepMana: 0, hp: 11, attack: 4, defense: 5, damage: 3, resistance: 7, ranged: { attack: 6, damage: 4, range: 4, ammo: 4, kind: 'lightning' }, speed: 3, moves: 8, abilities: ['healer'], requires: ['temple'], model: { arch: 'mage', body: 0x3a3a40, trim: el.accent, skin: el.skin, glow: 0x9ad8ff, weapon: 'hammer', hat: 'stahlhelm' }, desc: 'Galvanic surgeons who stitch the wounded and electrocute the enemy.' }),
+  U({ id: 'electorate_howitzer', name: 'Siege Howitzer', race: 'electorate', tier: 3, cost: 115, upkeepGold: 4, upkeepMana: 0, hp: 14, attack: 2, defense: 4, damage: 2, resistance: 4, ranged: { attack: 8, damage: 6, range: 7, ammo: 3, kind: 'shell' }, speed: 1, moves: 7, abilities: [], requires: ['academy'], model: { arch: 'artillery', body: 0x5a604e, trim: 0x2a2a2a, skin: el.skin, metal: 0x3a3c40 }, desc: 'A heavy howitzer and its crew. Very long range, helpless up close.' }),
+  U({ id: 'electorate_landkreuzer', name: 'Landkreuzer', race: 'electorate', tier: 4, cost: 240, upkeepGold: 7, upkeepMana: 0, hp: 48, attack: 9, defense: 11, damage: 7, resistance: 8, ranged: { attack: 8, damage: 6, range: 5, ammo: 5, kind: 'shell' }, speed: 2, moves: 8, abilities: ['fireImmune', 'fear'], requires: ['wonder'], model: { arch: 'landship', scale: 1.4, body: 0x6a705e, trim: 0x2e3028, metal: 0x45484e, glow: 0xff8a3a }, desc: 'A riveted land-cruiser on caterpillar tracks, bristling with guns.' }),
 );
 
-// ───────────────────────── Forgebound ─────────────────────────
-const fg = P.forgebound.palette;
+// ───────────────────────── Boreal Tsardom ─────────────────────────
+const ts = P.tsardom.palette;
 add(
-  U({ id: 'forge_settler', name: 'Forgebound Delvers', race: 'forgebound', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 1, defense: 3, damage: 1, resistance: 4, speed: 2, moves: 7, abilities: ['settler', 'darksight', 'mountaineer'], requires: [], plane: 1, model: { arch: 'settler', body: fg.cloth, trim: fg.accent, skin: fg.skin }, desc: 'Miners and masons ready to carve a new hold.' }),
-  U({ id: 'forge_shieldwall', name: 'Shieldwall', race: 'forgebound', tier: 1, cost: 34, upkeepGold: 1, upkeepMana: 0, hp: 12, attack: 4, defense: 6, damage: 4, resistance: 5, speed: 2, moves: 7, abilities: ['darksight', 'mountaineer'], requires: ['barracks'], plane: 1, model: { arch: 'infantry', scale: 0.85, body: fg.cloth, trim: fg.accent, skin: fg.skin, metal: fg.metal, weapon: 'axe', shield: true }, desc: 'Stout dwarves behind tower shields.' }),
-  U({ id: 'forge_arbalest', name: 'Arbalester', race: 'forgebound', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 3, defense: 4, damage: 3, resistance: 5, ranged: { attack: 6, damage: 5, range: 5, ammo: 5, kind: 'bolt' }, speed: 2, moves: 7, abilities: ['darksight', 'mountaineer'], requires: ['archery'], plane: 1, model: { arch: 'archer', scale: 0.85, body: fg.cloth, trim: fg.accent, skin: fg.skin, metal: fg.metal, weapon: 'crossbow' }, desc: 'Geared arbalests that crack armour.' }),
-  U({ id: 'forge_hammerguard', name: 'Hammerguard', race: 'forgebound', tier: 2, cost: 76, upkeepGold: 2, upkeepMana: 0, hp: 17, attack: 7, defense: 6, damage: 5, resistance: 6, speed: 3, moves: 8, abilities: ['darksight', 'mountaineer'], requires: ['stables'], plane: 1, model: { arch: 'infantry', scale: 0.95, body: 0x5a2a20, trim: fg.accent, skin: fg.skin, metal: 0xa0a4ac, weapon: 'hammer' }, desc: 'Veterans with rune-hammers.' }),
-  U({ id: 'forge_runesmith', name: 'Runesmith', race: 'forgebound', tier: 2, cost: 70, upkeepGold: 2, upkeepMana: 0, hp: 12, attack: 4, defense: 5, damage: 3, resistance: 9, ranged: { attack: 6, damage: 4, range: 4, ammo: 4, kind: 'magic' }, speed: 2, moves: 7, abilities: ['darksight', 'healer'], requires: ['temple'], plane: 1, model: { arch: 'mage', scale: 0.85, body: 0x4a3a30, trim: fg.accent, skin: fg.skin, glow: 0xff9a3a, weapon: 'hammer' }, desc: 'Inscribes burning runes on foes and armour alike.' }),
-  U({ id: 'forge_golem', name: 'Forge Golem', race: 'forgebound', tier: 3, cost: 125, upkeepGold: 4, upkeepMana: 0, hp: 30, attack: 8, defense: 9, damage: 6, resistance: 9, speed: 2, moves: 7, abilities: ['darksight', 'fireImmune'], requires: ['academy'], plane: 1, model: { arch: 'golem', scale: 1.3, body: 0x6a6460, trim: 0x3a3330, glow: 0xff7a2a }, desc: 'A furnace-hearted construct of iron and stone.' }),
-  U({ id: 'forge_ironclad', name: 'Ironclad Engine', race: 'forgebound', tier: 4, cost: 240, upkeepGold: 7, upkeepMana: 0, hp: 40, attack: 9, defense: 10, damage: 7, resistance: 8, ranged: { attack: 8, damage: 6, range: 6, ammo: 4, kind: 'stone' }, speed: 2, moves: 8, abilities: ['darksight', 'fireImmune'], requires: ['wonder'], plane: 1, model: { arch: 'engine', scale: 1.4, body: 0x5a5c60, trim: fg.accent, metal: 0x8c8f96, glow: 0xff9a3a }, desc: 'A steam-belching war machine with a cannon.' }),
+  U({ id: 'tsardom_pioneers', name: 'Pioneer Sledges', race: 'tsardom', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 1, defense: 2, damage: 1, resistance: 4, speed: 2, moves: 8, abilities: ['settler', 'darksight'], requires: [], plane: 1, model: { arch: 'settler', body: 0x6a5a48, trim: ts.accent, skin: ts.skin, hat: 'papakha' }, desc: 'Lantern-hung sledges carrying settlers, icons and samovars. Founds a new city.' }),
+  U({ id: 'tsardom_guards', name: 'Polar Guards', race: 'tsardom', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 4, defense: 5, damage: 4, resistance: 5, ranged: VOLLEY(), speed: 3, moves: 8, abilities: ['darksight', 'firstStrike'], requires: ['barracks'], plane: 1, model: { arch: 'rifleman', body: 0x6a6050, trim: 0x2a2a30, skin: ts.skin, metal: ts.metal, weapon: 'rifle', hat: 'papakha' }, desc: 'Greatcoated infantry used to the endless dark. Stubborn on the bayonet.' }),
+  U({ id: 'tsardom_rifles', name: 'Siberian Rifles', race: 'tsardom', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 3, defense: 3, damage: 3, resistance: 4, ranged: { attack: 5, damage: 4, range: 6, ammo: 6, kind: 'bullet' }, speed: 3, moves: 8, abilities: ['darksight', 'mountaineer'], requires: ['archery'], plane: 1, model: { arch: 'rifleman', body: 0xd8d6cc, trim: 0x6a6a6a, skin: ts.skin, metal: ts.metal, weapon: 'rifle', hat: 'papakha' }, desc: 'Hunters in white smocks who shoot from crag and ledge.' }),
+  U({ id: 'tsardom_cossacks', name: 'Cossack Sotnia', race: 'tsardom', tier: 2, cost: 74, upkeepGold: 2, upkeepMana: 0, hp: 15, attack: 6, defense: 4, damage: 5, resistance: 5, speed: 5, moves: 14, abilities: ['darksight', 'charge'], requires: ['stables'], plane: 1, model: { arch: 'cavalry', body: 0x26262e, trim: 0xb02a2a, skin: ts.skin, metal: ts.metal, weapon: 'sword', mount: 'horse', hat: 'papakha' }, desc: 'Free horsemen with sabres. Fast, proud and hard to pin down.' }),
+  U({ id: 'tsardom_starets', name: 'Mad Starets', race: 'tsardom', tier: 2, cost: 72, upkeepGold: 2, upkeepMana: 0, hp: 11, attack: 4, defense: 4, damage: 3, resistance: 9, ranged: { attack: 6, damage: 4, range: 4, ammo: 4, kind: 'magic' }, speed: 3, moves: 8, abilities: ['darksight', 'healer', 'regenerate'], requires: ['temple'], plane: 1, model: { arch: 'mage', body: 0x18181c, trim: ts.accent, skin: ts.skin, glow: 0xffd080, weapon: 'staff', hat: 'none' }, desc: 'A wild-eyed holy man who heals with a touch and will not stay dead.' }),
+  U({ id: 'tsardom_bears', name: 'Ursine Lancers', race: 'tsardom', tier: 3, cost: 118, upkeepGold: 4, upkeepMana: 0, hp: 22, attack: 8, defense: 6, damage: 6, resistance: 6, speed: 4, moves: 10, abilities: ['darksight', 'charge', 'mountaineer'], requires: ['academy'], plane: 1, model: { arch: 'cavalry', scale: 1.15, body: ts.cloth, trim: ts.accent, skin: ts.skin, metal: ts.metal, weapon: 'lance', mount: 'bear', hat: 'papakha' }, desc: 'Armoured lancers riding cave bears the size of omnibuses.' }),
+  U({ id: 'tsardom_firebird', name: 'Firebird', race: 'tsardom', tier: 4, cost: 225, upkeepGold: 7, upkeepMana: 0, hp: 34, attack: 9, defense: 6, damage: 7, resistance: 8, ranged: { attack: 8, damage: 6, range: 3, ammo: 3, kind: 'fire' }, speed: 5, moves: 15, abilities: ['flying', 'fireImmune', 'darksight', 'regenerate'], requires: ['wonder'], plane: 1, model: { arch: 'firebird', scale: 1.4, body: 0xff7a1a, trim: 0xffd040, glow: 0xffa030 }, desc: 'The bird of the old tales, woken by the Tsar’s priests. Its feathers are flame.' }),
 );
 
-// ───────────────────────── Emberkin ─────────────────────────
-const em = P.emberkin.palette;
+// ───────────────────────── Vril-ya of Agartha ─────────────────────────
+const ag = P.agartha.palette;
 add(
-  U({ id: 'ember_settler', name: 'Emberkin Kindlers', race: 'emberkin', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 1, defense: 2, damage: 1, resistance: 3, speed: 2, moves: 8, abilities: ['settler', 'darksight', 'fireImmune'], requires: [], plane: 1, model: { arch: 'settler', body: em.cloth, trim: em.accent, skin: em.skin, tail: true }, desc: 'Bearers of a living flame to light a new city.' }),
-  U({ id: 'ember_cinderblade', name: 'Cinderblade', race: 'emberkin', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 5, defense: 3, damage: 4, resistance: 4, speed: 3, moves: 8, abilities: ['darksight', 'fireImmune'], requires: ['barracks'], plane: 1, model: { arch: 'infantry', body: em.cloth, trim: em.accent, skin: em.skin, metal: em.metal, weapon: 'sword', tail: true }, desc: 'Ferocious swordsmen with glowing obsidian blades.' }),
-  U({ id: 'ember_spitter', name: 'Flamespitter', race: 'emberkin', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 3, defense: 3, damage: 3, resistance: 4, ranged: { attack: 5, damage: 4, range: 4, ammo: 6, kind: 'fire' }, speed: 3, moves: 8, abilities: ['darksight', 'fireImmune'], requires: ['archery'], plane: 1, model: { arch: 'archer', body: em.cloth, trim: em.accent, skin: em.skin, glow: 0xff7a2a, weapon: 'none', tail: true }, desc: 'Spits gouts of liquid fire.' }),
-  U({ id: 'ember_hound', name: 'Magma Hound', race: 'emberkin', tier: 2, cost: 72, upkeepGold: 2, upkeepMana: 0, hp: 14, attack: 6, defense: 4, damage: 5, resistance: 5, speed: 5, moves: 13, abilities: ['darksight', 'fireImmune', 'charge'], requires: ['stables'], plane: 1, model: { arch: 'beast', body: 0x2a1a14, trim: 0xff6a1a, glow: 0xff6a1a }, desc: 'Molten-veined hunting beasts.' }),
-  U({ id: 'ember_pyresage', name: 'Pyre Sage', race: 'emberkin', tier: 2, cost: 72, upkeepGold: 2, upkeepMana: 0, hp: 10, attack: 3, defense: 3, damage: 3, resistance: 8, ranged: { attack: 7, damage: 5, range: 4, ammo: 4, kind: 'fire' }, speed: 3, moves: 8, abilities: ['darksight', 'fireImmune', 'healer'], requires: ['temple'], plane: 1, model: { arch: 'mage', body: 0x3a1a1a, trim: em.accent, skin: em.skin, glow: 0xff8a2a, weapon: 'staff', tail: true }, desc: 'Fire-priests who cauterise allies and incinerate foes.' }),
-  U({ id: 'ember_scaleguard', name: 'Obsidian Scaleguard', race: 'emberkin', tier: 3, cost: 118, upkeepGold: 4, upkeepMana: 0, hp: 22, attack: 8, defense: 7, damage: 6, resistance: 7, speed: 3, moves: 8, abilities: ['darksight', 'fireImmune', 'firstStrike'], requires: ['academy'], plane: 1, model: { arch: 'infantry', scale: 1.2, body: 0x1a1414, trim: em.accent, skin: em.skin, metal: 0x2a2a30, weapon: 'spear', shield: true, tail: true }, desc: 'Elite guards in volcanic-glass armour.' }),
-  U({ id: 'ember_drake', name: 'Scorch Drake', race: 'emberkin', tier: 4, cost: 225, upkeepGold: 7, upkeepMana: 0, hp: 36, attack: 10, defense: 6, damage: 8, resistance: 7, ranged: { attack: 8, damage: 6, range: 3, ammo: 3, kind: 'fire' }, speed: 5, moves: 14, abilities: ['flying', 'darksight', 'fireImmune'], requires: ['wonder'], plane: 1, model: { arch: 'drake', scale: 1.4, body: 0x8a2a14, trim: 0x2a1410, glow: 0xffa040, wings: 'feather' }, desc: 'A young dragon of the magma seas.' }),
+  U({ id: 'agartha_colonists', name: 'Vril Colonists', race: 'agartha', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 1, defense: 2, damage: 1, resistance: 5, speed: 2, moves: 8, abilities: ['settler', 'darksight'], requires: [], plane: 1, model: { arch: 'settler', body: ag.cloth, trim: ag.accent, skin: ag.skin, hat: 'crest' }, desc: 'Bearers of a seed-crystal from which a new city grows. Founds a new city.' }),
+  U({ id: 'agartha_guard', name: 'Vril Guard', race: 'agartha', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 5, defense: 4, damage: 4, resistance: 6, speed: 3, moves: 8, abilities: ['darksight'], requires: ['barracks'], plane: 1, model: { arch: 'infantry', body: ag.cloth, trim: ag.accent, skin: ag.skin, metal: ag.metal, glow: ag.accent, weapon: 'spear', shield: true, hat: 'crest' }, desc: 'Tall guardians with vril-charged lances.' }),
+  U({ id: 'agartha_adepts', name: 'Vril-Staff Adepts', race: 'agartha', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 3, defense: 3, damage: 3, resistance: 6, ranged: { attack: 5, damage: 4, range: 5, ammo: 6, kind: 'vril' }, speed: 3, moves: 8, abilities: ['darksight'], requires: ['archery'], plane: 1, model: { arch: 'archer', body: 0x4a3a7a, trim: ag.accent, skin: ag.skin, glow: ag.accent, weapon: 'staff', hat: 'crest' }, desc: 'Their staves throw bolts of the force behind all forces.' }),
+  U({ id: 'agartha_saurians', name: 'Saurian Riders', race: 'agartha', tier: 2, cost: 74, upkeepGold: 2, upkeepMana: 0, hp: 15, attack: 6, defense: 4, damage: 5, resistance: 5, speed: 5, moves: 14, abilities: ['darksight', 'charge', 'forester'], requires: ['stables'], plane: 1, model: { arch: 'cavalry', body: ag.cloth, trim: ag.accent, skin: ag.skin, metal: ag.metal, weapon: 'spear', mount: 'raptor', hat: 'crest' }, desc: 'Riders on swift hunting saurians from the fungus forests.' }),
+  U({ id: 'agartha_oracle', name: 'Crystal Oracle', race: 'agartha', tier: 2, cost: 72, upkeepGold: 2, upkeepMana: 0, hp: 9, attack: 3, defense: 3, damage: 3, resistance: 9, ranged: { attack: 7, damage: 5, range: 5, ammo: 4, kind: 'vril' }, speed: 3, moves: 8, abilities: ['darksight', 'healer'], requires: ['temple'], plane: 1, model: { arch: 'mage', body: 0x2a2a50, trim: ag.accent, skin: ag.skin, glow: ag.accent, weapon: 'staff', hat: 'crest' }, desc: 'Seers who read the future in singing crystal and mend flesh with light.' }),
+  U({ id: 'agartha_colossus', name: 'Vril Colossus', race: 'agartha', tier: 3, cost: 125, upkeepGold: 4, upkeepMana: 0, hp: 30, attack: 8, defense: 9, damage: 6, resistance: 9, speed: 2, moves: 7, abilities: ['darksight', 'fireImmune'], requires: ['academy'], plane: 1, model: { arch: 'golem', scale: 1.3, body: 0x5a5274, trim: 0x2a2440, glow: ag.accent }, desc: 'A crystal-and-basalt construct animated by a captive vril charge.' }),
+  U({ id: 'agartha_thunderlizard', name: 'Thunder Lizard', race: 'agartha', tier: 4, cost: 235, upkeepGold: 7, upkeepMana: 0, hp: 56, attack: 10, defense: 8, damage: 8, resistance: 7, speed: 2, moves: 9, abilities: ['darksight', 'fear', 'regenerate'], requires: ['wonder'], plane: 1, model: { arch: 'sauropod', scale: 1.6, body: 0x5a6a4a, trim: ag.cloth, metal: ag.metal, glow: ag.accent }, desc: 'A long-necked giant of the inner world carrying a vril-cannon howdah.' }),
 );
 
-// ───────────────────────── Lumari ─────────────────────────
-const lu = P.lumari.palette;
+// ───────────────────────── Undying Court of Khem ─────────────────────────
+const kh = P.khem.palette;
 add(
-  U({ id: 'lumari_settler', name: 'Lumari Lightbearers', race: 'lumari', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 7, attack: 1, defense: 2, damage: 1, resistance: 5, speed: 3, moves: 9, abilities: ['settler', 'astral'], requires: [], plane: 2, model: { arch: 'settler', body: lu.cloth, trim: lu.accent, skin: lu.skin, wings: 'moth' }, desc: 'Carry a mote of starlight to kindle a new spire-city.' }),
-  U({ id: 'lumari_lancer', name: 'Gleam Lancer', race: 'lumari', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 4, defense: 3, damage: 4, resistance: 6, speed: 4, moves: 10, abilities: ['astral'], requires: ['barracks'], plane: 2, model: { arch: 'infantry', body: lu.cloth, trim: lu.accent, skin: lu.skin, metal: lu.metal, weapon: 'spear', wings: 'moth' }, desc: 'Light, quick spear-dancers.' }),
-  U({ id: 'lumari_glimmerbow', name: 'Glimmerbow', race: 'lumari', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 7, attack: 3, defense: 3, damage: 3, resistance: 6, ranged: { attack: 5, damage: 4, range: 6, ammo: 6, kind: 'light' }, speed: 4, moves: 10, abilities: ['astral', 'marksman'], requires: ['archery'], plane: 2, model: { arch: 'archer', body: lu.cloth, trim: lu.accent, skin: lu.skin, glow: lu.accent, weapon: 'bow', wings: 'moth' }, desc: 'Fires bolts of condensed starlight without falloff.' }),
-  U({ id: 'lumari_mothrider', name: 'Moth Rider', race: 'lumari', tier: 2, cost: 76, upkeepGold: 2, upkeepMana: 0, hp: 13, attack: 5, defense: 4, damage: 5, resistance: 6, speed: 5, moves: 14, abilities: ['flying', 'astral'], requires: ['stables'], plane: 2, model: { arch: 'cavalry', body: lu.cloth, trim: lu.accent, skin: lu.skin, metal: lu.metal, weapon: 'lance', mount: 'moth', wings: 'moth' }, desc: 'Riders on great luminous moths.' }),
-  U({ id: 'lumari_starweaver', name: 'Starweaver', race: 'lumari', tier: 2, cost: 72, upkeepGold: 2, upkeepMana: 0, hp: 9, attack: 3, defense: 3, damage: 3, resistance: 9, ranged: { attack: 7, damage: 5, range: 5, ammo: 5, kind: 'magic' }, speed: 4, moves: 10, abilities: ['astral', 'healer'], requires: ['temple'], plane: 2, model: { arch: 'mage', body: 0x3a3a80, trim: lu.accent, skin: lu.skin, glow: 0x9af0ff, weapon: 'staff', wings: 'moth' }, desc: 'Spins starlight into spears and salves.' }),
-  U({ id: 'lumari_aurora', name: 'Aurora Knight', race: 'lumari', tier: 3, cost: 118, upkeepGold: 4, upkeepMana: 0, hp: 20, attack: 7, defense: 7, damage: 6, resistance: 9, speed: 4, moves: 11, abilities: ['astral', 'firstStrike'], requires: ['academy'], plane: 2, model: { arch: 'infantry', scale: 1.15, body: 0x2a4a7a, trim: 0x9af0ff, skin: lu.skin, metal: 0xc8e0ff, glow: 0x9af0ff, weapon: 'sword', shield: true, wings: 'moth' }, desc: 'Knights clad in solid aurora.' }),
-  U({ id: 'lumari_voidwhale', name: 'Voidwhale', race: 'lumari', tier: 4, cost: 235, upkeepGold: 7, upkeepMana: 0, hp: 50, attack: 9, defense: 7, damage: 8, resistance: 9, speed: 3, moves: 12, abilities: ['flying', 'astral', 'regenerate', 'fear'], requires: ['wonder'], plane: 2, model: { arch: 'whale', scale: 1.6, body: 0x3a4a8a, trim: 0xc8d8ff, glow: 0x9af0ff }, desc: 'A leviathan that swims the void between islands.' }),
+  U({ id: 'khem_barque', name: 'Solar Barque Settlers', race: 'khem', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 1, defense: 2, damage: 1, resistance: 5, speed: 2, moves: 9, abilities: ['settler', 'astral'], requires: [], plane: 2, model: { arch: 'settler', body: kh.cloth, trim: kh.metal, skin: kh.skin, hat: 'nemes' }, desc: 'Priests and masons aboard a gilded barque. Founds a new city.' }),
+  U({ id: 'khem_mummies', name: 'Mummified Legion', race: 'khem', tier: 1, cost: 34, upkeepGold: 1, upkeepMana: 0, hp: 12, attack: 4, defense: 4, damage: 4, resistance: 6, speed: 2, moves: 8, abilities: ['astral', 'undead'], requires: ['barracks'], plane: 2, model: { arch: 'mummy', body: 0xd8ccaa, trim: kh.metal, metal: kh.metal, glow: 0x5ab0ff, weapon: 'sword', shield: true }, desc: 'Soldiers who died for the first dynasty and still serve. Slow, tireless.' }),
+  U({ id: 'khem_archers', name: 'Sun-Archers', race: 'khem', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 3, defense: 3, damage: 3, resistance: 5, ranged: { attack: 5, damage: 4, range: 6, ammo: 6, kind: 'light' }, speed: 3, moves: 9, abilities: ['astral'], requires: ['archery'], plane: 2, model: { arch: 'archer', body: kh.cloth, trim: kh.accent, skin: kh.skin, glow: 0xffd060, weapon: 'bow', hat: 'nemes' }, desc: 'Their arrows are slivers of captured sunlight.' }),
+  U({ id: 'khem_chariots', name: 'Scarab Chariots', race: 'khem', tier: 2, cost: 74, upkeepGold: 2, upkeepMana: 0, hp: 14, attack: 6, defense: 5, damage: 5, resistance: 5, speed: 5, moves: 14, abilities: ['astral', 'charge'], requires: ['stables'], plane: 2, model: { arch: 'cavalry', body: kh.cloth, trim: kh.accent, skin: kh.skin, metal: kh.metal, weapon: 'spear', mount: 'chariot', hat: 'nemes' }, desc: 'Gilded chariots drawn across the aether by sacred beetles.' }),
+  U({ id: 'khem_priest', name: 'Priest of the Ennead', race: 'khem', tier: 2, cost: 72, upkeepGold: 2, upkeepMana: 0, hp: 10, attack: 3, defense: 4, damage: 3, resistance: 9, ranged: { attack: 6, damage: 5, range: 4, ammo: 4, kind: 'light' }, speed: 3, moves: 9, abilities: ['astral', 'healer'], requires: ['temple'], plane: 2, model: { arch: 'mage', body: 0xf0e8d0, trim: kh.metal, skin: kh.skin, glow: 0xffd060, weapon: 'staff', hat: 'nemes' }, desc: 'Keepers of the nine gods’ rites. Their words knit linen and flesh alike.' }),
+  U({ id: 'khem_jackals', name: 'Jackal Guard', race: 'khem', tier: 3, cost: 118, upkeepGold: 4, upkeepMana: 0, hp: 22, attack: 8, defense: 7, damage: 6, resistance: 8, speed: 3, moves: 9, abilities: ['astral', 'undead', 'firstStrike'], requires: ['academy'], plane: 2, model: { arch: 'jackal', scale: 1.2, body: 0x1e1e24, trim: kh.metal, metal: kh.metal, glow: 0x5ab0ff, weapon: 'spear' }, desc: 'Jackal-headed guardians of the necropolis, sworn beyond death.' }),
+  U({ id: 'khem_sphinx', name: 'Living Sphinx', race: 'khem', tier: 4, cost: 235, upkeepGold: 7, upkeepMana: 0, hp: 46, attack: 10, defense: 9, damage: 8, resistance: 9, speed: 4, moves: 13, abilities: ['flying', 'astral', 'fear', 'regenerate'], requires: ['wonder'], plane: 2, model: { arch: 'sphinx', scale: 1.5, body: 0xd8b070, trim: kh.accent, skin: kh.skin, metal: kh.metal, wings: 'feather' }, desc: 'A winged sphinx that asks no riddles any more.' }),
 );
 
-// ───────────────────────── Ascendant ─────────────────────────
+// ───────────────────────── The Starry Wisdom ─────────────────────────
+const sw = P.wisdom.palette;
 add(
-  U({ id: 'ascendant', name: 'Ascendant', race: 'any', tier: 3, cost: 0, upkeepGold: 0, upkeepMana: 0, hp: 22, attack: 5, defense: 6, damage: 4, resistance: 10, ranged: { attack: 6, damage: 5, range: 5, ammo: 99, kind: 'magic' }, speed: 3, moves: 10, abilities: ['ascendant', 'darksight'], requires: [], model: { arch: 'ascendant', scale: 1.1, body: 0x2a2a3a, trim: 0xe0c070, skin: 0xd9ad88, glow: 0xa0e0ff, weapon: 'staff' }, desc: 'A sorcerer-sovereign who can pull the threads of the Loom.' }),
+  U({ id: 'wisdom_pilgrims', name: 'Cult Pilgrims', race: 'wisdom', tier: 1, cost: 40, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 1, defense: 2, damage: 1, resistance: 5, speed: 2, moves: 9, abilities: ['settler', 'astral'], requires: [], plane: 2, model: { arch: 'settler', body: sw.cloth, trim: sw.accent, skin: sw.skin, hat: 'hood' }, desc: 'Robed faithful carrying a shard of the Sign. Founds a new city.' }),
+  U({ id: 'wisdom_hybrids', name: 'Deep One Hybrids', race: 'wisdom', tier: 1, cost: 32, upkeepGold: 1, upkeepMana: 0, hp: 11, attack: 5, defense: 4, damage: 4, resistance: 5, speed: 3, moves: 8, abilities: ['astral'], requires: ['barracks'], plane: 2, model: { arch: 'deepone', body: 0x3a6a5a, trim: 0x1e3030, skin: 0x5a8a70, metal: sw.metal, glow: sw.accent, weapon: 'spear' }, desc: 'Their grandmothers came from the sea. They are going back somewhere stranger.' }),
+  U({ id: 'wisdom_acolytes', name: 'Acolytes of the Sign', race: 'wisdom', tier: 1, cost: 38, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 3, defense: 3, damage: 3, resistance: 7, ranged: { attack: 5, damage: 4, range: 5, ammo: 6, kind: 'eldritch' }, speed: 3, moves: 9, abilities: ['astral'], requires: ['archery'], plane: 2, model: { arch: 'archer', body: sw.cloth, trim: sw.accent, skin: sw.skin, glow: sw.accent, weapon: 'staff', hat: 'hood' }, desc: 'They chant a word that should not be said. It hurts to hear it.' }),
+  U({ id: 'wisdom_gaunts', name: 'Night-Gaunt Riders', race: 'wisdom', tier: 2, cost: 76, upkeepGold: 2, upkeepMana: 0, hp: 13, attack: 5, defense: 4, damage: 5, resistance: 6, speed: 5, moves: 14, abilities: ['flying', 'astral', 'fear'], requires: ['stables'], plane: 2, model: { arch: 'cavalry', body: sw.cloth, trim: sw.accent, skin: sw.skin, metal: sw.metal, weapon: 'spear', mount: 'gaunt', hat: 'hood' }, desc: 'Cultists clinging to faceless, rubbery flyers.' }),
+  U({ id: 'wisdom_hierophant', name: 'Hierophant of the Sign', race: 'wisdom', tier: 2, cost: 72, upkeepGold: 2, upkeepMana: 0, hp: 10, attack: 3, defense: 3, damage: 3, resistance: 9, ranged: { attack: 7, damage: 5, range: 5, ammo: 4, kind: 'eldritch' }, speed: 3, moves: 9, abilities: ['astral', 'healer'], requires: ['temple'], plane: 2, model: { arch: 'mage', body: 0x2a1e3a, trim: sw.accent, skin: sw.skin, glow: sw.accent, weapon: 'staff', hat: 'hood' }, desc: 'Leads the rites. Wounds close in their presence — though not always the right way.' }),
+  U({ id: 'wisdom_horror', name: 'Amorphous Horror', race: 'wisdom', tier: 3, cost: 120, upkeepGold: 4, upkeepMana: 0, hp: 30, attack: 8, defense: 6, damage: 7, resistance: 7, speed: 3, moves: 8, abilities: ['astral', 'regenerate', 'fear'], requires: ['academy'], plane: 2, model: { arch: 'shoggoth', scale: 1.3, body: 0x1a2a26, trim: 0x3a5a4a, glow: sw.accent }, desc: 'A heaving mass of eyes and mouths that reshapes itself to kill.' }),
+  U({ id: 'wisdom_starspawn', name: 'Star-Spawn', race: 'wisdom', tier: 4, cost: 240, upkeepGold: 7, upkeepMana: 0, hp: 56, attack: 11, defense: 8, damage: 9, resistance: 9, speed: 3, moves: 12, abilities: ['flying', 'astral', 'fear', 'regenerate'], requires: ['wonder'], plane: 2, model: { arch: 'starspawn', scale: 1.6, body: 0x2a4038, trim: 0x18241e, glow: sw.accent, wings: 'bat' }, desc: 'Something that came down from the stars when they were right. They are right now.' }),
+);
+
+// ───────────────────────── Shared navy ─────────────────────────
+add(
+  U({ id: 'navy_monitor', name: 'Ironclad Monitor', race: 'navy', tier: 2, cost: 90, upkeepGold: 2, upkeepMana: 0, hp: 24, attack: 4, defense: 8, damage: 4, resistance: 5, ranged: { attack: 7, damage: 5, range: 5, ammo: 5, kind: 'shell' }, speed: 3, moves: 16, abilities: ['naval'], requires: ['navalyard'], model: { arch: 'ship', scale: 1.1, body: 0x3a3c40, trim: 0x8a2a22, metal: 0x5a5c60, turrets: 1 }, desc: 'A low, armoured steam gunboat with a single heavy turret.' }),
+  U({ id: 'navy_dreadnought', name: 'Dreadnought', race: 'navy', tier: 4, cost: 230, upkeepGold: 7, upkeepMana: 0, hp: 52, attack: 5, defense: 11, damage: 5, resistance: 7, ranged: { attack: 10, damage: 8, range: 7, ammo: 5, kind: 'shell' }, speed: 3, moves: 18, abilities: ['naval', 'fear'], requires: ['navalyard', 'academy'], model: { arch: 'ship', scale: 1.5, body: 0x6a6e74, trim: 0x8a2a22, metal: 0x4a4c50, turrets: 3 }, desc: 'An all-big-gun battleship. Shells coastal cities from beyond the horizon.' }),
+);
+
+// ───────────────────────── The Luminary ─────────────────────────
+add(
+  U({ id: 'ascendant', name: 'Luminary', race: 'any', tier: 3, cost: 0, upkeepGold: 0, upkeepMana: 0, hp: 22, attack: 5, defense: 6, damage: 4, resistance: 10, ranged: { attack: 6, damage: 5, range: 5, ammo: 99, kind: 'magic' }, speed: 3, moves: 10, abilities: ['ascendant', 'darksight'], requires: [], model: { arch: 'ascendant', scale: 1.1, body: 0x2a2a3a, trim: 0xe0c070, skin: 0xd9ad88, glow: 0xa0e0ff, weapon: 'staff' }, desc: 'An extraordinary individual touched by the Rending, able to work the old arts.' }),
 );
 
 // ───────────────────────── Monsters ─────────────────────────
 add(
-  U({ id: 'mon_wolf', name: 'Dire Wolf', race: 'monster', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 5, defense: 3, damage: 4, resistance: 3, speed: 5, moves: 12, abilities: ['charge', 'forester'], requires: [], model: { arch: 'beast', body: 0x5a5a5a, trim: 0x3a3a3a } , desc: 'Pack hunters of the wild places.' }),
-  U({ id: 'mon_brigand', name: 'Brigand', race: 'monster', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 4, defense: 3, damage: 4, resistance: 3, speed: 3, moves: 8, abilities: [], requires: [], model: { arch: 'infantry', body: 0x4a3a2a, trim: 0x8a2a2a, skin: 0xc8946a, metal: 0x7a7a7a, weapon: 'axe' }, desc: 'Cutthroats squatting in old ruins.' }),
-  U({ id: 'mon_spider', name: 'Gloom Spider', race: 'monster', tier: 1, cost: 34, upkeepGold: 1, upkeepMana: 0, hp: 12, attack: 5, defense: 4, damage: 4, resistance: 4, speed: 4, moves: 10, abilities: ['poison', 'darksight', 'mountaineer'], requires: [], model: { arch: 'spider', body: 0x2a2430, trim: 0x8a3aa0, glow: 0xd04aff }, desc: 'Venomous cave-hunters the size of ponies.' }),
-  U({ id: 'mon_wisp', name: 'Void Mote', race: 'monster', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 4, defense: 4, damage: 4, resistance: 8, ranged: { attack: 5, damage: 3, range: 4, ammo: 6, kind: 'light' }, speed: 4, moves: 10, abilities: ['flying', 'astral'], requires: [], model: { arch: 'elemental', scale: 0.8, body: 0x6a5ab8, trim: 0x9af0ff, glow: 0x9af0ff }, desc: 'Flickering motes of lost starlight.' }),
-  U({ id: 'mon_wraith', name: 'Hollow Wraith', race: 'monster', tier: 2, cost: 70, upkeepGold: 2, upkeepMana: 0, hp: 14, attack: 6, defense: 5, damage: 5, resistance: 9, speed: 4, moves: 10, abilities: ['flying', 'lifesteal', 'undead', 'darksight'], requires: [], model: { arch: 'wraith', body: 0x2a3a3a, trim: 0x7affd0, glow: 0x7affd0 }, desc: 'Echoes of those lost in the Unravelling.' }),
-  U({ id: 'mon_flame', name: 'Living Flame', race: 'monster', tier: 2, cost: 75, upkeepGold: 2, upkeepMana: 0, hp: 18, attack: 7, defense: 5, damage: 6, resistance: 7, speed: 4, moves: 10, abilities: ['fireImmune', 'darksight'], requires: [], model: { arch: 'elemental', scale: 1.15, body: 0xff6a1a, trim: 0xffd04a, glow: 0xff8a2a }, desc: 'A fire-spirit loosed from the magma.' }),
-  U({ id: 'mon_giant', name: 'Stone Giant', race: 'monster', tier: 3, cost: 130, upkeepGold: 4, upkeepMana: 0, hp: 34, attack: 9, defense: 8, damage: 7, resistance: 6, ranged: { attack: 7, damage: 6, range: 4, ammo: 3, kind: 'stone' }, speed: 3, moves: 8, abilities: ['mountaineer'], requires: [], model: { arch: 'giant', scale: 1.6, body: 0x7a746a, trim: 0x5a5048, skin: 0x9a8a7a } , desc: 'Boulder-hurling hill giants.' }),
-  U({ id: 'mon_shardling', name: 'Shard Colossus', race: 'monster', tier: 3, cost: 130, upkeepGold: 4, upkeepMana: 0, hp: 30, attack: 8, defense: 9, damage: 7, resistance: 9, speed: 2, moves: 7, abilities: ['astral'], requires: [], model: { arch: 'golem', scale: 1.4, body: 0x6d6a8f, trim: 0xb0c0ff, glow: 0x9af0ff }, desc: 'A guardian of living starglass.' }),
-  U({ id: 'mon_wyrm', name: 'Elder Wyrm', race: 'monster', tier: 4, cost: 260, upkeepGold: 8, upkeepMana: 0, hp: 60, attack: 12, defense: 9, damage: 9, resistance: 10, ranged: { attack: 10, damage: 7, range: 3, ammo: 3, kind: 'fire' }, speed: 5, moves: 14, abilities: ['flying', 'fireImmune', 'fear', 'darksight'], requires: [], model: { arch: 'drake', scale: 1.9, body: 0x3a5a3a, trim: 0xc8a040, glow: 0xffc040, wings: 'feather', horns: true }, desc: 'An ancient dragon older than the Unravelling.' }),
+  U({ id: 'mon_werewolf', name: 'Werewolf Pack', race: 'monster', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 11, attack: 5, defense: 3, damage: 4, resistance: 4, speed: 5, moves: 12, abilities: ['charge', 'forester'], requires: [], model: { arch: 'beast', body: 0x4a4440, trim: 0x2a2624, glow: 0xffd040 }, desc: 'Moor-haunting shapeshifters, bolder since the Rending.' }),
+  U({ id: 'mon_highwaymen', name: 'Highwaymen', race: 'monster', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 9, attack: 4, defense: 3, damage: 4, resistance: 3, ranged: { attack: 4, damage: 3, range: 4, ammo: 3, kind: 'bullet' }, speed: 3, moves: 8, abilities: [], requires: [], model: { arch: 'rifleman', body: 0x3a2a22, trim: 0x1a1a1a, skin: 0xd0a07a, metal: 0x5a5a5a, weapon: 'rifle', hat: 'tophat' }, desc: 'Masked robbers squatting in ruins and coaching inns.' }),
+  U({ id: 'mon_spectre', name: 'Spectre', race: 'monster', tier: 2, cost: 70, upkeepGold: 2, upkeepMana: 0, hp: 14, attack: 6, defense: 5, damage: 5, resistance: 9, speed: 4, moves: 10, abilities: ['flying', 'lifesteal', 'undead', 'darksight'], requires: [], model: { arch: 'wraith', body: 0x8a9aa8, trim: 0x7affd0, glow: 0xa0e0ff }, desc: 'A grey lady, a headless coachman, a drowned sailor — hungry all the same.' }),
+  U({ id: 'mon_behemoth', name: 'Iron Behemoth', race: 'monster', tier: 3, cost: 130, upkeepGold: 4, upkeepMana: 0, hp: 34, attack: 9, defense: 9, damage: 7, resistance: 6, ranged: { attack: 7, damage: 6, range: 4, ammo: 3, kind: 'shell' }, speed: 2, moves: 8, abilities: ['fireImmune'], requires: [], model: { arch: 'golem', scale: 1.5, body: 0x5a5048, trim: 0x2a2420, glow: 0xff8a3a }, desc: 'A runaway steam automaton from a failed exhibition. Still obeying its last order.' }),
+  U({ id: 'mon_spider', name: 'Giant Cave Spider', race: 'monster', tier: 1, cost: 34, upkeepGold: 1, upkeepMana: 0, hp: 12, attack: 5, defense: 4, damage: 4, resistance: 4, speed: 4, moves: 10, abilities: ['poison', 'darksight', 'mountaineer'], requires: [], model: { arch: 'spider', body: 0x2a2430, trim: 0x8a3aa0, glow: 0xd04aff }, desc: 'Venomous hunters of the deep caverns, as big as a pony.' }),
+  U({ id: 'mon_troglodytes', name: 'Troglodytes', race: 'monster', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 10, attack: 4, defense: 3, damage: 4, resistance: 4, speed: 3, moves: 8, abilities: ['darksight'], requires: [], model: { arch: 'infantry', body: 0x5a4a3a, trim: 0x3a2a20, skin: 0x9a9080, metal: 0x6a6a6a, weapon: 'axe' }, desc: 'Pale, eyeless cave-men with bone axes.' }),
+  U({ id: 'mon_salamander', name: 'Magma Salamander', race: 'monster', tier: 2, cost: 75, upkeepGold: 2, upkeepMana: 0, hp: 18, attack: 7, defense: 5, damage: 6, resistance: 7, speed: 4, moves: 10, abilities: ['fireImmune', 'darksight'], requires: [], model: { arch: 'elemental', scale: 1.15, body: 0xff6a1a, trim: 0xffd04a, glow: 0xff8a2a }, desc: 'A spirit of living flame crawled up from the magma rivers.' }),
+  U({ id: 'mon_tyrant', name: 'Tyrant Lizard', race: 'monster', tier: 3, cost: 130, upkeepGold: 4, upkeepMana: 0, hp: 36, attack: 10, defense: 7, damage: 8, resistance: 5, speed: 4, moves: 10, abilities: ['darksight', 'charge', 'fear'], requires: [], model: { arch: 'theropod', scale: 1.7, body: 0x5a6a3a, trim: 0x3a4424 }, desc: 'The king of the inner world’s saurians. All teeth.' }),
+  U({ id: 'mon_wisp', name: 'Aether Wisp', race: 'monster', tier: 1, cost: 30, upkeepGold: 1, upkeepMana: 0, hp: 8, attack: 4, defense: 4, damage: 4, resistance: 8, ranged: { attack: 5, damage: 3, range: 4, ammo: 6, kind: 'light' }, speed: 4, moves: 10, abilities: ['flying', 'astral'], requires: [], model: { arch: 'elemental', scale: 0.8, body: 0x3a8a8a, trim: 0x9affe0, glow: 0x9affe0 }, desc: 'A flicker of luminiferous aether with a mind of its own.' }),
+  U({ id: 'mon_nightgaunt', name: 'Night-Gaunts', race: 'monster', tier: 2, cost: 70, upkeepGold: 2, upkeepMana: 0, hp: 13, attack: 6, defense: 4, damage: 5, resistance: 7, speed: 5, moves: 12, abilities: ['flying', 'astral', 'fear'], requires: [], model: { arch: 'gaunt', body: 0x16161c, trim: 0x2a2a34, wings: 'bat', horns: true }, desc: 'Faceless black flyers that tickle their prey to madness.' }),
+  U({ id: 'mon_formless', name: 'Formless Spawn', race: 'monster', tier: 3, cost: 130, upkeepGold: 4, upkeepMana: 0, hp: 32, attack: 8, defense: 6, damage: 7, resistance: 8, speed: 3, moves: 8, abilities: ['astral', 'regenerate', 'fear'], requires: [], model: { arch: 'shoggoth', scale: 1.35, body: 0x1e2a2a, trim: 0x3a5050, glow: 0x9affe0 }, desc: 'Protoplasm that remembers being a city’s servants.' }),
+  U({ id: 'mon_wyrm', name: 'Elder Wyrm', race: 'monster', tier: 4, cost: 260, upkeepGold: 8, upkeepMana: 0, hp: 60, attack: 12, defense: 9, damage: 9, resistance: 10, ranged: { attack: 10, damage: 7, range: 3, ammo: 3, kind: 'fire' }, speed: 5, moves: 14, abilities: ['flying', 'fireImmune', 'fear', 'darksight'], requires: [], model: { arch: 'drake', scale: 1.9, body: 0x3a4a3a, trim: 0xa08040, glow: 0xffc040, wings: 'feather', horns: true }, desc: 'A dragon older than the Rending, woken by it, and furious.' }),
+  U({ id: 'mon_starspawn', name: 'Elder Star-Spawn', race: 'monster', tier: 4, cost: 260, upkeepGold: 8, upkeepMana: 0, hp: 60, attack: 11, defense: 9, damage: 9, resistance: 10, speed: 3, moves: 12, abilities: ['flying', 'astral', 'fear', 'regenerate'], requires: [], model: { arch: 'starspawn', scale: 1.8, body: 0x2a3a40, trim: 0x18222a, glow: 0x9affe0, wings: 'bat' }, desc: 'It has been dreaming between the islands since before the sun.' }),
 );
 
 // ───────────────────────── Summons ─────────────────────────
 add(
-  U({ id: 'sum_salamander', name: 'Salamander', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 14, attack: 6, defense: 4, damage: 5, resistance: 6, speed: 4, moves: 10, abilities: ['summoned', 'fireImmune', 'darksight'], requires: [], model: { arch: 'beast', body: 0xd04a1a, trim: 0xffb030, glow: 0xff8a2a, tail: true }, desc: 'A conjured fire-lizard.' }),
-  U({ id: 'sum_frostwolf', name: 'Rime Wolf', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 14, attack: 6, defense: 5, damage: 4, resistance: 6, speed: 5, moves: 12, abilities: ['summoned', 'charge'], requires: [], model: { arch: 'beast', body: 0xd0e8f8, trim: 0x6ab0e0, glow: 0x9ad8ff } , desc: 'A wolf of living ice.' }),
-  U({ id: 'sum_golem', name: 'Earthen Golem', race: 'summon', tier: 3, cost: 0, upkeepGold: 0, upkeepMana: 3, hp: 28, attack: 7, defense: 9, damage: 5, resistance: 8, speed: 2, moves: 7, abilities: ['summoned', 'mountaineer', 'darksight'], requires: [], model: { arch: 'golem', scale: 1.3, body: 0x7a6a50, trim: 0x4a8a3a, glow: 0x9aff6a }, desc: 'Moss-grown stone given purpose.' }),
-  U({ id: 'sum_stormhawk', name: 'Storm Hawk', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 12, attack: 6, defense: 3, damage: 5, resistance: 6, speed: 6, moves: 16, abilities: ['summoned', 'flying'], requires: [], model: { arch: 'flyer', body: 0x6a7a9a, trim: 0xe0f0ff, glow: 0xc0e0ff, wings: 'feather' }, desc: 'A raptor wreathed in lightning.' }),
-  U({ id: 'sum_hart', name: 'Gladehart', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 15, attack: 5, defense: 5, damage: 4, resistance: 8, speed: 5, moves: 12, abilities: ['summoned', 'healer', 'regenerate', 'forester'], requires: [], model: { arch: 'beast', body: 0xf0f0e0, trim: 0xc8ff8a, glow: 0xd0ffa0, antlers: true }, desc: 'A radiant stag of the First Spring.' }),
-  U({ id: 'sum_skeleton', name: 'Risen Warrior', race: 'summon', tier: 1, cost: 0, upkeepGold: 0, upkeepMana: 1, hp: 9, attack: 4, defense: 3, damage: 3, resistance: 6, speed: 3, moves: 8, abilities: ['summoned', 'undead', 'darksight'], requires: [], model: { arch: 'skeleton', body: 0xd8d0b8, trim: 0x4a3a5a, metal: 0x6a6a6a, glow: 0x7affd0, weapon: 'sword', shield: true }, desc: 'Bones bound by Dusk.' }),
+  U({ id: 'sum_salamander', name: 'Salamander', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 14, attack: 6, defense: 4, damage: 5, resistance: 6, speed: 4, moves: 10, abilities: ['summoned', 'fireImmune', 'darksight'], requires: [], model: { arch: 'beast', body: 0xd04a1a, trim: 0xffb030, glow: 0xff8a2a }, desc: 'The alchemists’ elemental of fire, bound in a crucible.' }),
+  U({ id: 'sum_somnambulist', name: 'Somnambulist', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 15, attack: 6, defense: 5, damage: 5, resistance: 8, speed: 3, moves: 10, abilities: ['summoned', 'firstStrike', 'darksight'], requires: [], model: { arch: 'infantry', body: 0x1a1a1e, trim: 0x2a2a30, skin: 0xd8d8d0, metal: 0x8a8a8a, weapon: 'sword', hat: 'none' }, desc: 'A sleepwalker under mesmeric command. Feels nothing.' }),
+  U({ id: 'sum_golem', name: 'Clay Golem', race: 'summon', tier: 3, cost: 0, upkeepGold: 0, upkeepMana: 3, hp: 28, attack: 7, defense: 9, damage: 5, resistance: 8, speed: 2, moves: 7, abilities: ['summoned', 'mountaineer', 'darksight'], requires: [], model: { arch: 'golem', scale: 1.3, body: 0x8a6a4a, trim: 0x5a4430, glow: 0xffe0a0 }, desc: 'River clay given purpose by a word on its brow.' }),
+  U({ id: 'sum_balllightning', name: 'Ball Lightning', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 12, attack: 6, defense: 3, damage: 5, resistance: 6, speed: 6, moves: 16, abilities: ['summoned', 'flying'], requires: [], model: { arch: 'elemental', body: 0x6a8aff, trim: 0xe0f0ff, glow: 0xb0d0ff }, desc: 'A sphere of crackling galvanic fire that obeys a Tesla coil.' }),
+  U({ id: 'sum_stag', name: 'Herne’s Stag', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 15, attack: 5, defense: 5, damage: 4, resistance: 8, speed: 5, moves: 12, abilities: ['summoned', 'healer', 'regenerate', 'forester'], requires: [], model: { arch: 'beast', body: 0xe8e4d4, trim: 0x8ad06a, glow: 0xd0ffa0, antlers: true }, desc: 'The white hart of the old forest answers the druid’s horn.' }),
+  U({ id: 'sum_reanimated', name: 'Reanimated Dead', race: 'summon', tier: 1, cost: 0, upkeepGold: 0, upkeepMana: 1, hp: 9, attack: 4, defense: 3, damage: 3, resistance: 6, speed: 3, moves: 8, abilities: ['summoned', 'undead', 'darksight'], requires: [], model: { arch: 'skeleton', body: 0xb8b0a0, trim: 0x4a4a3a, metal: 0x6a6a6a, glow: 0x7affd0, weapon: 'rifle', hat: 'pickelhaube' }, desc: 'Dead soldiers, stitched and galvanised, still in uniform.' }),
+  U({ id: 'sum_nightgaunt', name: 'Night-Gaunt', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 13, attack: 6, defense: 4, damage: 5, resistance: 7, speed: 5, moves: 12, abilities: ['summoned', 'flying', 'astral', 'fear'], requires: [], model: { arch: 'gaunt', body: 0x16161c, trim: 0x2a2a34, wings: 'bat', horns: true }, desc: 'Called down from the outer dark. It has no face, and does not need one.' }),
 );
 
 export function unitDef(id: string): UnitDef {
@@ -189,6 +225,11 @@ export function raceUnits(race: RaceId): UnitDef[] {
   return Object.values(UNITS).filter((u) => u.race === race);
 }
 
+/** Units a city of this faction can build: its own roster plus the shared navy. */
+export function buildableUnits(race: RaceId): UnitDef[] {
+  return Object.values(UNITS).filter((u) => u.race === race || u.race === 'navy');
+}
+
 export function settlerFor(race: RaceId): UnitDef {
   return raceUnits(race).find((u) => u.abilities.includes('settler'))!;
 }
@@ -197,11 +238,16 @@ export function hasAbility(def: UnitDef, a: Ability): boolean {
   return def.abilities.includes(a);
 }
 
+/** A dedicated ranged unit (as opposed to infantry carrying a short volley). */
+export function isShooter(def: UnitDef): boolean {
+  return !!def.ranged && def.ranged.ammo >= 3 && def.ranged.range >= 4;
+}
+
 /** Heuristic combat power of a full-health unit, used by AI and UI. */
 export function unitPower(def: UnitDef, hp = def.hp, level = 0): number {
   const atk = def.attack + level;
   const dfn = def.defense + level;
-  const r = def.ranged ? def.ranged.attack * 0.8 + def.ranged.damage * 0.4 : 0;
-  const abil = 1 + def.abilities.filter((a) => a !== 'settler' && a !== 'darksight').length * 0.06;
+  const r = def.ranged ? (def.ranged.attack * 0.8 + def.ranged.damage * 0.4) * Math.min(1, def.ranged.ammo / 4) : 0;
+  const abil = 1 + def.abilities.filter((a) => a !== 'settler' && a !== 'darksight' && a !== 'naval').length * 0.06;
   return hp * (atk + dfn + r + def.damage * 0.8 + def.resistance * 0.15) * abil * 0.1;
 }

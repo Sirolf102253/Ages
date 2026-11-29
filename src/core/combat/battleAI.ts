@@ -63,7 +63,8 @@ function aiCast(b: Battle): void {
     } else if (eff.type === 'buff') {
       for (const u of allies) if (!u.acted) consider((threat(u) / 3) * ((eff.attack ?? 0) + (eff.defense ?? 0) + (eff.speed ?? 0) * 0.7 + 0.5), u.uid);
     } else if (eff.type === 'debuff') {
-      for (const e of enemies) consider((threat(e) / 3) * (-(eff.attack ?? 0) - (eff.defense ?? 0)), e.uid);
+      if (eff.all) consider(enemies.reduce((a, e) => a + (threat(e) / 4) * (-(eff.attack ?? 0) - (eff.defense ?? 0)), 0));
+      else for (const e of enemies) consider((threat(e) / 3) * (-(eff.attack ?? 0) - (eff.defense ?? 0)), e.uid);
     }
   }
   const chosen = best as { spell: string; target?: number; val: number } | null;

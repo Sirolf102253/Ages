@@ -6,6 +6,7 @@ import { ABILITY_INFO, unitDef, unitPower } from '../core/data/units';
 import { availableBuildings, cityUnitOptions, itemCost, itemName } from '../core/cities';
 import { cityYields, rushCost, turnsToBuild } from '../core/economy';
 import { armyPower } from '../core/ai/strategic';
+import { isFleet } from '../core/movement';
 import { estimateOdds } from '../core/combat/battleAI';
 import { LEVEL_NAMES, armyAt, armyMoves, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitName } from '../core/state';
 import type { Unit } from '../core/types';
@@ -73,7 +74,7 @@ export class ArmyPanel {
       h(
         'div',
         { class: 'hdr' },
-        h('span', { class: 'nm' }, asc ? `${c.me.name}'s Host` : `Army · ${units.length} unit${units.length > 1 ? 's' : ''}`),
+        h('span', { class: 'nm' }, asc ? `${c.me.name}\u2019s Retinue` : `${isFleet(units.map((u) => unitDef(u.def))) ? 'Fleet' : 'Army'} · ${units.length} unit${units.length > 1 ? 's' : ''}`),
         h('span', { class: 'muted' }, `${terr.name} · ${PLANES[a.plane].name}`),
         h('span', { class: 'spacer' }),
         h('span', { class: 'row muted' }, icon(I.boot), `${armyMoves(c.state, a)} moves`),
@@ -86,8 +87,8 @@ export class ArmyPanel {
     const acts = h('div', { class: 'actions' });
     if (seam) {
       const other = PLANES[seamOtherPlane(seam, a.plane)].name;
-      const b = h('button', { class: 'btn', onclick: () => void c.enterSeam(), disabled: !c.myTurn || a.crossedTurn === c.state.turn }, icon(I.seam), `Enter Seam → ${other}`);
-      tip(b, seam.closing ? '<b class="warn">This Seam will close at the next Weave Tide.</b>' : 'Walk the army through to the same place on the other plane. Costs 4 moves.');
+      const b = h('button', { class: 'btn', onclick: () => void c.enterSeam(), disabled: !c.myTurn || a.crossedTurn === c.state.turn }, icon(I.seam), `Enter Rift → ${other}`);
+      tip(b, seam.closing ? '<b class="warn">This Rift will close at the next Conjunction.</b>' : 'March the stack through to the same place in the other world. Costs 4 moves.');
       acts.appendChild(b);
     }
     if (c.canFound()) acts.appendChild(h('button', { class: 'btn primary', onclick: () => c.foundCity(), disabled: !c.myTurn }, icon(I.settle), 'Found City (F)'));
@@ -122,8 +123,8 @@ export class ArmyPanel {
     lines.push(h('div', { class: 'hdr' }, h('span', { class: 'nm' }, city ? city.name : site ? site.name : terr.name), h('span', { class: 'muted' }, city ? `${RACES[city.race].name} ${CITY_TIERS[cityTier(city.pop)].name} · ${ownerName(s, city.owner)}` : terr.name)));
     const info: string[] = [];
     info.push(`Move cost ${terr.move ?? '—'} · Defence +${terr.defense} · Food ${terr.food}`);
-    if (site) info.push(site.kind === 'ruin' ? (site.looted ? 'Plundered ruin' : 'Unexplored ruin — treasure within') : `${site.kind === 'wellspring' ? `+${site.yield} mana` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`} per turn · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
-    if (seam) info.push(`Seam to ${PLANES[seamOtherPlane(seam, it.plane)].name}${seam.anchored ? ' (anchored)' : ''}${seam.closing ? ' — closing soon!' : ''}`);
+    if (site) info.push(site.kind === 'ruin' ? (site.looted ? 'Plundered ruin' : 'Unexplored ruin — treasure within') : `${site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`} per turn · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
+    if (seam) info.push(`Rift to ${PLANES[seamOtherPlane(seam, it.plane)].name}${seam.anchored ? ' (anchored)' : ''}${seam.closing ? ' — closing soon!' : ''}`);
     lines.push(h('div', { class: 'muted' }, info.join(' · ')));
     if (army && visible) {
       const mine = c.selectedArmy();
@@ -177,7 +178,7 @@ export class CityPanel {
       this.yield(I.pop, `${city.pop.toFixed(1)}k`, `<div class="tt-title">Population</div>${growthTxt} per turn · max ${y.maxPop.toFixed(1)}k<br>Next size: ${CITY_TIERS[tier + 1] ? CITY_TIERS[tier + 1].name + ' at ' + CITY_TIERS[tier + 1].min + 'k' : '—'}`),
       this.yield(I.hammer, y.prod.toFixed(1), '<div class="tt-title">Production</div>2 + 0.8 per 1k pop, plus hills/forest/mountains nearby and buildings. Reduced by unrest.'),
       this.yield(I.gold, y.gold.toFixed(1), '<div class="tt-title">Gold</div>Population × tax rate, plus markets and nearby resources.', 'gold'),
-      this.yield(I.mana, y.mana.toFixed(1), '<div class="tt-title">Mana</div>From shrines, temples, spires and magical terrain nearby.', 'mana'),
+      this.yield(I.mana, y.mana.toFixed(1), '<div class="tt-title">Aether</div>From chapels, lodges, observatories and aetheric terrain nearby.', 'mana'),
       this.yield(I.lore, y.lore.toFixed(1), '<div class="tt-title">Lore</div>Fuels spell research.', 'lore'),
       this.yield(I.unrest, `${y.unrest.toFixed(0)}%`, `<div class="tt-title">Unrest</div>${y.unrestParts.map(([k, v]) => `${k}: <b>${signed(v)}%</b>`).join('<br>') || 'Content'}${city.riot ? `<br><b class="bad">Riots: ${city.riot}/3</b>` : ''}`, y.unrest >= 60 ? 'bad' : y.unrest >= 35 ? 'warn' : ''),
     );
@@ -259,7 +260,7 @@ export class CityPanel {
     }
     if (!city.buildings.length) bl.appendChild(h('span', { class: 'muted' }, 'None yet'));
     body.appendChild(bl);
-    body.appendChild(h('div', { class: 'muted', style: { fontSize: '11px' } }, `Defence bonus +${y.defense} · Domain radius ${y.domain}`));
+    body.appendChild(h('div', { class: 'muted', style: { fontSize: '11px' } }, `Defence bonus +${y.defense} · Sphere of influence ${y.domain}`));
     void hex;
   }
 

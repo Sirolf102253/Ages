@@ -34,7 +34,21 @@ function completeItem(state: GameState, city: City, p: Player): boolean {
   const grid = gridOf(state);
   let army = armyAt(state, city.plane, city.tile);
   if (army && army.owner !== p.id) return false;
-  if (!army || army.units.length < MAX_STACK) {
+  if (!canUnitStand(def, terrainAt(state, city.plane, city.tile))) {
+    // Ships launch into an adjacent sea hex, joining a friendly fleet there if it has room.
+    let launched = false;
+    for (const t of grid.neighbors(city.tile)) {
+      if (!canUnitStand(def, terrainAt(state, city.plane, t)) || cityAt(state, city.plane, t)) continue;
+      const there = armyAt(state, city.plane, t);
+      if (there && (there.owner !== p.id || there.units.length >= MAX_STACK)) continue;
+      const u = createUnit(state, def.id, p.id);
+      if (there) there.units.push(u.id);
+      else createArmy(state, p.id, city.plane, t, [u.id]);
+      launched = true;
+      break;
+    }
+    if (!launched) return false;
+  } else if (!army || army.units.length < MAX_STACK) {
     const u = createUnit(state, def.id, p.id);
     if (army) army.units.push(u.id);
     else army = createArmy(state, p.id, city.plane, city.tile, [u.id]);
@@ -77,7 +91,7 @@ function processCity(state: GameState, city: City, p: Player): void {
   if (unrest >= 80) city.riot++;
   else city.riot = Math.max(0, city.riot - 1);
   if (city.riot >= 3 && garrisonCount(state, city) < 2 && !city.isCapital) {
-    pushEvent(state, { to: p.id, kind: 'revolt', text: `${city.name} has revolted and declared independence!`, plane: city.plane, tile: city.tile });
+    pushEvent(state, { to: p.id, kind: 'revolt', text: `${city.name} has risen in revolution and declared itself a free city!`, plane: city.plane, tile: city.tile });
     // Any garrison is expelled.
     const g = armyAt(state, city.plane, city.tile);
     if (g && g.owner === p.id) {
@@ -89,7 +103,7 @@ function processCity(state: GameState, city: City, p: Player): void {
     }
     checkElimination(state, p.id);
   } else if (city.riot === 2) {
-    pushEvent(state, { to: p.id, kind: 'revolt', text: `${city.name} is on the brink of revolt! Lower taxes or station troops.`, plane: city.plane, tile: city.tile });
+    pushEvent(state, { to: p.id, kind: 'revolt', text: `Strikes and riots in ${city.name}! Lower taxes or station troops before revolution breaks out.`, plane: city.plane, tile: city.tile });
   }
 }
 
@@ -132,7 +146,7 @@ function reformAscendant(state: GameState, p: Player): void {
   p.ascendantId = asc.id;
   if (army && army.owner === p.id) army.units.push(asc.id);
   else army = createArmy(state, p.id, cap.plane, cap.tile, [asc.id]);
-  pushEvent(state, { to: -1, kind: 'reformed', text: `${p.name} ${p.title} has re-formed at ${cap.name}.`, plane: cap.plane, tile: cap.tile });
+  pushEvent(state, { to: -1, kind: 'reformed', text: `${p.name}, ${p.title}, has re-coalesced at ${cap.name}.`, plane: cap.plane, tile: cap.tile });
 }
 
 function handleDeficits(state: GameState, p: Player): void {
@@ -149,7 +163,7 @@ function handleDeficits(state: GameState, p: Player): void {
   if (p.mana < 0) {
     const sums = Object.values(state.units).filter((u) => u.owner === p.id && unitDef(u.def).upkeepMana > 0);
     if (sums[0]) {
-      pushEvent(state, { to: p.id, kind: 'desertion', text: `Without mana, your ${unitDef(sums[0].def).name} unravelled.` });
+      pushEvent(state, { to: p.id, kind: 'desertion', text: `Without aether, your ${unitDef(sums[0].def).name} faded away.` });
       removeUnit(state, sums[0].id);
     }
     p.mana = 0;
@@ -197,7 +211,7 @@ function weaveTide(state: GameState): void {
       }
     }
     if (n === 0 && wandering[0]) wandering[0].closing = true;
-    pushEvent(state, { to: -1, kind: 'tide-warning', text: `The Loom stirs: a Weave Tide will shift the wandering Seams in ${TIDE_WARNING} turns.` });
+    pushEvent(state, { to: -1, kind: 'tide-warning', text: `Astronomers warn of an Aetheric Conjunction in ${TIDE_WARNING} seasons: flickering Rifts will close.` });
   }
   if (state.turn >= state.nextTide) {
     const closing = state.seams.filter((s) => s.closing);
@@ -205,7 +219,7 @@ function weaveTide(state: GameState): void {
     const avoid = Object.values(state.cities).map((c) => ({ plane: c.plane, tile: c.tile }));
     for (const s of closing) placeSeam(state, state.rng, s.planes[0], s.planes[1], false, avoid);
     state.nextTide += TIDE_INTERVAL;
-    pushEvent(state, { to: -1, kind: 'tide', text: `A Weave Tide rolls across the planes: ${closing.length} Seams closed and new ones tore open.` });
+    pushEvent(state, { to: -1, kind: 'tide', text: `The Conjunction passes: ${closing.length} Rifts closed and new ones tore open.` });
   }
 }
 

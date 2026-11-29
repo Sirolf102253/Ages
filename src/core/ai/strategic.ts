@@ -6,8 +6,8 @@
  */
 import { BUILDINGS, cityTier } from '../data/buildings';
 import { TERRAIN, PLANE_IDS, type PlaneId } from '../data/terrain';
-import { hasAbility, raceUnits, unitDef, unitPower, type UnitDef } from '../data/units';
-import { SPELLS } from '../data/spells';
+import { buildableUnits, hasAbility, isShooter, raceUnits, unitDef, unitPower, type UnitDef } from '../data/units';
+import { SPELLS, UNIVERSAL_THREAD } from '../data/spells';
 import { castStrategic, enqueue, enterSeam, foundCity, moveArmy, moveUnits, researchable, rushBuy, setResearch, setTax, strategicCastProblem } from '../actions';
 import { buildingProblem, settleProblem, unitProblem, itemCost } from '../cities';
 import { cityYields, playerIncome, rushCost } from '../economy';
@@ -70,7 +70,7 @@ function manageEconomy(state: GameState, p: Player): void {
         if (s.strategic?.type === 'summon') v *= 1.6;
         if (s.combat?.type === 'damage') v *= 1.4;
         if (s.combat && 'all' in s.combat && s.combat.all) v *= 1.3;
-        if (s.thread !== 'weave') v *= 1 + p.threads[s.thread] * 0.15;
+        if (s.thread !== UNIVERSAL_THREAD) v *= 1 + p.threads[s.thread] * 0.15;
         return v;
       };
       opts.sort((a, b) => score(b.id) - score(a.id));
@@ -84,14 +84,26 @@ function bestUnitFor(city: City, wantRanged: boolean | null): UnitDef | null {
   if (!opts.length) return null;
   let pool = opts;
   if (wantRanged != null) {
-    const f = opts.filter((d) => !!d.ranged === wantRanged);
+    const f = opts.filter((d) => isShooter(d) === wantRanged);
     if (f.length) pool = f;
   }
   pool.sort((a, b) => b.tier - a.tier || unitPower(b) / b.cost - unitPower(a) / a.cost);
   return pool[0];
 }
 
-const BUILD_PRIORITY = ['palisade', 'granary', 'shrine', 'archery', 'workshop', 'market', 'library', 'stables', 'temple', 'academy', 'spire', 'walls', 'wonder'];
+const BUILD_PRIORITY = ['palisade', 'granary', 'shrine', 'archery', 'workshop', 'market', 'library', 'navalyard', 'stables', 'temple', 'academy', 'spire', 'walls', 'wonder'];
+
+function bestShipFor(city: City): UnitDef | null {
+  const ships = buildableUnits(city.race).filter((d) => d.race === 'navy' && unitProblem(city, d) == null);
+  ships.sort((a, b) => b.tier - a.tier);
+  return ships[0] ?? null;
+}
+
+function fleetPower(state: GameState, pid: number): number {
+  let p = 0;
+  for (const a of armiesOf(state, pid)) if (armyUnits(state, a).every((u) => hasAbility(unitDef(u.def), 'naval'))) p += armyPower(state, a);
+  return p;
+}
 
 function goodSettleSpots(state: GameState, plane: PlaneId): number {
   const grid = gridOf(state);
@@ -128,6 +140,7 @@ function manageCities(state: GameState, p: Player): void {
       if (buildingProblem(city, id) != null) continue;
       if (id === 'granary' && city.pop > y.maxPop - 2) continue;
       if (id === 'walls' && !threatened && cityTier(city.pop) < 3) continue;
+      if (id === 'navalyard' && (state.turn < 12 || cities.filter((c) => c.buildings.includes('navalyard')).length >= 1 + Math.floor(cities.length / 4))) continue;
       if (BUILDINGS[id].upkeep > 0 && net < 3 && id !== 'market') continue;
       building = id;
       break;
@@ -136,7 +149,12 @@ function manageCities(state: GameState, p: Player): void {
       enqueue(state, p.id, city.id, { kind: 'building', id: building });
       continue;
     }
-    const rangedCount = garrison ? armyUnits(state, garrison).filter((u) => unitDef(u.def).ranged).length : 0;
+    // Coastal yards keep a modest fleet afloat.
+    if (!threatened && city.buildings.includes('navalyard') && fleetPower(state, p.id) < power * 0.25) {
+      const ship = bestShipFor(city);
+      if (ship && net > ship.upkeepGold && enqueue(state, p.id, city.id, { kind: 'unit', id: ship.id }).ok) continue;
+    }
+    const rangedCount = garrison ? armyUnits(state, garrison).filter((u) => isShooter(unitDef(u.def))).length : 0;
     const unit = bestUnitFor(city, rangedCount < gCount / 3);
     if (unit && (net > unit.upkeepGold || threatened || gCount === 0)) {
       enqueue(state, p.id, city.id, { kind: 'unit', id: unit.id });

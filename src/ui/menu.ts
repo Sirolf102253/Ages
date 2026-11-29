@@ -24,7 +24,7 @@ export const MAP_SIZES = [
   { name: 'Large', w: 54, h: 36 },
 ];
 
-const DIFFICULTY = ['Apprentice', 'Adept', 'Archmage'];
+const DIFFICULTY = ['Novice', 'Adept', 'Magus'];
 
 export function settingsModal(hooks: MenuHooks) {
   const body = h('div', { class: 'col', style: { gap: '12px' } });
@@ -35,8 +35,8 @@ export function settingsModal(hooks: MenuHooks) {
     body.appendChild(h('div', { class: 'sect-title' }, 'Controls'));
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.7' }, html: `
       <b>Left click</b> select · <b>Right click</b> move / attack · <b>Drag</b> or <b>WASD</b> pan · <b>Wheel</b> zoom<br>
-      <b>1 2 3</b> switch plane · <b>Tab</b> next army · <b>Enter</b> end turn · <b>F</b> found city · <b>Z</b> sleep<br>
-      <b>R</b> research · <b>B</b> spellbook · <b>Space</b> center on selection · <b>Esc</b> menu / cancel` }));
+      <b>1 2 3</b> switch world · <b>Tab</b> next army · <b>Enter</b> end turn · <b>F</b> found city · <b>Z</b> sleep<br>
+      <b>R</b> research · <b>B</b> grimoire · <b>Space</b> center on selection · <b>Esc</b> menu / cancel` }));
   };
   render();
   openModal('Settings', body, [{ label: 'Close', primary: true }], { width: '520px' });
@@ -96,13 +96,13 @@ function randomThreads(rng: () => number): Record<string, number> {
   return t;
 }
 
-const AI_NAMES = ['Morvaine', 'Grimhal Stonevein', 'Sylune', 'Pyrrhax', 'Ithelda', 'Corvane', 'Thessaly', 'Ondrak', 'Velis Moonthread', 'Kael Ashborn'];
+const AI_NAMES = ['Lord Ashcombe', 'Baroness von Steinhardt', 'Grand Duchess Irina', 'Professor Mortimer Crane', 'Neferkara', 'Dr. Septimus Holloway', 'Colonel Ezra Blackwood', 'Countess Valerie Moreau', 'Ithaqua Vale', 'Archduke Konrad Eisen'];
 
 export function newGameScreen(hooks: MenuHooks) {
   const cfg = {
-    name: 'Aurelian',
-    race: 'aldermen' as RaceId,
-    threads: { ember: 2, bloom: 2, gale: 1 } as Record<string, number>,
+    name: 'Lady Evelyn Ashgrove',
+    race: 'albion' as RaceId,
+    threads: { alchemy: 2, galvanism: 2, druidry: 1 } as Record<string, number>,
     rivals: 3,
     difficulty: 1 as 0 | 1 | 2,
     size: 1,
@@ -114,18 +114,18 @@ export function newGameScreen(hooks: MenuHooks) {
   const render = () => {
     clear(body);
     const left = h('div', { class: 'col', style: { gap: '12px' } });
-    left.appendChild(h('div', { class: 'field' }, h('label', null, 'Ascendant name'), (() => {
+    left.appendChild(h('div', { class: 'field' }, h('label', null, 'Your Luminary'), (() => {
       const inp = h('input', { type: 'text', value: cfg.name, maxlength: '24' }) as HTMLInputElement;
       inp.addEventListener('input', () => (cfg.name = inp.value));
       return inp;
     })()));
     const cards = h('div', { class: 'racecards' });
     for (const r of RACE_IDS) {
-      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; render(); } }, h('img', { src: portrait('ascendant', PLAYER_COLORS[cfg.color], r) }), h('div', null, RACES[r].name)));
+      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; render(); } }, h('img', { src: portrait('ascendant', PLAYER_COLORS[cfg.color], r) }), h('div', null, RACES[r].short)));
     }
-    left.appendChild(h('div', { class: 'field' }, h('label', null, 'Race'), cards));
+    left.appendChild(h('div', { class: 'field' }, h('label', null, 'Faction'), cards));
     const race = RACES[cfg.race];
-    left.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.5' } }, h('b', { style: { color: 'var(--text)' } }, `${race.name} of ${PLANES[race.plane].name}. `), race.description));
+    left.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.5' } }, h('b', { style: { color: 'var(--text)' } }, `${race.name} \u2014 ${PLANES[race.plane].name}. `), race.description));
     const used = Object.values(cfg.threads).reduce((a, b) => a + b, 0);
     const threads = h('div', { class: 'threads' });
     for (const th of PICK_THREADS) {
@@ -144,17 +144,17 @@ export function newGameScreen(hooks: MenuHooks) {
         ),
       );
     }
-    left.appendChild(h('div', { class: 'field' }, h('label', null, `Threads of magic — ${THREAD_POINTS - used} points left`), threads, h('div', { class: 'muted', style: { fontSize: '11px' } }, 'Points in a thread unlock higher-tier spells of that thread. Weave (planar) magic is open to all.')));
+    left.appendChild(h('div', { class: 'field' }, h('label', null, `Schools of the Arcana — ${THREAD_POINTS - used} points left`), threads, h('div', { class: 'muted', style: { fontSize: '11px' } }, 'Points in a school unlock its higher-tier rituals. Aetherics, the science of the Rending, is open to every Luminary.')));
 
     const right = h('div', { class: 'col', style: { gap: '12px' } });
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Banner colour'), h('div', { class: 'row' }, PLAYER_COLORS.map((col, i) => h('button', { class: `btn icon ${cfg.color === i ? 'active' : ''}`, style: { background: hex(col) }, onclick: () => { cfg.color = i; render(); } })))));
-    right.appendChild(h('div', { class: 'field' }, h('label', null, 'Rival Ascendants'), h('div', { class: 'seg' }, [1, 2, 3].map((n) => h('button', { class: `btn ${cfg.rivals === n ? 'active' : ''}`, onclick: () => { cfg.rivals = n; render(); } }, String(n))))));
+    right.appendChild(h('div', { class: 'field' }, h('label', null, 'Rival Luminaries'), h('div', { class: 'seg' }, [1, 2, 3].map((n) => h('button', { class: `btn ${cfg.rivals === n ? 'active' : ''}`, onclick: () => { cfg.rivals = n; render(); } }, String(n))))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Difficulty'), h('div', { class: 'seg' }, DIFFICULTY.map((d, i) => h('button', { class: `btn ${cfg.difficulty === i ? 'active' : ''}`, onclick: () => { cfg.difficulty = i as 0 | 1 | 2; render(); } }, d)))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'World size'), h('div', { class: 'seg' }, MAP_SIZES.map((s, i) => h('button', { class: `btn ${cfg.size === i ? 'active' : ''}`, onclick: () => { cfg.size = i; render(); } }, `${s.name}`)))));
     const seedInp = h('input', { type: 'number', value: String(cfg.seed), style: { flex: '1' } }) as HTMLInputElement;
     seedInp.addEventListener('input', () => (cfg.seed = Number(seedInp.value) || 1));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'World seed'), h('div', { class: 'row' }, seedInp, h('button', { class: 'btn', onclick: () => { cfg.seed = Math.floor(Math.random() * 1e6); render(); } }, 'Random'))));
-    right.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.55' } }, 'Three planes share one map. Seams link them; every 12 turns a Weave Tide closes some and tears open others. Conquer or outlast every rival Ascendant to win.'));
+    right.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.55' } }, 'The Surface, the Hollow Earth and the Aether share one map, joined by Rifts. Every three years an Aetheric Conjunction closes some Rifts and tears open others. Conquer or outlast every rival Luminary to win.'));
     body.appendChild(h('div', { class: 'grid2' }, left, right));
   };
   render();
@@ -170,14 +170,14 @@ export function newGameScreen(hooks: MenuHooks) {
     const pool = [...others].sort(() => rng() - 0.5);
     const names = [...AI_NAMES].sort(() => rng() - 0.5);
     const colors = PLAYER_COLORS.filter((_, i) => i !== cfg.color);
-    const players: NewGameOptions['players'] = [{ name: cfg.name || 'Ascendant', race: cfg.race, isAI: false, color: PLAYER_COLORS[cfg.color], threads: cfg.threads as Partial<Record<Thread, number>> }];
+    const players: NewGameOptions['players'] = [{ name: cfg.name || 'The Luminary', race: cfg.race, isAI: false, color: PLAYER_COLORS[cfg.color], threads: cfg.threads as Partial<Record<Thread, number>> }];
     for (let i = 0; i < cfg.rivals; i++) players.push({ name: names[i], race: pool[i % pool.length], isAI: true, color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
     const size = MAP_SIZES[cfg.size];
     m?.close();
     hooks.newGame({ seed: cfg.seed, width: size.w, height: size.h, difficulty: cfg.difficulty, players });
     return false;
   };
-  m = openModal('A New Ascendant Rises', body, [
+  m = openModal('Spring, 1899', body, [
     { label: 'Begin', primary: true, onClick: start },
     { label: 'Back' },
   ], { width: 'min(1000px, 94vw)' });
@@ -190,7 +190,8 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
     'div',
     { class: 'menu-box' },
     h('div', { class: 'logo' }, 'AGES'),
-    h('div', { class: 'logo-sub' }, 'THE UNWOVEN REALMS'),
+    h('div', { class: 'logo-sub' }, 'IRON & AETHER'),
+    h('div', { class: 'logo-tag' }, 'Being an account of the Rending of 1889, and of the Powers that rose after it'),
     latest
       ? h('button', { class: 'btn primary', onclick: () => { const st = loadGame(latest.slot); if (st) hooks.load(st); } }, icon(I.next), `Continue — ${latest.name}`)
       : null,
@@ -199,7 +200,7 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
     h('button', { class: 'btn', onclick: () => settingsModal(hooks) }, icon(I.menu), 'Settings'),
     navigator.userAgent.includes('Electron') ? h('button', { class: 'btn', onclick: () => window.close() }, icon(I.close), 'Quit') : null,
   );
-  const screen = h('div', { class: 'menu-screen' }, box, h('div', { class: 'menu-foot' }, 'A turn-based strategy game of sorcery, cities and planar war · v0.1'));
+  const screen = h('div', { class: 'menu-screen' }, box, h('div', { class: 'menu-foot' }, 'A turn-based strategy game of empire, sorcery and the outer dark · 1899 · v0.2'));
   host.appendChild(screen);
   return () => screen.remove();
 }

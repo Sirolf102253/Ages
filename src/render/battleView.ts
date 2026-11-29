@@ -9,7 +9,7 @@ import { hash2 } from '../core/rng';
 import { TERRAIN, type PlaneId } from '../core/data/terrain';
 import { SPELLS, THREAD_INFO } from '../core/data/spells';
 import type { Engine, SceneLook } from './engine';
-import { baseDisc, mat, unitFigure } from './models';
+import { baseDisc, mat, unitFigure, wakeRing } from './models';
 import { PropGeo } from './props';
 
 const FIG_SCALE = 2.1;
@@ -50,16 +50,16 @@ export class BattleView {
     this.center.set((c0.x + c1.x) / 2, 0, (c0.z + c1.z) / 2);
 
     // atmosphere
-    const bg = [0x9cbad6, 0x0c0706, 0x0d0820][plane];
+    const bg = [0xa9aeb2, 0x120706, 0x061418][plane];
     this.scene.background = new THREE.Color(bg);
     this.scene.fog = new THREE.Fog(bg, 30, 70);
-    const sun = new THREE.DirectionalLight([0xfff0d8, 0xffb890, 0xe8ecff][plane], [3.0, 1.4, 2.2][plane]);
+    const sun = new THREE.DirectionalLight([0xffe2b8, 0xff8a5a, 0xf0f4ff][plane], [3.0, 1.6, 2.2][plane]);
     sun.position.set(-8, 18, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
     sun.shadow.bias = -0.0005;
-    this.scene.add(sun, new THREE.HemisphereLight([0xc4dcff, 0x8a6ab0, 0xa898ff][plane], [0x4a5a30, 0x4a2a14, 0x302060][plane], [1.1, 1.4, 1.0][plane]));
+    this.scene.add(sun, new THREE.HemisphereLight([0xc8d4e0, 0xb05a48, 0x8ae8d8][plane], [0x4a4a30, 0x2a1a30, 0x40285a][plane], [1.1, 1.3, 1.0][plane]));
 
     // ground around the field
     const groundCol = new THREE.Color(terr.color).multiplyScalar(plane === 1 ? 0.55 : 0.7);
@@ -79,12 +79,13 @@ export class BattleView {
     for (let i = 0; i < grid.size; i++) {
       const w = this.tileWorld(i);
       const t = b.tiles[i];
-      const lift = t.kind === 'hazard' ? -0.08 : 0;
+      const lift = t.kind === 'hazard' ? -0.08 : t.kind === 'water' ? -0.16 : 0;
       m.makeTranslation(w.x, lift + (hash2(i, 3) - 0.5) * 0.04, w.z);
       this.tiles.setMatrixAt(i, m);
       const base = new THREE.Color(terr.color).lerp(new THREE.Color(terr.color2), hash2(i, 9));
       if (t.kind === 'rough') base.multiplyScalar(0.85);
       if (t.kind === 'hazard') base.setHex(0xff5a18);
+      if (t.kind === 'water') base.setHex(0x2a6a86).lerp(new THREE.Color(0x1e4f6a), hash2(i, 11));
       this.tileBase.push(base);
       this.tiles.setColorAt(i, base);
     }
@@ -125,11 +126,11 @@ export class BattleView {
     const b = this.b;
     const pick = (deco: string): (() => THREE.BufferGeometry) | null => {
       switch (deco) {
-        case 'trees': return b.plane === 2 ? PropGeo.aethertree : PropGeo.pine;
+        case 'trees': return b.plane === 2 ? PropGeo.coral : PropGeo.pine;
         case 'rocks': return PropGeo.boulder;
         case 'crystals': return PropGeo.crystal;
         case 'fungi': return PropGeo.mushroom;
-        case 'spires': return PropGeo.spire;
+        case 'spires': return PropGeo.monolith;
         case 'reeds': return PropGeo.reed;
         case 'dunes': return PropGeo.rock;
         default: return null;
@@ -143,10 +144,10 @@ export class BattleView {
       if (!g) continue;
       const n = t.kind === 'block' ? 3 : 2;
       for (let k = 0; k < n; k++) {
-        const color = t.deco === 'crystals' ? 0x80d0ff : t.deco === 'fungi' ? [0xb070ff, 0x60d0ff, 0xff70c0][k % 3] : t.deco === 'trees' && b.plane === 2 ? 0x70f0e0 : t.deco === 'spires' ? 0x8a80c0 : 0xffffff;
+        const color = t.deco === 'crystals' ? 0x80d0ff : t.deco === 'fungi' ? [0xb070ff, 0x60d0ff, 0xff70c0][k % 3] : t.deco === 'trees' && b.plane === 2 ? 0x4affc8 : t.deco === 'spires' ? 0x3a3a46 : 0xffffff;
         const material = glowy.has(t.deco) || (t.deco === 'trees' && b.plane === 2)
           ? mat(color, { emissive: color, ei: 0.6, rough: 0.4 })
-          : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, color: t.deco === 'rocks' ? [0x8a857c, 0x4a3a34, 0x6d6a8f][b.plane] : 0xffffff });
+          : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, color: t.deco === 'rocks' ? [0x8a857c, 0x4a3a34, 0x4a4a58][b.plane] : t.deco === 'spires' ? 0x3a3a46 : 0xffffff });
         const mesh = new THREE.Mesh(g(), material);
         const w = this.tileWorld(i);
         const ang = hash2(i, k) * Math.PI * 2;
@@ -162,8 +163,8 @@ export class BattleView {
   }
 
   private buildScenery(plane: PlaneId) {
-    const geo = plane === 0 ? PropGeo.pine() : plane === 1 ? PropGeo.stalagmite() : PropGeo.spire();
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, color: plane === 2 ? 0x7a70b0 : 0xffffff });
+    const geo = plane === 0 ? PropGeo.pine() : plane === 1 ? PropGeo.stalagmite() : PropGeo.monolith();
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, color: plane === 2 ? 0x34343e : 0xffffff });
     const count = 70;
     const inst = new THREE.InstancedMesh(geo, material, count);
     const m = new THREE.Matrix4();
@@ -189,9 +190,10 @@ export class BattleView {
     const root = new THREE.Group();
     const fig = unitFigure(u.def, owner, race);
     fig.scale.multiplyScalar(FIG_SCALE);
-    const base = baseDisc(owner, 0.5);
+    const base = fig.userData.naval ? wakeRing(owner, 0.75) : baseDisc(owner, 0.5);
     root.add(base, fig);
     root.position.copy(this.tileWorld(u.pos));
+    if (fig.userData.naval) root.position.y = -0.12;
     root.rotation.y = u.side === 0 ? Math.PI / 2 : -Math.PI / 2;
     this.scene.add(root);
     const hp = document.createElement('div');
@@ -315,7 +317,7 @@ export class BattleView {
             o.root.rotation.y = Math.atan2(dx, dz);
             await this.tween(0.16 * sp, (k) => {
               o.root.position.lerpVectors(from, to, k);
-              o.root.position.y = Math.sin(k * Math.PI) * 0.12;
+              o.root.position.y = o.fig.userData.naval ? -0.12 : Math.sin(k * Math.PI) * 0.12;
             });
             prev = to;
           }
@@ -342,8 +344,9 @@ export class BattleView {
         case 'ranged': {
           const from = this.unitPos(fx.uid).setY(0.9);
           const to = this.unitPos(fx.target).setY(0.8);
-          const color = fx.kind === 'fire' ? 0xff7a2a : fx.kind === 'magic' ? 0xc9a4ff : fx.kind === 'light' ? 0xbff6ff : fx.kind === 'stone' ? 0x8a8070 : 0xf0e0b0;
-          const glow = fx.kind === 'fire' || fx.kind === 'magic' || fx.kind === 'light';
+          const KIND_COLOR: Record<string, number> = { fire: 0xff7a2a, magic: 0xc9a4ff, light: 0xffe8a0, lightning: 0xa8d8ff, vril: 0x4ff0d0, eldritch: 0x6aff9a, bullet: 0xffd070, shell: 0x2a2a2a, grenade: 0x3a4030, stone: 0x8a8070, arrow: 0xf0e0b0 };
+          const color = KIND_COLOR[fx.kind] ?? 0xf0e0b0;
+          const glow = ['fire', 'magic', 'light', 'lightning', 'vril', 'eldritch', 'bullet'].includes(fx.kind);
           const proj = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.14 : 0.07, 8, 6), glow ? new THREE.MeshBasicMaterial({ color }) : mat(color));
           if (glow) (proj.material as THREE.MeshBasicMaterial).color.multiplyScalar(3);
           this.scene.add(proj);

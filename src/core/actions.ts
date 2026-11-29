@@ -5,13 +5,13 @@
 import { BUILDINGS } from './data/buildings';
 import type { PlaneId } from './data/terrain';
 import { PLANE_IDS } from './data/terrain';
-import { SPELLS, threadRequirement, type SpellDef } from './data/spells';
+import { SPELLS, THREAD_INFO, UNIVERSAL_THREAD, threadRequirement, type SpellDef } from './data/spells';
 import { hasAbility, unitDef } from './data/units';
 import { buildingProblem, createCity, itemCost, settleProblem, unitProblem } from './cities';
 import { inDomain, rushCost } from './economy';
 import { applyBattleOutcome, makeEngagement, resolveSharedTile, visitSite, type Engagement } from './engagement';
-import { armyTerrainCost, canUnitStand, findPath } from './movement';
-import { armyAt, armyMoves, armyOfUnit, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, seamAt, seamOtherPlane, terrainAt } from './state';
+import { armyTerrainCost, canUnitStand, findPath, isFleet } from './movement';
+import { armyDefs, armyAt, armyMoves, armyOfUnit, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, seamAt, seamOtherPlane, terrainAt } from './state';
 import type { Army, GameState, QueueItem } from './types';
 import { MAX_STACK } from './types';
 import { updateVision } from './vision';
@@ -58,9 +58,15 @@ function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: nu
     if (grid.distance(army.tile, tile) !== 1) return { steps, stop: 'blocked', armyId };
     if (armyMoves(state, army) <= 0) return { steps, stop: 'noMoves', armyId };
     const cost = armyTerrainCost(state, army, army.plane, tile);
-    if (cost == null) return { steps, stop: 'blocked', armyId };
+    const hostile = isHostile(state, army.owner, army.plane, tile);
+    if (cost == null) {
+      // Ships can't go ashore, but may bombard defenders on an adjacent shore hex.
+      const bombard = hostile && isFleet(armyDefs(state, army)) && !!armyAt(state, army.plane, tile);
+      if (!bombard) return { steps, stop: 'blocked', armyId };
+      return { steps, stop: 'engage', engagement: makeEngagement(state, army, army.plane, tile), armyId };
+    }
 
-    if (isHostile(state, army.owner, army.plane, tile)) {
+    if (hostile) {
       const defender = armyAt(state, army.plane, tile);
       const city = cityAt(state, army.plane, tile);
       if (!defender && city) {
@@ -144,8 +150,8 @@ export function enterSeam(state: GameState, armyId: number): MoveResult | Action
   const army = state.armies[armyId];
   if (!army) return fail('No such army');
   const seam = seamAt(state, army.plane, army.tile);
-  if (!seam) return fail('There is no Seam here');
-  if (army.crossedTurn === state.turn) return fail('This army already crossed a Seam this turn');
+  if (!seam) return fail('There is no Rift here');
+  if (army.crossedTurn === state.turn) return fail('This army already crossed a Rift this turn');
   if (armyMoves(state, army) <= 0) return fail('No movement left');
   const to = seamOtherPlane(seam, army.plane);
   return shiftPlane(state, army, to, 4);
@@ -186,12 +192,12 @@ export function foundCity(state: GameState, armyId: number): ActionResult<number
   const army = state.armies[armyId];
   if (!army) return fail('No such army');
   const settlerId = army.units.find((u) => hasAbility(unitDef(state.units[u].def), 'settler'));
-  if (settlerId == null) return fail('No settlers in this army');
+  if (settlerId == null) return fail('No colonists in this army');
   const prob = settleProblem(state, army.plane, army.tile);
   if (prob) return fail(prob);
   const settler = state.units[settlerId];
   const race = unitDef(settler.def).race;
-  if (race === 'monster' || race === 'summon' || race === 'any') return fail('These settlers cannot found a city');
+  if (race === 'monster' || race === 'summon' || race === 'any' || race === 'navy') return fail('These colonists cannot found a city');
   const plane = army.plane;
   const tile = army.tile;
   removeUnit(state, settlerId);
@@ -255,8 +261,8 @@ export function researchProblem(state: GameState, pid: number, spellId: string):
   const s = SPELLS[spellId];
   if (!s) return 'Unknown spell';
   if (p.knownSpells.includes(spellId)) return 'Already known';
-  if (s.thread !== 'weave' && p.threads[s.thread] < threadRequirement(s.tier)) return `Requires ${threadRequirement(s.tier)} points in ${s.thread}`;
-  if (s.thread !== 'weave' && p.threads[s.thread] === 0) return `You have no affinity for ${s.thread}`;
+  if (s.thread !== UNIVERSAL_THREAD && p.threads[s.thread] < threadRequirement(s.tier)) return `Requires ${threadRequirement(s.tier)} points in ${THREAD_INFO[s.thread].name}`;
+  if (s.thread !== UNIVERSAL_THREAD && p.threads[s.thread] === 0) return `You have no aptitude for ${THREAD_INFO[s.thread].name}`;
   return null;
 }
 
@@ -293,8 +299,8 @@ export function strategicCastProblem(state: GameState, pid: number, spellId: str
   const s = SPELLS[spellId];
   if (!s || s.kind !== 'strategic') return 'Not a strategic spell';
   if (!p.knownSpells.includes(spellId)) return 'Spell not known';
-  if (p.ascendantId == null) return 'Your Ascendant is unbound';
-  if (p.mana < s.mana) return 'Not enough mana';
+  if (p.ascendantId == null) return 'Your Luminary is unbound';
+  if (p.mana < s.mana) return 'Not enough aether';
   if (p.castingLeft < s.mana) return 'Casting skill exhausted this turn';
   if (s.stTarget === 'ownArmy') {
     const a = target.armyId != null ? state.armies[target.armyId] : undefined;
@@ -379,7 +385,7 @@ export function castStrategic(state: GameState, pid: number, spellId: string, ta
 export function disbandUnit(state: GameState, pid: number, unitId: number): ActionResult {
   const u = state.units[unitId];
   if (!u || u.owner !== pid) return fail('Not your unit');
-  if (hasAbility(unitDef(u.def), 'ascendant')) return fail('You cannot disband your Ascendant');
+  if (hasAbility(unitDef(u.def), 'ascendant')) return fail('You cannot disband your Luminary');
   removeUnit(state, unitId);
   return { ok: true };
 }

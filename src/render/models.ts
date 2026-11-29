@@ -1,13 +1,14 @@
 /**
  * Procedural models. Units are stylised "miniatures" assembled from simple
- * shapes according to their ModelSpec; cities follow each race's architecture.
- * Parts are merged per material so each model costs only a few draw calls.
- * Replacing these with authored glTF models later only touches this file.
+ * shapes according to their ModelSpec; cities follow each faction's
+ * architecture. Parts are merged per material so each model costs only a few
+ * draw calls. Replacing these with authored glTF models later only touches
+ * this file.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash2 } from '../core/rng';
-import { RACES, type RaceId } from '../core/data/races';
+import { RACES, type Headgear, type RaceId } from '../core/data/races';
 import { cityTier } from '../core/data/buildings';
 import { THREAD_INFO } from '../core/data/spells';
 import { unitDef, type ModelSpec } from '../core/data/units';
@@ -35,6 +36,8 @@ export function mat(color: number, o: { emissive?: number; ei?: number; metal?: 
   }
   return m;
 }
+
+const glowMat = (c: number, ei = 2.2) => mat(c, { emissive: c, ei });
 
 class Builder {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -78,11 +81,16 @@ const G = {
   cyl: (rt: number, rb: number, h: number, s = 7) => new THREE.CylinderGeometry(rt, rb, h, s),
   cone: (r: number, h: number, s = 7) => new THREE.ConeGeometry(r, h, s),
   sph: (r: number, w = 8, h = 6) => new THREE.SphereGeometry(r, w, h),
+  dome: (r: number, w = 8) => new THREE.SphereGeometry(r, w, 4, 0, Math.PI * 2, 0, Math.PI / 2),
   ico: (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d),
   oct: (r: number) => new THREE.OctahedronGeometry(r, 0),
   tor: (r: number, t: number, a = Math.PI * 2) => new THREE.TorusGeometry(r, t, 5, 12, a),
   dode: (r: number) => new THREE.DodecahedronGeometry(r, 0),
 };
+
+const WOOD = 0x5a3e28;
+const IRON = 0x3a3c40;
+const BRASS = 0xc8a050;
 
 // ───────────────────────── unit figures ─────────────────────────
 
@@ -101,114 +109,181 @@ interface FigureCtx {
 function weapon(c: FigureCtx, x: number, y: number, z: number, s = 1) {
   const { b } = c;
   switch (c.spec.weapon) {
+    case 'rifle':
+      b.add(G.box(0.022 * s, 0.022 * s, 0.32 * s), mat(WOOD), x, y + 0.06 * s, z + 0.04 * s, -0.9);
+      b.add(G.cyl(0.006 * s, 0.006 * s, 0.14 * s, 4), mat(IRON, { metal: 0.6 }), x, y + 0.17 * s, z + 0.12 * s, 0.67);
+      b.add(G.cone(0.006 * s, 0.07 * s, 3), mat(0xd0d0d0, { metal: 0.8 }), x, y + 0.23 * s, z + 0.17 * s, 0.67);
+      break;
     case 'sword':
-      b.add(G.box(0.025 * s, 0.26 * s, 0.012 * s), c.metal, x, y + 0.1 * s, z, 0.2);
-      b.add(G.box(0.08 * s, 0.018 * s, 0.02 * s), c.trim, x, y - 0.03 * s, z);
+      b.add(G.box(0.022 * s, 0.24 * s, 0.01 * s), c.metal, x, y + 0.1 * s, z, 0.3);
+      b.add(G.box(0.07 * s, 0.015 * s, 0.02 * s), mat(BRASS, { metal: 0.6 }), x, y - 0.02 * s, z);
       break;
     case 'spear':
     case 'lance':
-      b.add(G.cyl(0.01 * s, 0.01 * s, 0.62 * s, 4), mat(0x6a4a2a), x, y + 0.1 * s, z, c.spec.weapon === 'lance' ? 1.1 : 0.12);
-      b.add(G.cone(0.025 * s, 0.09 * s, 4), c.metal, x, y + 0.44 * s, z + (c.spec.weapon === 'lance' ? 0.27 : 0.04) * s, c.spec.weapon === 'lance' ? 1.1 : 0.12);
+      b.add(G.cyl(0.01 * s, 0.01 * s, 0.62 * s, 4), mat(WOOD), x, y + 0.1 * s, z, c.spec.weapon === 'lance' ? 1.1 : 0.12);
+      b.add(G.cone(0.022 * s, 0.09 * s, 4), c.glow ?? c.metal, x, y + 0.44 * s, z + (c.spec.weapon === 'lance' ? 0.27 : 0.04) * s, c.spec.weapon === 'lance' ? 1.1 : 0.12);
+      if (c.spec.weapon === 'lance') b.add(G.box(0.002, 0.04 * s, 0.06 * s), c.ownerMat, x, y + 0.36 * s, z + 0.2 * s, 1.1);
       break;
     case 'axe':
-      b.add(G.cyl(0.012 * s, 0.012 * s, 0.32 * s, 4), mat(0x6a4a2a), x, y + 0.06 * s, z, 0.15);
-      b.add(G.box(0.1 * s, 0.08 * s, 0.015 * s), c.metal, x + 0.04 * s, y + 0.2 * s, z + 0.02 * s, 0.15);
+      b.add(G.cyl(0.012 * s, 0.012 * s, 0.3 * s, 4), mat(WOOD), x, y + 0.06 * s, z, 0.15);
+      b.add(G.box(0.09 * s, 0.07 * s, 0.015 * s), c.metal, x + 0.035 * s, y + 0.19 * s, z + 0.02 * s, 0.15);
       break;
     case 'hammer':
-      b.add(G.cyl(0.012 * s, 0.012 * s, 0.34 * s, 4), mat(0x5a3a2a), x, y + 0.06 * s, z, 0.1);
-      b.add(G.box(0.12 * s, 0.07 * s, 0.07 * s), c.metal, x, y + 0.22 * s, z + 0.02 * s, 0.1);
+      b.add(G.cyl(0.012 * s, 0.012 * s, 0.3 * s, 4), mat(WOOD), x, y + 0.06 * s, z, 0.1);
+      b.add(G.box(0.1 * s, 0.06 * s, 0.06 * s), c.metal, x, y + 0.2 * s, z + 0.02 * s, 0.1);
       break;
     case 'bow':
-      b.add(G.tor(0.15 * s, 0.01 * s, Math.PI), mat(0x6a4a2a), x, y + 0.08 * s, z + 0.03 * s, 0, Math.PI / 2, Math.PI / 2);
-      break;
-    case 'crossbow':
-      b.add(G.box(0.03 * s, 0.03 * s, 0.2 * s), mat(0x5a3a2a), x - 0.05 * s, y + 0.02 * s, z + 0.08 * s);
-      b.add(G.box(0.2 * s, 0.02 * s, 0.02 * s), c.metal, x - 0.05 * s, y + 0.02 * s, z + 0.16 * s);
+      // A vertical D-shaped bow held at the side, string toward the archer.
+      b.add(G.tor(0.11 * s, 0.008 * s, Math.PI), mat(BRASS, { metal: 0.5 }), x, y + 0.1 * s, z, 0, -Math.PI / 2, -Math.PI / 2);
+      b.add(G.box(0.003 * s, 0.22 * s, 0.003 * s), mat(0xe0e0d0), x, y + 0.1 * s, z);
       break;
     case 'staff':
-      b.add(G.cyl(0.012 * s, 0.014 * s, 0.56 * s, 5), mat(0x4a3424), x, y + 0.12 * s, z);
-      b.add(G.ico(0.045 * s, 0), c.glow ?? c.trim, x, y + 0.42 * s, z);
+      b.add(G.cyl(0.011 * s, 0.013 * s, 0.54 * s, 5), mat(0x2a2018), x, y + 0.12 * s, z);
+      b.add(G.ico(0.04 * s, 0), c.glow ?? c.trim, x, y + 0.41 * s, z);
       break;
   }
 }
 
-/** A standing humanoid at origin, ~0.42 tall at s = 1. */
-function humanoid(c: FigureCtx, s = 1, opts: { robe?: boolean; armored?: boolean; noWeapon?: boolean } = {}) {
+function headgear(c: FigureCtx, kind: Headgear | undefined, headY: number, s: number) {
+  const { b } = c;
+  switch (kind) {
+    case 'pith':
+      b.add(G.dome(0.06 * s), mat(0xd8c8a0), 0, headY + 0.015 * s, 0, 0, 0, 0, 1, 1.15, 1.1);
+      b.add(G.cyl(0.08 * s, 0.08 * s, 0.008 * s, 10), mat(0xd8c8a0), 0, headY + 0.015 * s, 0.005 * s);
+      break;
+    case 'shako':
+      b.add(G.cyl(0.05 * s, 0.045 * s, 0.08 * s, 8), mat(0x1a1a1a), 0, headY + 0.06 * s, 0);
+      b.add(G.box(0.07 * s, 0.006 * s, 0.035 * s), mat(0x1a1a1a), 0, headY + 0.025 * s, 0.045 * s);
+      b.add(G.sph(0.013 * s, 5, 4), c.ownerMat, 0, headY + 0.105 * s, 0.03 * s);
+      break;
+    case 'busby':
+      b.add(G.cyl(0.055 * s, 0.05 * s, 0.1 * s, 8), mat(0x141414, { rough: 1 }), 0, headY + 0.06 * s, 0);
+      b.add(G.cone(0.01 * s, 0.05 * s, 4), mat(0xf0f0f0), 0.03 * s, headY + 0.12 * s, 0);
+      break;
+    case 'pickelhaube':
+      b.add(G.dome(0.058 * s), mat(0x1a1a1a, { rough: 0.4 }), 0, headY + 0.015 * s, 0, 0, 0, 0, 1, 1.2, 1.1);
+      b.add(G.cone(0.012 * s, 0.05 * s, 6), mat(BRASS, { metal: 0.8, rough: 0.3 }), 0, headY + 0.1 * s, 0);
+      b.add(G.box(0.05 * s, 0.006 * s, 0.03 * s), mat(0x1a1a1a), 0, headY + 0.01 * s, 0.05 * s);
+      break;
+    case 'stahlhelm':
+      b.add(G.dome(0.062 * s), mat(0x5a6052, { rough: 0.5, metal: 0.3 }), 0, headY + 0.005 * s, 0, 0, 0, 0, 1, 1.1, 1.1);
+      b.add(G.cyl(0.07 * s, 0.075 * s, 0.025 * s, 10), mat(0x5a6052, { rough: 0.5, metal: 0.3 }), 0, headY, -0.005 * s);
+      break;
+    case 'papakha':
+      b.add(G.cyl(0.058 * s, 0.055 * s, 0.075 * s, 9), mat(0x4a4038, { rough: 1 }), 0, headY + 0.045 * s, 0);
+      b.add(G.cyl(0.04 * s, 0.04 * s, 0.01 * s, 9), c.ownerMat, 0, headY + 0.085 * s, 0);
+      break;
+    case 'tophat':
+      b.add(G.cyl(0.042 * s, 0.045 * s, 0.1 * s, 10), mat(0x141418, { rough: 0.35 }), 0, headY + 0.08 * s, 0);
+      b.add(G.cyl(0.075 * s, 0.075 * s, 0.008 * s, 12), mat(0x141418, { rough: 0.35 }), 0, headY + 0.032 * s, 0);
+      b.add(G.cyl(0.046 * s, 0.046 * s, 0.015 * s, 10), c.ownerMat, 0, headY + 0.045 * s, 0);
+      break;
+    case 'hood':
+      b.add(G.cone(0.075 * s, 0.15 * s, 7), c.body, 0, headY + 0.03 * s, -0.01 * s);
+      b.add(G.sph(0.04 * s, 6, 5), mat(0x050505), 0, headY - 0.005 * s, 0.025 * s);
+      if (c.glow) for (const x of [-0.015, 0.015]) b.add(G.sph(0.008 * s, 4, 3), c.glow, x * s, headY + 0.005 * s, 0.055 * s);
+      break;
+    case 'nemes':
+      b.add(G.dome(0.062 * s), mat(BRASS, { metal: 0.6, rough: 0.35 }), 0, headY + 0.01 * s, 0, 0, 0, 0, 1, 1, 1.1);
+      for (const x of [-1, 1]) b.add(G.box(0.03 * s, 0.11 * s, 0.025 * s), mat(0x2a5ab0), x * 0.055 * s, headY - 0.04 * s, 0.01 * s);
+      b.add(G.box(0.08 * s, 0.1 * s, 0.03 * s), mat(BRASS, { metal: 0.6 }), 0, headY - 0.04 * s, -0.045 * s);
+      break;
+    case 'crest':
+      b.add(G.dome(0.06 * s), c.metal, 0, headY + 0.012 * s, 0, 0, 0, 0, 1, 1.2, 1.15);
+      b.add(G.box(0.012 * s, 0.09 * s, 0.11 * s), c.glow ?? c.trim, 0, headY + 0.08 * s, -0.01 * s);
+      break;
+    default:
+      break;
+  }
+}
+
+/** A standing humanoid at origin, ~0.42 tall at s = 1, facing +z. */
+function humanoid(c: FigureCtx, s = 1, opts: { robe?: boolean; noWeapon?: boolean; hat?: Headgear; coat?: boolean; skinHead?: THREE.Material } = {}) {
   const { b, spec } = c;
   const legH = 0.15 * s;
   if (opts.robe) {
-    b.add(G.cyl(0.07 * s, 0.11 * s, 0.24 * s, 7), c.body, 0, 0.12 * s, 0);
-    b.add(G.cyl(0.075 * s, 0.075 * s, 0.03 * s, 7), c.ownerMat, 0, 0.2 * s, 0);
+    b.add(G.cyl(0.065 * s, 0.1 * s, 0.24 * s, 8), c.body, 0, 0.12 * s, 0);
   } else {
     b.add(G.box(0.05 * s, legH, 0.06 * s), c.trim, -0.035 * s, legH / 2, 0);
     b.add(G.box(0.05 * s, legH, 0.06 * s), c.trim, 0.035 * s, legH / 2, 0);
+    b.add(G.box(0.055 * s, 0.04 * s, 0.07 * s), mat(0x1a1410), -0.035 * s, 0.02 * s, 0.005 * s);
+    b.add(G.box(0.055 * s, 0.04 * s, 0.07 * s), mat(0x1a1410), 0.035 * s, 0.02 * s, 0.005 * s);
+    if (opts.coat) b.add(G.cyl(0.07 * s, 0.085 * s, 0.1 * s, 8), c.body, 0, legH + 0.0 * s, 0);
   }
   const torsoY = opts.robe ? 0.26 * s : legH + 0.07 * s;
-  b.add(G.box(0.13 * s, 0.15 * s, 0.08 * s), opts.armored ? c.metal : c.body, 0, torsoY, 0);
-  b.add(G.box(0.135 * s, 0.035 * s, 0.085 * s), c.ownerMat, 0, torsoY - 0.05 * s, 0);
+  b.add(G.box(0.13 * s, 0.15 * s, 0.08 * s), c.body, 0, torsoY, 0);
+  // cross belt / sash in owner colour
+  b.add(G.box(0.02 * s, 0.17 * s, 0.085 * s), c.ownerMat, 0, torsoY, 0, 0, 0, 0.6);
+  b.add(G.box(0.135 * s, 0.022 * s, 0.085 * s), mat(0x2a2018), 0, torsoY - 0.06 * s, 0);
   // arms
   b.add(G.box(0.035 * s, 0.13 * s, 0.04 * s), c.body, -0.085 * s, torsoY - 0.01 * s, 0.01 * s, 0, 0, 0.12);
   b.add(G.box(0.035 * s, 0.13 * s, 0.04 * s), c.body, 0.085 * s, torsoY - 0.01 * s, 0.02 * s, -0.5, 0, -0.1);
   // head
   const headY = torsoY + 0.12 * s;
-  b.add(G.sph(0.05 * s, 7, 5), c.skin, 0, headY, 0);
-  if (opts.armored) b.add(G.sph(0.056 * s, 7, 4).scale(1, 0.8, 1), c.metal, 0, headY + 0.015 * s, 0);
-  if (opts.robe) b.add(G.cone(0.065 * s, 0.11 * s, 6), c.body, 0, headY + 0.05 * s, -0.005 * s);
-  if (spec.antlers) {
-    for (const side of [-1, 1]) {
-      b.add(G.cyl(0.006 * s, 0.008 * s, 0.1 * s, 3), mat(0xd8c8a0), side * 0.035 * s, headY + 0.08 * s, 0, 0, 0, side * -0.5);
-      b.add(G.cyl(0.005 * s, 0.006 * s, 0.06 * s, 3), mat(0xd8c8a0), side * 0.06 * s, headY + 0.11 * s, 0.01 * s, 0, 0, side * 0.4);
-    }
-  }
+  b.add(G.sph(0.048 * s, 7, 5), opts.skinHead ?? c.skin, 0, headY, 0);
+  headgear(c, opts.hat ?? spec.hat, headY, s);
   if (spec.horns) for (const side of [-1, 1]) b.add(G.cone(0.015 * s, 0.07 * s, 4), mat(0x2a2020), side * 0.04 * s, headY + 0.05 * s, 0, 0, 0, side * -0.6);
-  if (spec.tail) b.add(G.cone(0.03 * s, 0.18 * s, 5), c.skin, 0, legH, -0.08 * s, -2.2);
-  if (spec.wings === 'moth') {
-    const wm = mat(RACES.lumari.palette.accent, { emissive: RACES.lumari.palette.accent, ei: 0.4, opacity: 0.7 });
-    for (const side of [-1, 1]) b.add(G.sph(0.11 * s, 6, 4).scale(1, 1.3, 0.12), wm, side * 0.1 * s, torsoY + 0.05 * s, -0.06 * s, 0, side * 0.5, side * 0.4);
-  }
-  if (spec.shield) b.add(G.cyl(0.075 * s, 0.075 * s, 0.018 * s, 8), c.ownerMat, -0.11 * s, torsoY - 0.02 * s, 0.04 * s, Math.PI / 2, 0, 0.1);
+  if (spec.shield) b.add(G.cyl(0.07 * s, 0.07 * s, 0.016 * s, 8), c.ownerMat, -0.11 * s, torsoY - 0.02 * s, 0.04 * s, Math.PI / 2, 0, 0.1);
   if (!opts.noWeapon) weapon(c, 0.11 * s, torsoY - 0.08 * s, 0.05 * s, s);
 }
 
-function quadruped(c: FigureCtx, s: number, kind: 'horse' | 'stag' | 'hound' | 'beast' | 'gryphon' | 'drake', bodyMat: THREE.Material, accent: THREE.Material) {
+function quadruped(c: FigureCtx, s: number, kind: 'horse' | 'beast' | 'bear' | 'lion' | 'drake', bodyMat: THREE.Material, accent: THREE.Material) {
   const { b } = c;
-  const long = kind === 'horse' || kind === 'stag' || kind === 'drake' ? 1.2 : 1;
-  const legH = (kind === 'hound' || kind === 'beast' ? 0.1 : 0.15) * s;
-  b.add(G.box(0.12 * s, 0.11 * s, 0.26 * s * long), bodyMat, 0, legH + 0.05 * s, 0);
-  for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) b.add(G.box(0.035 * s, legH + 0.02 * s, 0.035 * s), bodyMat, lx * 0.045 * s, legH / 2, lz * 0.1 * s * long);
+  const long = kind === 'horse' || kind === 'drake' ? 1.2 : kind === 'bear' ? 1.05 : 1;
+  const legH = (kind === 'beast' ? 0.1 : kind === 'bear' ? 0.11 : 0.15) * s;
+  const bodyH = kind === 'bear' ? 0.15 : 0.11;
+  const bodyW = kind === 'bear' ? 0.16 : kind === 'lion' ? 0.13 : 0.12;
+  b.add(G.box(bodyW * s, bodyH * s, 0.26 * s * long), bodyMat, 0, legH + bodyH * 0.45 * s, 0);
+  for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) b.add(G.box(0.04 * s, legH + 0.02 * s, 0.04 * s), bodyMat, lx * (bodyW / 2.6) * s, legH / 2, lz * 0.1 * s * long);
   const neckZ = 0.14 * s * long;
   if (kind === 'drake') {
     b.add(G.cyl(0.03 * s, 0.05 * s, 0.22 * s, 5), bodyMat, 0, legH + 0.16 * s, neckZ + 0.03 * s, 0.6);
     b.add(G.box(0.07 * s, 0.06 * s, 0.13 * s), bodyMat, 0, legH + 0.26 * s, neckZ + 0.12 * s);
     b.add(G.cone(0.04 * s, 0.3 * s, 5), bodyMat, 0, legH + 0.04 * s, -0.27 * s, -1.9);
-  } else if (kind === 'hound' || kind === 'beast') {
-    // low, forward-thrust head with ears and a bushy tail
-    b.add(G.box(0.07 * s, 0.08 * s, 0.08 * s), bodyMat, 0, legH + 0.1 * s, neckZ + 0.02 * s, 0.9);
-    b.add(G.box(0.08 * s, 0.07 * s, 0.09 * s), bodyMat, 0, legH + 0.12 * s, neckZ + 0.08 * s);
-    b.add(G.box(0.045 * s, 0.04 * s, 0.07 * s), bodyMat, 0, legH + 0.1 * s, neckZ + 0.15 * s);
-    for (const side of [-1, 1]) b.add(G.cone(0.018 * s, 0.05 * s, 4), bodyMat, side * 0.025 * s, legH + 0.18 * s, neckZ + 0.06 * s);
-    b.add(G.cone(0.035 * s, 0.16 * s, 5), accent, 0, legH + 0.08 * s, -0.17 * s * long, -2.2);
+  } else if (kind === 'beast' || kind === 'bear') {
+    const hb = kind === 'bear' ? 1.25 : 1;
+    b.add(G.box(0.07 * s * hb, 0.08 * s * hb, 0.08 * s), bodyMat, 0, legH + 0.11 * s, neckZ + 0.02 * s, 0.9);
+    b.add(G.box(0.08 * s * hb, 0.07 * s * hb, 0.09 * s), bodyMat, 0, legH + 0.13 * s, neckZ + 0.08 * s);
+    b.add(G.box(0.045 * s * hb, 0.04 * s * hb, 0.07 * s), bodyMat, 0, legH + 0.11 * s, neckZ + 0.15 * s);
+    for (const side of [-1, 1]) b.add(kind === 'bear' ? G.sph(0.02 * s, 5, 4) : G.cone(0.018 * s, 0.05 * s, 4), bodyMat, side * 0.03 * s * hb, legH + 0.19 * s, neckZ + 0.06 * s);
+    if (kind === 'beast') b.add(G.cone(0.035 * s, 0.16 * s, 5), accent, 0, legH + 0.08 * s, -0.17 * s * long, -2.2);
+  } else if (kind === 'lion') {
+    b.add(G.sph(0.08 * s, 8, 6), accent, 0, legH + 0.17 * s, neckZ + 0.02 * s);
+    b.add(G.cone(0.02 * s, 0.14 * s, 4), bodyMat, 0, legH + 0.08 * s, -0.17 * s, -2.1);
   } else {
     b.add(G.box(0.06 * s, 0.13 * s, 0.07 * s), bodyMat, 0, legH + 0.14 * s, neckZ, 0.5);
     b.add(G.box(0.06 * s, 0.06 * s, 0.12 * s), bodyMat, 0, legH + 0.2 * s, neckZ + 0.06 * s);
     b.add(G.cone(0.02 * s, 0.12 * s, 4), accent, 0, legH + 0.08 * s, -0.15 * s * long, -2.0);
   }
-  if (kind === 'stag' || c.spec.antlers) {
+  if (c.spec.antlers) {
     for (const side of [-1, 1]) {
-      b.add(G.cyl(0.006 * s, 0.008 * s, 0.14 * s, 3), mat(0xe8dcc0), side * 0.03 * s, legH + 0.29 * s, neckZ + 0.02 * s, 0, 0, side * -0.4);
-      b.add(G.cyl(0.005 * s, 0.006 * s, 0.07 * s, 3), mat(0xe8dcc0), side * 0.065 * s, legH + 0.34 * s, neckZ + 0.04 * s, 0.3, 0, side * 0.5);
+      b.add(G.cyl(0.006 * s, 0.008 * s, 0.14 * s, 3), mat(0xe8dcc0), side * 0.03 * s, legH + 0.25 * s, neckZ + 0.06 * s, 0, 0, side * -0.4);
+      b.add(G.cyl(0.005 * s, 0.006 * s, 0.07 * s, 3), mat(0xe8dcc0), side * 0.065 * s, legH + 0.3 * s, neckZ + 0.08 * s, 0.3, 0, side * 0.5);
     }
   }
-  if (kind === 'gryphon' || kind === 'drake') {
+  if (kind === 'drake' || c.spec.wings === 'feather') {
     const wingMat = kind === 'drake' ? accent : mat(0xd8c8a0);
     for (const side of [-1, 1]) b.add(G.box(0.32 * s, 0.01 * s, 0.16 * s), wingMat, side * 0.2 * s, legH + 0.16 * s, -0.02 * s, 0, 0, side * 0.45);
   }
-  if (c.glow && (kind === 'hound' || kind === 'beast')) {
-    b.add(G.box(0.124 * s, 0.02 * s, 0.24 * s * long), c.glow, 0, legH + 0.1 * s, 0);
-  }
+  if (c.glow && kind === 'beast') b.add(G.box(0.124 * s, 0.02 * s, 0.24 * s * long), c.glow, 0, legH + 0.1 * s, 0);
   if (c.glow && kind === 'drake') {
     for (const x of [-0.02, 0.02]) b.add(G.sph(0.012 * s, 4, 3), c.glow, x, legH + 0.28 * s, neckZ + 0.18 * s);
     b.add(G.box(0.04 * s, 0.03 * s, 0.2 * s), c.glow, 0, legH + 0.115 * s, 0);
+  }
+}
+
+/** Bipedal saurian (raptor mount or tyrant lizard), facing +z. */
+function theropod(c: FigureCtx, s: number, bodyMat: THREE.Material, belly: THREE.Material) {
+  const { b } = c;
+  b.add(G.sph(0.09 * s, 8, 6), bodyMat, 0, 0.2 * s, 0, 0, 0, 0, 0.9, 0.85, 1.5);
+  b.add(G.cone(0.06 * s, 0.32 * s, 6), bodyMat, 0, 0.21 * s, -0.24 * s, -1.75);
+  b.add(G.box(0.05 * s, 0.07 * s, 0.07 * s), bodyMat, 0, 0.28 * s, 0.12 * s, 0.6);
+  b.add(G.box(0.07 * s, 0.07 * s, 0.13 * s), bodyMat, 0, 0.33 * s, 0.19 * s);
+  b.add(G.box(0.06 * s, 0.02 * s, 0.1 * s), belly, 0, 0.29 * s, 0.2 * s, -0.25);
+  for (const side of [-1, 1]) {
+    b.add(G.box(0.04 * s, 0.14 * s, 0.05 * s), bodyMat, side * 0.05 * s, 0.1 * s, -0.02 * s, 0.25);
+    b.add(G.box(0.045 * s, 0.02 * s, 0.07 * s), bodyMat, side * 0.05 * s, 0.01 * s, 0.02 * s);
+    b.add(G.box(0.012 * s, 0.05 * s, 0.015 * s), bodyMat, side * 0.04 * s, 0.2 * s, 0.11 * s, 0.6);
   }
 }
 
@@ -224,19 +299,20 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     trim: mat(spec.trim),
     metal: mat(spec.metal ?? 0xa0a0a8, { metal: 0.65, rough: 0.35 }),
     ownerMat: mat(owner, { rough: 0.5 }),
-    glow: spec.glow != null ? mat(spec.glow, { emissive: spec.glow, ei: 2.2 }) : null,
+    glow: spec.glow != null ? glowMat(spec.glow) : null,
   };
-  const s = 1;
   switch (spec.arch) {
     case 'infantry':
-      humanoid(c, s, { armored: !!spec.metal && spec.weapon !== 'none' });
+      humanoid(c, 1);
+      break;
+    case 'rifleman':
+      humanoid(c, 1, { coat: true });
       break;
     case 'archer':
-      humanoid(c, s, {});
-      if (c.glow && spec.weapon === 'none') b.add(G.ico(0.04, 0), c.glow, 0.11, 0.2, 0.08);
+      humanoid(c, 1);
       break;
     case 'mage':
-      humanoid(c, s, { robe: true });
+      humanoid(c, 1, { robe: true });
       break;
     case 'ascendant': {
       humanoid(c, 1.1, { robe: true });
@@ -246,8 +322,10 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     }
     case 'settler': {
       b.add(G.box(0.2, 0.08, 0.3), mat(0x7a5a3a), 0, 0.09, 0);
-      for (const [x, z] of [[-0.11, 0.1], [0.11, 0.1], [-0.11, -0.1], [0.11, -0.1]]) b.add(G.cyl(0.05, 0.05, 0.02, 8), mat(0x4a3a2a), x, 0.05, z, 0, 0, Math.PI / 2);
-      b.add(G.cyl(0.11, 0.11, 0.28, 8, ).scale(1, 1, 1), c.body, 0, 0.17, 0, Math.PI / 2, 0, 0);
+      for (const [x, z] of [[-0.11, 0.1], [0.11, 0.1], [-0.11, -0.1], [0.11, -0.1]]) b.add(G.cyl(0.05, 0.05, 0.02, 8), mat(0x3a2a1a), x, 0.05, z, 0, 0, Math.PI / 2);
+      b.add(G.cyl(0.11, 0.11, 0.28, 8, ), mat(0xe8e0c8), 0, 0.17, 0, Math.PI / 2, 0, 0);
+      b.add(G.box(0.012, 0.1, 0.012), mat(WOOD), 0.08, 0.3, -0.12);
+      b.add(G.box(0.08, 0.05, 0.004), c.ownerMat, 0.12, 0.33, -0.12);
       const fig = new Builder();
       humanoid({ ...c, b: fig }, 0.8, { noWeapon: true });
       b.merge(fig, 0, 0, 0.24);
@@ -255,22 +333,33 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     }
     case 'cavalry': {
       const mount = spec.mount ?? 'horse';
-      if (mount === 'moth') {
-        const wm = mat(RACES.lumari.palette.accent, { emissive: RACES.lumari.palette.accent, ei: 0.5, opacity: 0.75 });
-        b.add(G.sph(0.08, 7, 5).scale(1, 0.8, 1.8), mat(0x5a4a90), 0, 0.22, 0);
+      const rider = new Builder();
+      humanoid({ ...c, b: rider }, 0.8, {});
+      if (mount === 'raptor') {
+        theropod(c, 1, mat(0x5a7a4a), mat(0xc8c090));
+        b.add(G.box(0.1, 0.03, 0.12), c.ownerMat, 0, 0.29, 0);
+        b.merge(rider, 0, 0.19, -0.02);
+      } else if (mount === 'chariot') {
+        b.add(G.box(0.18, 0.08, 0.14), mat(BRASS, { metal: 0.6, rough: 0.35 }), 0, 0.1, -0.06);
+        for (const x of [-0.11, 0.11]) b.add(G.cyl(0.07, 0.07, 0.015, 10), mat(BRASS, { metal: 0.6 }), x, 0.07, -0.06, 0, 0, Math.PI / 2);
+        b.add(G.cyl(0.008, 0.008, 0.2, 4), mat(WOOD), 0, 0.08, 0.08, Math.PI / 2);
+        b.add(G.sph(0.08, 8, 6), mat(0x1e3a4a, { metal: 0.6, rough: 0.3 }), 0, 0.09, 0.22, 0, 0, 0, 1, 0.7, 1.3);
+        b.add(G.box(0.18, 0.005, 0.1), glowMat(0x5ab0ff, 1.2), 0, 0.12, 0.22);
+        b.merge(rider, 0, 0.1, -0.08);
+      } else if (mount === 'gaunt') {
+        const gm = mat(0x16161c, { rough: 0.4 });
+        b.add(G.box(0.09, 0.2, 0.06), gm, 0, 0.28, 0.02, 0.9);
+        b.add(G.sph(0.045, 6, 5), gm, 0, 0.34, 0.15);
         for (const side of [-1, 1]) {
-          b.add(G.sph(0.2, 7, 4).scale(1, 0.12, 0.8), wm, side * 0.2, 0.26, 0.02, 0, 0, side * 0.35);
+          b.add(G.box(0.34, 0.008, 0.18), gm, side * 0.22, 0.34, -0.02, 0, 0, side * 0.35);
+          b.add(G.cone(0.012, 0.06, 4), gm, side * 0.025, 0.38, 0.16, 0, 0, side * -0.5);
         }
-        const rider = new Builder();
-        humanoid({ ...c, b: rider }, 0.75, {});
-        b.merge(rider, 0, 0.22, 0);
+        b.merge(rider, 0, 0.2, -0.04);
       } else {
-        const bodyMat = mount === 'horse' ? mat(0x6a4a30) : mount === 'stag' ? mat(0xe8e0d0) : mount === 'gryphon' ? mat(0xb08a50) : mat(spec.body);
-        quadruped(c, 1, mount === 'hound' ? 'hound' : mount, bodyMat, c.ownerMat);
-        if (mount === 'horse') b.add(G.box(0.13, 0.06, 0.16), c.ownerMat, 0, 0.27, 0);
-        const rider = new Builder();
-        humanoid({ ...c, b: rider }, 0.8, { armored: !!spec.metal });
-        b.merge(rider, 0, 0.2, -0.02);
+        const bodyMat = mount === 'horse' ? mat(0x5a3a26) : mat(0x4a3424, { rough: 1 });
+        quadruped(c, 1, mount === 'bear' ? 'bear' : 'horse', bodyMat, mat(0x2a1e14));
+        b.add(G.box(0.13, 0.03, 0.14), c.ownerMat, 0, mount === 'bear' ? 0.3 : 0.27, 0);
+        b.merge(rider, 0, mount === 'bear' ? 0.23 : 0.2, -0.02);
       }
       break;
     }
@@ -279,7 +368,6 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     case 'flyer': {
       b.add(G.sph(0.08, 7, 5).scale(0.9, 0.8, 1.5), c.body, 0, 0.28, 0);
-      b.add(G.cone(0.03, 0.06, 4), mat(0xe0b040), 0, 0.3, 0.13, Math.PI / 2);
       for (const side of [-1, 1]) b.add(G.box(0.3, 0.01, 0.12), c.trim, side * 0.17, 0.3, 0, 0, 0, side * 0.3);
       if (c.glow) b.add(G.ico(0.05, 0), c.glow, 0, 0.36, 0);
       break;
@@ -291,69 +379,216 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       b.add(G.box(0.07, 0.2, 0.08), c.trim, -0.16, 0.2, 0);
       b.add(G.box(0.07, 0.2, 0.08), c.trim, 0.16, 0.2, 0);
       b.add(G.box(0.1, 0.08, 0.09), c.body, 0, 0.39, 0);
-      if (c.glow) b.add(G.oct(0.05), c.glow, 0, 0.25, 0.08);
+      if (c.glow) {
+        b.add(G.oct(0.05), c.glow, 0, 0.25, 0.08);
+        for (const x of [-0.025, 0.025]) b.add(G.box(0.015, 0.01, 0.01), c.glow, x, 0.4, 0.046);
+      }
       break;
     }
     case 'giant':
       humanoid(c, 1.3, { noWeapon: true });
-      b.add(G.dode(0.08), mat(0x8a8070), 0.15, 0.38, 0.06);
       break;
     case 'drake':
       quadruped(c, 1.1, 'drake', c.body, c.trim);
       break;
-    case 'whale': {
-      b.add(G.sph(0.16, 10, 7).scale(1, 0.75, 2.1), c.body, 0, 0.3, 0);
-      b.add(G.cone(0.1, 0.18, 4).scale(1.6, 0.3, 1), c.trim, 0, 0.32, -0.38, -Math.PI / 2);
-      for (const side of [-1, 1]) b.add(G.box(0.18, 0.015, 0.08), c.trim, side * 0.18, 0.26, 0.05, 0, 0, side * -0.3);
-      if (c.glow) for (let i = 0; i < 5; i++) b.add(G.sph(0.018, 5, 4), c.glow, (i % 2 ? 0.09 : -0.09), 0.36, 0.2 - i * 0.09);
-      break;
-    }
-    case 'treant': {
-      b.add(G.cyl(0.07, 0.1, 0.36, 6), c.body, 0, 0.2, 0);
-      for (const side of [-1, 1]) {
-        b.add(G.cyl(0.025, 0.04, 0.12, 4), c.body, side * 0.07, 0.04, 0.03, 0, 0, side * 0.6);
-        b.add(G.cyl(0.02, 0.035, 0.22, 4), c.body, side * 0.12, 0.3, 0, 0, 0, side * 1.0);
-      }
-      b.add(G.ico(0.17, 0).scale(1.2, 0.9, 1.2), c.trim, 0, 0.47, 0);
-      b.add(G.ico(0.1, 0), c.trim, 0.12, 0.42, 0.06);
-      if (c.glow) for (const [x, z] of [[-0.025, 0.07], [0.025, 0.07]]) b.add(G.sph(0.012, 4, 3), c.glow, x, 0.3, z);
-      break;
-    }
     case 'spider': {
       b.add(G.sph(0.09, 7, 5).scale(1, 0.8, 1.3), c.body, 0, 0.12, -0.06);
       b.add(G.sph(0.06, 7, 5), c.body, 0, 0.11, 0.08);
-      for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
-        b.add(G.cyl(0.008, 0.008, 0.2, 3), c.trim, side * 0.1, 0.12, 0.08 - i * 0.05, 0, 0, side * 1.0);
-      }
+      for (let i = 0; i < 4; i++) for (const side of [-1, 1]) b.add(G.cyl(0.008, 0.008, 0.2, 3), c.trim, side * 0.1, 0.12, 0.08 - i * 0.05, 0, 0, side * 1.0);
       if (c.glow) for (const x of [-0.02, 0.02]) b.add(G.sph(0.012, 4, 3), c.glow, x, 0.13, 0.13);
       break;
     }
     case 'skeleton':
-      humanoid({ ...c, skin: mat(spec.body), body: mat(spec.body), trim: mat(spec.trim) }, 0.95, { armored: false });
-      if (c.glow) for (const x of [-0.018, 0.018]) b.add(G.sph(0.01, 4, 3), c.glow, x, 0.38, 0.045);
+      humanoid({ ...c, skin: mat(spec.body), body: mat(spec.body), trim: mat(spec.trim) }, 0.95, {});
+      if (c.glow) for (const x of [-0.018, 0.018]) b.add(G.sph(0.01, 4, 3), c.glow, x, 0.37, 0.045);
       break;
     case 'elemental': {
       const gm = c.glow ?? c.body;
       b.add(G.ico(0.11, 0), gm, 0, 0.26, 0);
-      b.add(G.ico(0.07, 0), mat(spec.trim, { emissive: spec.trim, ei: 1.5 }), 0, 0.4, 0.02);
+      b.add(G.ico(0.07, 0), glowMat(spec.trim, 1.5), 0, 0.4, 0.02);
       b.add(G.ico(0.05, 0), gm, 0.08, 0.16, 0.03);
       b.add(G.ico(0.04, 0), gm, -0.07, 0.15, -0.02);
       break;
     }
     case 'wraith': {
-      const robe = mat(spec.body, { opacity: 0.8, emissive: spec.glow ?? 0, ei: 0.15 });
+      const robe = mat(spec.body, { opacity: 0.75, emissive: spec.glow ?? 0, ei: 0.2 });
       b.add(G.cone(0.12, 0.34, 7), robe, 0, 0.3, 0, Math.PI);
       b.add(G.sph(0.06, 7, 5), robe, 0, 0.46, 0);
       if (c.glow) for (const x of [-0.02, 0.02]) b.add(G.sph(0.012, 4, 3), c.glow, x, 0.46, 0.05);
       break;
     }
-    case 'engine': {
-      b.add(G.box(0.24, 0.14, 0.32), c.body, 0, 0.13, 0);
-      for (const [x, z] of [[-0.13, 0.1], [0.13, 0.1], [-0.13, -0.1], [0.13, -0.1]]) b.add(G.cyl(0.06, 0.06, 0.03, 8), c.metal, x, 0.06, z, 0, 0, Math.PI / 2);
-      b.add(G.cyl(0.03, 0.035, 0.22, 6), c.metal, 0, 0.22, 0.18, Math.PI / 2 - 0.25);
-      b.add(G.cyl(0.03, 0.03, 0.14, 6), mat(0x3a3a3a), -0.06, 0.28, -0.08);
-      if (c.glow) b.add(G.cyl(0.032, 0.032, 0.02, 6), c.glow, -0.06, 0.36, -0.08);
-      b.add(G.box(0.245, 0.03, 0.2), c.ownerMat, 0, 0.18, -0.02);
+    case 'gunteam': {
+      // Tripod machine gun with water jacket, and two crew.
+      for (const a of [0, 2.1, 4.2]) b.add(G.cyl(0.006, 0.006, 0.14, 3), mat(IRON), Math.sin(a) * 0.04, 0.06, 0.1 + Math.cos(a) * 0.04, Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4);
+      b.add(G.box(0.05, 0.05, 0.1), mat(IRON, { metal: 0.6 }), 0, 0.13, 0.1);
+      b.add(G.cyl(0.022, 0.022, 0.14, 8), mat(0x6a6a50, { metal: 0.5 }), 0, 0.14, 0.2, Math.PI / 2);
+      b.add(G.box(0.08, 0.06, 0.01), c.ownerMat, 0, 0.17, 0.06);
+      const crew = new Builder();
+      humanoid({ ...c, b: crew, spec: { ...spec, weapon: 'none' } }, 0.8, { noWeapon: true });
+      b.merge(crew, -0.12, 0, -0.04, 1, 0.4);
+      b.merge(crew, 0.13, 0, -0.06, 1, -0.3);
+      break;
+    }
+    case 'artillery': {
+      for (const x of [-0.11, 0.11]) b.add(G.cyl(0.075, 0.075, 0.02, 12), mat(WOOD), x, 0.075, 0, 0, 0, Math.PI / 2);
+      b.add(G.cyl(0.006, 0.006, 0.22, 4), mat(IRON), 0, 0.075, 0, 0, 0, Math.PI / 2);
+      b.add(G.box(0.16, 0.12, 0.012), c.body, 0, 0.13, 0.06);
+      b.add(G.cyl(0.03, 0.042, 0.34, 10), mat(IRON, { metal: 0.6, rough: 0.35 }), 0, 0.17, 0.12, Math.PI / 2 - 0.45);
+      b.add(G.box(0.04, 0.03, 0.26), c.body, 0, 0.05, -0.14, 0.15);
+      b.add(G.box(0.1, 0.01, 0.04), c.ownerMat, 0, 0.19, 0.055);
+      const crew = new Builder();
+      humanoid({ ...c, b: crew, spec: { ...spec, hat: 'stahlhelm' } }, 0.8, { noWeapon: true });
+      b.merge(crew, 0.18, 0, -0.1, 1, -0.6);
+      break;
+    }
+    case 'landship': {
+      const hull = c.body;
+      const track = mat(0x1e1e1e, { rough: 0.9 });
+      b.add(G.box(0.26, 0.16, 0.42), hull, 0, 0.14, 0);
+      b.add(G.box(0.26, 0.1, 0.12), hull, 0, 0.12, 0.25, 0.6);
+      b.add(G.box(0.26, 0.1, 0.1), hull, 0, 0.12, -0.24, -0.6);
+      for (const x of [-0.145, 0.145]) {
+        b.add(G.box(0.04, 0.13, 0.52), track, x, 0.08, 0);
+        b.add(G.box(0.06, 0.08, 0.12), hull, x * 1.25, 0.16, 0.04);
+        b.add(G.cyl(0.012, 0.012, 0.12, 5), mat(IRON, { metal: 0.6 }), x * 1.25 + Math.sign(x) * 0.07, 0.17, 0.06, 0, 0, Math.PI / 2);
+      }
+      b.add(G.cyl(0.07, 0.08, 0.07, 8), hull, 0, 0.26, -0.03);
+      b.add(G.cyl(0.016, 0.016, 0.2, 6), mat(IRON, { metal: 0.6 }), 0, 0.27, 0.1, Math.PI / 2);
+      b.add(G.cyl(0.025, 0.03, 0.14, 6), mat(0x2a2a2a), 0.06, 0.3, -0.16);
+      if (c.glow) b.add(G.cyl(0.027, 0.027, 0.015, 6), c.glow, 0.06, 0.375, -0.16);
+      b.add(G.box(0.262, 0.025, 0.2), c.ownerMat, 0, 0.2, -0.02);
+      break;
+    }
+    case 'airship': {
+      const env = c.body;
+      b.add(G.sph(0.13, 12, 8), env, 0, 0.42, 0, 0, 0, 0, 1, 0.95, 2.6);
+      for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) b.add(G.box(0.006, 0.09, 0.1), c.trim, Math.sin(r) * 0.08, 0.42 + Math.cos(r) * 0.08, -0.3, 0, 0, r);
+      b.add(G.box(0.266, 0.03, 0.4), c.ownerMat, 0, 0.42, 0, 0, 0, 0, 1, 1, 1);
+      b.add(G.box(0.1, 0.07, 0.3), c.trim, 0, 0.25, 0.02);
+      for (const z of [0.12, -0.06]) {
+        b.add(G.cyl(0.03, 0.03, 0.03, 8), mat(IRON, { metal: 0.6 }), 0, 0.2, z);
+        b.add(G.cyl(0.008, 0.008, 0.12, 4), mat(IRON, { metal: 0.6 }), 0, 0.2, z + 0.06, Math.PI / 2);
+      }
+      for (const x of [-0.07, 0.07]) b.add(G.box(0.002, 0.02, 0.09), mat(0x2a2a2a), x, 0.25, -0.17, 0, Math.PI / 2, 0);
+      b.add(G.cyl(0.004, 0.004, 0.18, 3), mat(IRON), 0.04, 0.33, 0.1, 0.2, 0, 0.3);
+      b.add(G.cyl(0.004, 0.004, 0.18, 3), mat(IRON), -0.04, 0.33, -0.08, -0.2, 0, -0.3);
+      if (c.glow) for (const z of [0.1, 0.0, -0.1]) b.add(G.box(0.102, 0.012, 0.02), c.glow, 0, 0.255, z);
+      break;
+    }
+    case 'ship': {
+      const turrets = spec.turrets ?? 1;
+      const hull = c.body;
+      const len = 0.5 + turrets * 0.08;
+      b.add(G.box(0.18, 0.08, len), hull, 0, 0.01, 0);
+      b.add(G.cyl(0, 0.09, 0.16, 4), hull, 0, 0.01, len / 2 + 0.06, Math.PI / 2, 0, Math.PI / 4, 1, 1, 0.55);
+      b.add(G.box(0.182, 0.02, len), c.trim, 0, -0.025, 0);
+      b.add(G.box(0.17, 0.008, len - 0.02), mat(0x8a7a60), 0, 0.054, 0);
+      b.add(G.box(0.1, 0.09, 0.14), mat(spec.metal ?? 0x5a5c60), 0, 0.1, -0.02);
+      b.add(G.box(0.06, 0.06, 0.06), mat(spec.metal ?? 0x5a5c60), 0, 0.17, 0.0);
+      for (let i = 0; i < (turrets > 1 ? 2 : 1); i++) b.add(G.cyl(0.022, 0.026, 0.12, 8), mat(0x2a2a2a), 0, 0.17, -0.1 - i * 0.07);
+      b.add(G.cyl(0.004, 0.004, 0.22, 3), mat(IRON), 0, 0.28, 0.03);
+      b.add(G.box(0.06, 0.035, 0.002), c.ownerMat, 0.03, 0.36, 0.03);
+      const tz = turrets === 1 ? [len / 2 - 0.09] : turrets === 2 ? [len / 2 - 0.09, -len / 2 + 0.09] : [len / 2 - 0.09, len / 2 - 0.2, -len / 2 + 0.09];
+      for (const z of tz) {
+        const fwd = z > 0 ? 1 : -1;
+        b.add(G.cyl(0.04, 0.045, 0.04, 8), mat(spec.metal ?? 0x5a5c60, { metal: 0.4 }), 0, 0.075, z);
+        for (const x of [-0.012, 0.012]) b.add(G.cyl(0.006, 0.006, 0.1, 4), mat(IRON, { metal: 0.6 }), x, 0.08, z + fwd * 0.06, Math.PI / 2);
+      }
+      break;
+    }
+    case 'sauropod': {
+      const bm = c.body;
+      b.add(G.sph(0.14, 10, 7), bm, 0, 0.26, -0.02, 0, 0, 0, 1, 0.85, 1.45);
+      for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) b.add(G.cyl(0.035, 0.04, 0.2, 6), bm, lx * 0.08, 0.1, lz * 0.11);
+      b.add(G.cyl(0.03, 0.06, 0.4, 7), bm, 0, 0.46, 0.22, 0.75);
+      b.add(G.box(0.06, 0.05, 0.1), bm, 0, 0.6, 0.38);
+      b.add(G.cone(0.06, 0.45, 7), bm, 0, 0.24, -0.38, -1.6);
+      b.add(G.box(0.14, 0.08, 0.14), c.trim, 0, 0.43, -0.02);
+      b.add(G.cone(0.1, 0.06, 4), mat(0xb4d4dc, { metal: 0.4 }), 0, 0.5, -0.02, 0, Math.PI / 4);
+      if (c.glow) {
+        b.add(G.cyl(0.01, 0.01, 0.14, 5), c.glow, 0, 0.48, 0.07, Math.PI / 2);
+        b.add(G.box(0.142, 0.012, 0.142), c.glow, 0, 0.395, -0.02);
+      }
+      b.add(G.box(0.143, 0.02, 0.143), c.ownerMat, 0, 0.45, -0.02);
+      break;
+    }
+    case 'theropod':
+      theropod(c, 1, c.body, c.trim);
+      break;
+    case 'mummy': {
+      const wraps = mat(spec.body, { rough: 1 });
+      humanoid({ ...c, body: wraps, trim: wraps }, 1, { skinHead: wraps, hat: 'none' });
+      b.add(G.box(0.1, 0.04, 0.02), mat(BRASS, { metal: 0.6 }), 0, 0.31, 0.045);
+      if (c.glow) for (const x of [-0.016, 0.016]) b.add(G.sph(0.009, 4, 3), c.glow, x, 0.35, 0.045);
+      break;
+    }
+    case 'jackal': {
+      humanoid({ ...c, skin: mat(0x1e1e24) }, 1, { hat: 'none' });
+      b.add(G.box(0.03, 0.03, 0.08), mat(0x1e1e24), 0, 0.33, 0.06);
+      for (const x of [-0.025, 0.025]) b.add(G.cone(0.014, 0.08, 4), mat(0x1e1e24), x, 0.4, 0, 0, 0, x > 0 ? -0.15 : 0.15);
+      b.add(G.cyl(0.07, 0.07, 0.02, 10), mat(BRASS, { metal: 0.7, rough: 0.3 }), 0, 0.29, 0);
+      if (c.glow) for (const x of [-0.016, 0.016]) b.add(G.sph(0.008, 4, 3), c.glow, x, 0.35, 0.045);
+      break;
+    }
+    case 'sphinx': {
+      quadruped(c, 1, 'lion', c.body, mat(0x2a5ab0));
+      const head = new Builder();
+      head.add(G.sph(0.045, 7, 5), c.skin, 0, 0, 0);
+      headgear({ ...c, b: head }, 'nemes', 0, 0.85);
+      b.merge(head, 0, 0.36, 0.15);
+      break;
+    }
+    case 'deepone': {
+      humanoid({ ...c, skin: mat(spec.skin ?? 0x5a8a70) }, 1, { hat: 'none' });
+      const sk = mat(spec.skin ?? 0x5a8a70);
+      b.add(G.sph(0.055, 7, 5), sk, 0, 0.35, 0.01, 0, 0, 0, 1.1, 0.85, 1.2);
+      for (const x of [-0.035, 0.035]) b.add(G.sph(0.016, 5, 4), mat(0xe8e0a0, { emissive: 0x404020 }), x, 0.36, 0.05);
+      b.add(G.cone(0.02, 0.1, 3), sk, 0, 0.38, -0.04, -0.6);
+      for (const x of [-0.06, 0.06]) b.add(G.cone(0.015, 0.05, 3), sk, x, 0.35, -0.01, 0, 0, x > 0 ? -1.3 : 1.3);
+      break;
+    }
+    case 'shoggoth': {
+      const bm = mat(spec.body, { rough: 0.25, metal: 0.1 });
+      for (let i = 0; i < 7; i++) {
+        const a = i * 1.7;
+        b.add(G.sph(0.08 + hash2(i, 3) * 0.05, 8, 6), bm, Math.cos(a) * 0.08, 0.08 + (i % 3) * 0.06, Math.sin(a) * 0.08);
+      }
+      b.add(G.sph(0.11, 9, 7), bm, 0, 0.18, 0);
+      if (c.glow) for (let i = 0; i < 12; i++) b.add(G.sph(0.012 + hash2(i, 9) * 0.01, 4, 3), c.glow, Math.cos(i * 2.3) * 0.12, 0.08 + hash2(i, 5) * 0.2, Math.sin(i * 2.3) * 0.12 + 0.02);
+      break;
+    }
+    case 'starspawn': {
+      const bm = c.body;
+      b.add(G.box(0.08, 0.16, 0.09), bm, -0.06, 0.08, 0);
+      b.add(G.box(0.08, 0.16, 0.09), bm, 0.06, 0.08, 0);
+      b.add(G.box(0.22, 0.2, 0.14), bm, 0, 0.26, 0);
+      b.add(G.sph(0.1, 9, 7), bm, 0, 0.44, 0.02, 0, 0, 0, 1, 1.15, 1);
+      for (let i = 0; i < 6; i++) b.add(G.cone(0.016, 0.16, 4), c.trim, -0.06 + (i % 3) * 0.06, 0.32, 0.08 + Math.floor(i / 3) * 0.02, Math.PI + 0.25, 0, (i - 2.5) * 0.12);
+      for (const side of [-1, 1]) {
+        b.add(G.box(0.07, 0.2, 0.07), bm, side * 0.15, 0.24, 0.02, 0, 0, side * 0.2);
+        b.add(G.box(0.36, 0.008, 0.22), mat(spec.trim), side * 0.26, 0.42, -0.08, 0, 0, side * 0.4);
+      }
+      if (c.glow) for (const x of [-0.035, 0.035]) b.add(G.sph(0.015, 4, 3), c.glow, x, 0.47, 0.1);
+      break;
+    }
+    case 'firebird': {
+      const plume = glowMat(spec.glow ?? 0xffa030, 1.6);
+      const k = 1.45;
+      b.add(G.sph(0.08 * k, 8, 6), c.body, 0, 0.26 * k, 0, 0, 0, 0, 0.9, 0.85, 1.5);
+      b.add(G.sph(0.045 * k, 7, 5), c.body, 0, 0.33 * k, 0.12 * k);
+      b.add(G.cone(0.015 * k, 0.05 * k, 4), mat(0xe0b040), 0, 0.33 * k, 0.17 * k, Math.PI / 2);
+      for (const side of [-1, 1]) {
+        b.add(G.box(0.36 * k, 0.012, 0.15 * k), plume, side * 0.2 * k, 0.3 * k, -0.01, 0, 0, side * 0.45);
+        b.add(G.box(0.2 * k, 0.012, 0.1 * k), c.trim, side * 0.36 * k, 0.4 * k, -0.04 * k, 0, 0, side * 0.9);
+      }
+      for (let i = 0; i < 3; i++) b.add(G.cone(0.035 * k, 0.34 * k, 4), plume, (i - 1) * 0.05 * k, 0.24 * k, -0.27 * k, -1.35 - (i - 1) * 0.12, 0, (i - 1) * 0.25);
+      b.add(G.cone(0.02 * k, 0.07 * k, 4), plume, 0, 0.39 * k, 0.1 * k);
+      break;
+    }
+    case 'gaunt': {
+      const gm = mat(spec.body, { rough: 0.35 });
+      humanoid({ ...c, skin: gm, body: gm, trim: gm }, 1, { noWeapon: true, hat: 'none' });
+      for (const side of [-1, 1]) b.add(G.box(0.34, 0.008, 0.2), gm, side * 0.22, 0.32, -0.06, 0, 0, side * 0.3);
       break;
     }
   }
@@ -362,7 +597,9 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
 
 const figureCache = new Map<string, THREE.Group>();
 
-/** A unit miniature on a round base, ~0.45 tall. Cached & cloned (geometry shared). */
+const FLOATERS = new Set(['elemental', 'wraith', 'airship', 'firebird', 'gaunt']);
+
+/** A unit miniature (no base), ~0.45 tall. Cached & cloned (geometry shared). */
 export function unitFigure(defId: string, owner: number, race?: RaceId): THREE.Group {
   const key = `${defId}|${owner}|${race ?? ''}`;
   let proto = figureCache.get(key);
@@ -371,16 +608,17 @@ export function unitFigure(defId: string, owner: number, race?: RaceId): THREE.G
     let spec = def.model;
     if (def.id === 'ascendant' && race) {
       const pal = RACES[race].palette;
-      spec = { ...spec, body: pal.cloth, trim: pal.accent, glow: pal.accent, skin: pal.skin, antlers: race === 'thornkin', tail: race === 'emberkin', wings: race === 'lumari' ? 'moth' : undefined };
+      spec = { ...spec, body: pal.cloth, trim: pal.accent, glow: pal.accent, skin: pal.skin, hat: RACES[race].luminaryHat };
     }
     const fig = buildFigure(spec, owner, def.id === 'ascendant' ? race : undefined);
     const s = spec.scale ?? 1;
     fig.scale.setScalar(s);
-    const flying = def.abilities.includes('flying') || spec.arch === 'whale' || spec.arch === 'elemental' || spec.arch === 'wraith';
-    if (flying) fig.position.y = 0.12;
+    const flying = def.abilities.includes('flying') || FLOATERS.has(spec.arch);
+    if (flying && spec.arch !== 'airship') fig.position.y = 0.12;
     const root = new THREE.Group();
     root.add(fig);
     root.userData.flying = flying;
+    root.userData.naval = def.abilities.includes('naval');
     proto = root;
     figureCache.set(key, proto);
   }
@@ -396,6 +634,13 @@ export function baseDisc(owner: number, r = 0.2): THREE.Group {
   return b.build(false);
 }
 
+/** A ring on the water for ships (instead of a miniature base). */
+export function wakeRing(owner: number, r = 0.32): THREE.Group {
+  const b = new Builder();
+  b.add(G.tor(r, 0.018), mat(owner, { emissive: owner, ei: 0.6, rough: 0.4 }), 0, 0.02, 0, Math.PI / 2);
+  return b.build(false);
+}
+
 export function bannerPole(owner: number, h = 0.7): THREE.Group {
   const b = new Builder();
   b.add(G.cyl(0.012, 0.014, h, 5), mat(0x3a2a1a), 0, h / 2, 0);
@@ -406,145 +651,239 @@ export function bannerPole(owner: number, h = 0.7): THREE.Group {
 
 // ───────────────────────── cities ─────────────────────────
 
-function house(style: RaceId, b: Builder, x: number, z: number, s: number, seed: number) {
-  const pal = RACES[style].palette;
+const LAMP = 0xffd890;
+
+function gableRoof(b: Builder, m: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, ry: number) {
+  b.add(G.cyl(0, w * 0.72, d, 3).rotateZ(Math.PI / 2).scale(1, h / (w * 0.36), 1), m, x, y, z, 0, ry + Math.PI / 2);
+}
+
+function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: number, big: boolean) {
+  const pal = RACES[race].palette;
   const wall = mat(pal.wall);
   const roof = mat(pal.roof);
-  const ry = hash2(seed, 1) * Math.PI;
-  switch (RACES[style].style) {
-    case 'gabled': {
-      b.add(G.box(0.16 * s, 0.13 * s, 0.2 * s), wall, x, 0.065 * s, z, 0, ry);
-      b.add(G.cyl(0, 0.13 * s, 0.22 * s, 3).rotateZ(Math.PI / 2).scale(1, 0.75, 1), roof, x, 0.17 * s, z, 0, ry + Math.PI / 2);
+  const ry = Math.round(hash2(seed, 1) * 3) * (Math.PI / 6);
+  const win = glowMat(LAMP, 1.6);
+  switch (RACES[race].style) {
+    case 'victorian': {
+      const h = (big ? 0.2 : 0.14) * s;
+      b.add(G.box(0.15 * s, h, 0.18 * s), wall, x, h / 2, z, 0, ry);
+      gableRoof(b, roof, x, h + 0.04 * s, z, 0.15 * s, 0.19 * s, 0.08 * s, ry);
+      b.add(G.box(0.025 * s, 0.07 * s, 0.025 * s), wall, x + 0.04 * s, h + 0.08 * s, z, 0, ry);
+      b.add(G.box(0.152 * s, 0.025 * s, 0.03 * s), win, x, h * 0.6, z, 0, ry);
       break;
     }
-    case 'organic': {
-      b.add(G.cyl(0.08 * s, 0.09 * s, 0.11 * s, 7), wall, x, 0.055 * s, z);
-      b.add(G.cone(0.13 * s, 0.14 * s, 7), roof, x, 0.18 * s, z);
+    case 'teutonic': {
+      const h = (big ? 0.18 : 0.13) * s;
+      b.add(G.box(0.14 * s, h, 0.16 * s), wall, x, h / 2, z, 0, ry);
+      b.add(G.box(0.142 * s, 0.012 * s, 0.162 * s), mat(0x3a2818), x, h * 0.55, z, 0, ry);
+      gableRoof(b, roof, x, h + 0.06 * s, z, 0.14 * s, 0.17 * s, 0.13 * s, ry);
+      b.add(G.box(0.142 * s, 0.02 * s, 0.03 * s), win, x, h * 0.3, z, 0, ry);
       break;
     }
-    case 'forge': {
-      b.add(G.box(0.18 * s, 0.1 * s, 0.18 * s), wall, x, 0.05 * s, z, 0, ry);
-      b.add(G.box(0.2 * s, 0.03 * s, 0.2 * s), roof, x, 0.11 * s, z, 0, ry);
-      if (hash2(seed, 2) < 0.5) {
-        b.add(G.cyl(0.025 * s, 0.03 * s, 0.14 * s, 5), mat(0x3a3330), x + 0.05 * s, 0.18 * s, z);
-        b.add(G.cyl(0.027 * s, 0.027 * s, 0.015 * s, 5), mat(0xff8a2a, { emissive: 0xff7a1a, ei: 3 }), x + 0.05 * s, 0.255 * s, z);
+    case 'onion': {
+      const h = 0.12 * s;
+      b.add(G.box(0.14 * s, h, 0.14 * s), wall, x, h / 2, z, 0, ry);
+      gableRoof(b, roof, x, h + 0.035 * s, z, 0.14 * s, 0.15 * s, 0.07 * s, ry);
+      if (hash2(seed, 5) < 0.3) {
+        b.add(G.cyl(0.035 * s, 0.035 * s, 0.08 * s, 8), wall, x, h + 0.05 * s, z);
+        b.add(G.sph(0.045 * s, 8, 6), mat(0xe0b040, { metal: 0.7, rough: 0.3 }), x, h + 0.12 * s, z, 0, 0, 0, 1, 1.2, 1);
+      }
+      b.add(G.box(0.142 * s, 0.022 * s, 0.03 * s), win, x, h * 0.5, z, 0, ry);
+      break;
+    }
+    case 'ziggurat': {
+      b.add(G.box(0.16 * s, 0.06 * s, 0.16 * s), wall, x, 0.03 * s, z, 0, ry);
+      b.add(G.box(0.11 * s, 0.05 * s, 0.11 * s), wall, x, 0.085 * s, z, 0, ry);
+      b.add(G.box(0.06 * s, 0.04 * s, 0.06 * s), roof, x, 0.13 * s, z, 0, ry);
+      if (hash2(seed, 6) < 0.5) b.add(G.oct(0.025 * s).scale(1, 1.6, 1), glowMat(pal.accent, 2), x, 0.18 * s, z);
+      break;
+    }
+    case 'pyramid': {
+      const h = 0.09 * s;
+      b.add(G.box(0.15 * s, h, 0.15 * s), wall, x, h / 2, z, 0, ry);
+      b.add(G.box(0.155 * s, 0.015 * s, 0.155 * s), mat(0x2a5ab0), x, h, z, 0, ry);
+      if (hash2(seed, 7) < 0.35) {
+        b.add(G.cyl(0.012 * s, 0.02 * s, 0.2 * s, 4), wall, x + 0.05 * s, 0.1 * s, z + 0.05 * s, 0, Math.PI / 4);
+        b.add(G.cone(0.016 * s, 0.03 * s, 4), mat(BRASS, { metal: 0.8, rough: 0.3 }), x + 0.05 * s, 0.215 * s, z + 0.05 * s, 0, Math.PI / 4);
       }
       break;
     }
-    case 'domed': {
-      b.add(G.cyl(0.09 * s, 0.1 * s, 0.07 * s, 8), wall, x, 0.035 * s, z);
-      b.add(G.sph(0.09 * s, 8, 5, ).scale(1, 0.9, 1), roof, x, 0.07 * s, z);
-      if (hash2(seed, 3) < 0.4) b.add(G.cone(0.02 * s, 0.12 * s, 4), mat(0x1a1414), x, 0.2 * s, z);
-      break;
-    }
-    case 'spire': {
-      b.add(G.cyl(0.04 * s, 0.06 * s, 0.24 * s, 6), wall, x, 0.12 * s, z);
-      b.add(G.cone(0.06 * s, 0.14 * s, 6), roof, x, 0.31 * s, z);
-      b.add(G.sph(0.018 * s, 5, 4), mat(pal.accent, { emissive: pal.accent, ei: 2 }), x, 0.4 * s, z);
+    case 'eldritch': {
+      const h = (0.12 + hash2(seed, 8) * 0.12) * s;
+      const tilt = (hash2(seed, 9) - 0.5) * 0.35;
+      b.add(G.cyl(0.035 * s, 0.06 * s, h, 5), wall, x, h / 2, z, tilt, ry, -tilt);
+      b.add(G.cone(0.05 * s, 0.1 * s, 5), roof, x + Math.sin(-tilt) * h * 0.5, h + 0.03 * s, z + Math.sin(tilt) * h * 0.5, tilt * 1.4, ry, -tilt * 1.4);
+      b.add(G.box(0.02 * s, 0.03 * s, 0.065 * s), glowMat(pal.accent, 2), x, h * 0.6, z, tilt, ry, -tilt);
       break;
     }
   }
 }
 
-function keep(style: RaceId, b: Builder, s: number, owner: number, capital: boolean) {
-  const pal = RACES[style].palette;
+function keep(race: RaceId, b: Builder, k: number, tier: number) {
+  const pal = RACES[race].palette;
   const wall = mat(pal.wall);
   const roof = mat(pal.roof);
-  const k = capital ? 1.25 : 1;
-  switch (RACES[style].style) {
-    case 'gabled':
-      b.add(G.box(0.24 * s * k, 0.32 * s * k, 0.24 * s * k), wall, 0, 0.16 * s * k, 0);
-      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        b.add(G.cyl(0.05 * s * k, 0.05 * s * k, 0.42 * s * k, 7), wall, x * 0.12 * s * k, 0.21 * s * k, z * 0.12 * s * k);
-        b.add(G.cone(0.07 * s * k, 0.14 * s * k, 7), roof, x * 0.12 * s * k, 0.49 * s * k, z * 0.12 * s * k);
+  const win = glowMat(LAMP, 1.8);
+  switch (RACES[race].style) {
+    case 'victorian': {
+      // Town hall with a clock tower; factory chimneys once it is a town.
+      b.add(G.box(0.3 * k, 0.18 * k, 0.2 * k), wall, 0, 0.09 * k, 0);
+      gableRoof(b, roof, 0, 0.23 * k, 0, 0.3 * k, 0.21 * k, 0.1 * k, Math.PI / 2);
+      b.add(G.box(0.1 * k, 0.5 * k, 0.1 * k), wall, 0, 0.25 * k, 0.02 * k);
+      b.add(G.cyl(0.035 * k, 0.035 * k, 0.01 * k, 12), glowMat(0xfff0c0, 1.5), 0, 0.42 * k, 0.073 * k, Math.PI / 2);
+      b.add(G.cone(0.08 * k, 0.16 * k, 4), roof, 0, 0.58 * k, 0.02 * k, 0, Math.PI / 4);
+      b.add(G.box(0.302 * k, 0.03 * k, 0.04 * k), win, 0, 0.1 * k, 0.0);
+      if (tier >= 2) for (const [x, z] of [[-0.42, -0.3], [0.45, -0.22]]) {
+        b.add(G.cyl(0.03 * k, 0.04 * k, 0.5 * k, 8), mat(0x6a3a2a), x * k, 0.25 * k, z * k);
+        b.add(G.cyl(0.032 * k, 0.032 * k, 0.02 * k, 8), glowMat(0xff8a3a, 2.5), x * k, 0.505 * k, z * k);
       }
       break;
-    case 'organic':
-      b.add(G.cyl(0.07 * s * k, 0.11 * s * k, 0.5 * s * k, 7), mat(0x5a4028), 0, 0.25 * s * k, 0);
-      b.add(G.ico(0.26 * s * k, 0).scale(1.2, 0.8, 1.2), mat(0x4f8a3a), 0, 0.6 * s * k, 0);
-      b.add(G.ico(0.15 * s * k, 0), mat(0x6aa04a), 0.15 * s * k, 0.52 * s * k, 0.08 * s * k);
+    }
+    case 'teutonic': {
+      b.add(G.box(0.28 * k, 0.24 * k, 0.22 * k), wall, 0, 0.12 * k, 0);
+      gableRoof(b, roof, 0, 0.32 * k, 0, 0.28 * k, 0.23 * k, 0.18 * k, 0);
+      for (const x of [-1, 1]) {
+        b.add(G.cyl(0.05 * k, 0.05 * k, 0.42 * k, 8), wall, x * 0.15 * k, 0.21 * k, 0.12 * k);
+        b.add(G.cone(0.065 * k, 0.2 * k, 8), roof, x * 0.15 * k, 0.52 * k, 0.12 * k);
+      }
+      b.add(G.box(0.282 * k, 0.03 * k, 0.03 * k), win, 0, 0.14 * k, 0.1 * k);
+      if (tier >= 1) {
+        b.add(G.box(0.3 * k, 0.14 * k, 0.16 * k), mat(0x5a4a40), 0.05 * k, 0.07 * k, -0.42 * k);
+        for (let i = 0; i < 3; i++) b.add(G.cyl(0, 0.07 * k, 0.16 * k, 3), mat(0x3a3a3a), -0.05 * k + i * 0.1 * k, 0.17 * k, -0.42 * k, 0, 0, Math.PI / 2, 1, 1, 0.9);
+        for (const x of [-0.12, 0.22]) {
+          b.add(G.cyl(0.03 * k, 0.04 * k, 0.55 * k, 8), mat(0x4a3a34), x * k, 0.28 * k, -0.52 * k);
+          b.add(G.cyl(0.032 * k, 0.032 * k, 0.02 * k, 8), glowMat(0xff7a2a, 2.5), x * k, 0.555 * k, -0.52 * k);
+        }
+      }
       break;
-    case 'forge':
-      b.add(G.box(0.34 * s * k, 0.2 * s * k, 0.3 * s * k), wall, 0, 0.1 * s * k, 0);
-      b.add(G.cyl(0, 0.24 * s * k, 0.16 * s * k, 4), roof, 0, 0.28 * s * k, 0, 0, Math.PI / 4);
-      b.add(G.box(0.1 * s * k, 0.12 * s * k, 0.02 * s * k), mat(0xff9a3a, { emissive: 0xff7a1a, ei: 2.5 }), 0, 0.06 * s * k, 0.155 * s * k);
+    }
+    case 'onion': {
+      b.add(G.box(0.26 * k, 0.22 * k, 0.26 * k), wall, 0, 0.11 * k, 0);
+      const dome = (x: number, z: number, r: number, h: number, gold: boolean) => {
+        b.add(G.cyl(r * 0.6, r * 0.6, h, 10), wall, x, 0.22 * k + h / 2, z);
+        b.add(G.sph(r, 10, 8), gold ? mat(0xe0b040, { metal: 0.8, rough: 0.25 }) : roof, x, 0.22 * k + h + r * 0.8, z, 0, 0, 0, 1, 1.3, 1);
+        b.add(G.cone(r * 0.25, r * 1.2, 6), mat(0xe0b040, { metal: 0.8 }), x, 0.22 * k + h + r * 2.1, z);
+      };
+      dome(0, 0, 0.08 * k, 0.12 * k, true);
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) dome(x * 0.1 * k, z * 0.1 * k, 0.045 * k, 0.06 * k, false);
+      b.add(G.box(0.262 * k, 0.03 * k, 0.03 * k), win, 0, 0.12 * k, 0.12 * k);
       break;
-    case 'domed':
-      b.add(G.cyl(0.16 * s * k, 0.18 * s * k, 0.14 * s * k, 10), wall, 0, 0.07 * s * k, 0);
-      b.add(G.sph(0.17 * s * k, 10, 6).scale(1, 1.1, 1), roof, 0, 0.14 * s * k, 0);
-      b.add(G.cone(0.03 * s * k, 0.2 * s * k, 5), mat(0x1a1414), 0, 0.4 * s * k, 0);
-      b.add(G.tor(0.19 * s * k, 0.015 * s * k), mat(0xffa030, { emissive: 0xff7a1a, ei: 2 }), 0, 0.02 * s * k, 0, Math.PI / 2);
+    }
+    case 'ziggurat': {
+      const steps = 3 + Math.min(2, tier);
+      for (let i = 0; i < steps; i++) b.add(G.box((0.42 - i * 0.08) * k, 0.07 * k, (0.42 - i * 0.08) * k), i % 2 ? roof : wall, 0, (0.035 + i * 0.07) * k, 0);
+      b.add(G.oct(0.07 * k).scale(1, 1.8, 1), glowMat(pal.accent, 2.6), 0, (steps * 0.07 + 0.14) * k, 0);
+      b.add(G.tor(0.12 * k, 0.008 * k), glowMat(pal.accent, 1.8), 0, (steps * 0.07 + 0.14) * k, 0, Math.PI / 2);
       break;
-    case 'spire':
-      b.add(G.cyl(0.06 * s * k, 0.1 * s * k, 0.62 * s * k, 6), wall, 0, 0.31 * s * k, 0);
-      b.add(G.cone(0.09 * s * k, 0.24 * s * k, 6), roof, 0, 0.74 * s * k, 0);
-      b.add(G.tor(0.14 * s * k, 0.01 * s * k), mat(pal.accent, { emissive: pal.accent, ei: 1.6 }), 0, 0.5 * s * k, 0, Math.PI / 2);
-      b.add(G.oct(0.04 * s * k), mat(pal.accent, { emissive: pal.accent, ei: 2.5 }), 0, 0.92 * s * k, 0);
+    }
+    case 'pyramid': {
+      const h = (0.42 + tier * 0.05) * k;
+      b.add(G.cone(0.32 * k, h, 4), wall, 0, h / 2, 0, 0, Math.PI / 4);
+      b.add(G.cone(0.06 * k, 0.08 * k, 4), mat(BRASS, { metal: 0.9, rough: 0.2, emissive: 0x4a3008 }), 0, h - 0.03 * k, 0, 0, Math.PI / 4);
+      for (const x of [-1, 1]) {
+        b.add(G.cyl(0.018 * k, 0.03 * k, 0.36 * k, 4), wall, x * 0.38 * k, 0.18 * k, 0.32 * k, 0, Math.PI / 4);
+        b.add(G.cone(0.025 * k, 0.05 * k, 4), mat(BRASS, { metal: 0.8 }), x * 0.38 * k, 0.385 * k, 0.32 * k, 0, Math.PI / 4);
+      }
+      b.add(G.box(0.08 * k, 0.1 * k, 0.02 * k), glowMat(0x5ab0ff, 1.4), 0, 0.05 * k, 0.24 * k);
       break;
+    }
+    case 'eldritch': {
+      for (let i = 0; i < 4; i++) {
+        const h = (0.35 + i * 0.12) * k;
+        const a = i * 1.9;
+        const tilt = (i % 2 ? 0.25 : -0.2);
+        b.add(G.cyl(0.03 * k, 0.07 * k, h, 5), wall, Math.cos(a) * 0.1 * k, h / 2, Math.sin(a) * 0.1 * k, tilt, a, tilt * 0.6);
+      }
+      b.add(G.sph(0.09 * k, 10, 8), glowMat(pal.accent, 1.6), 0, 0.68 * k, 0);
+      b.add(G.sph(0.04 * k, 8, 6), mat(0x050505), 0, 0.68 * k, 0.065 * k);
+      b.add(G.tor(0.15 * k, 0.01 * k), roof, 0, 0.68 * k, 0, 0.5, 0, 0.3);
+      break;
+    }
   }
-  void owner;
 }
 
 export function cityModel(city: City): THREE.Group {
   const b = new Builder();
   const tier = cityTier(city.pop);
-  const style = city.race;
-  keep(style, b, 1, city.owner, city.isCapital);
+  const race = city.race;
+  keep(race, b, city.isCapital ? 1.2 : 1, tier);
   const n = 3 + tier * 3;
   for (let i = 0; i < n; i++) {
     const ang = i * 2.39996 + hash2(city.id, i) * 0.4;
-    const rad = 0.3 + Math.sqrt(i / n) * 0.48;
-    house(style, b, Math.cos(ang) * rad, Math.sin(ang) * rad, 0.85 + hash2(i, city.id) * 0.4, city.id * 31 + i);
+    const rad = 0.32 + Math.sqrt(i / n) * 0.46;
+    house(race, b, Math.cos(ang) * rad, Math.sin(ang) * rad, 0.85 + hash2(i, city.id) * 0.4, city.id * 31 + i, i < 3 && tier >= 2);
+  }
+  // gas lamps
+  for (let i = 0; i < 4 + tier; i++) {
+    const a = i * 1.57 + 0.4;
+    const r = 0.26 + (i % 2) * 0.3;
+    b.add(G.cyl(0.004, 0.004, 0.09, 3), mat(0x1a1a1a), Math.cos(a) * r, 0.045, Math.sin(a) * r);
+    b.add(G.sph(0.012, 5, 4), glowMat(LAMP, 3), Math.cos(a) * r, 0.095, Math.sin(a) * r);
   }
   const walls = city.buildings.includes('walls') ? 2 : city.buildings.includes('palisade') ? 1 : 0;
   if (walls) {
-    const pal = RACES[style].palette;
-    const wm = walls === 2 ? mat(0x9a948a) : mat(RACES[style].style === 'organic' ? 0x3a5a2a : 0x6a4a2a);
+    const wm = walls === 2 ? mat(0x8a847a) : mat(0x6a5a3a, { rough: 1 });
     const R = 0.86;
     const segs = 12;
     for (let i = 0; i < segs; i++) {
       const a0 = (i / segs) * Math.PI * 2;
       const a1 = ((i + 1) / segs) * Math.PI * 2;
-      const mx = (Math.cos(a0) + Math.cos(a1)) / 2 * R;
-      const mz = (Math.sin(a0) + Math.sin(a1)) / 2 * R;
+      const mx = ((Math.cos(a0) + Math.cos(a1)) / 2) * R;
+      const mz = ((Math.sin(a0) + Math.sin(a1)) / 2) * R;
       const len = 2 * R * Math.sin(Math.PI / segs);
       if (i === 3) continue; // gate
-      b.add(G.box(len, walls === 2 ? 0.12 : 0.09, 0.04), wm, mx, walls === 2 ? 0.06 : 0.045, mz, 0, -(a0 + a1) / 2 + Math.PI / 2);
-      if (walls === 2 && i % 3 === 0) b.add(G.cyl(0.05, 0.05, 0.18, 6), wm, Math.cos(a0) * R, 0.09, Math.sin(a0) * R);
+      if (walls === 1) {
+        // earthworks: a low berm with sandbags
+        b.add(G.box(len, 0.05, 0.07), wm, mx, 0.025, mz, 0, -(a0 + a1) / 2 + Math.PI / 2);
+        b.add(G.box(len * 0.9, 0.025, 0.04), mat(0xc8b48a), mx, 0.06, mz, 0, -(a0 + a1) / 2 + Math.PI / 2);
+      } else {
+        b.add(G.box(len, 0.12, 0.05), wm, mx, 0.06, mz, 0, -(a0 + a1) / 2 + Math.PI / 2);
+        if (i % 3 === 0) {
+          // angled bastion
+          b.add(G.cyl(0.07, 0.09, 0.14, 4), wm, Math.cos(a0) * R, 0.07, Math.sin(a0) * R, 0, a0);
+          b.add(G.cyl(0.008, 0.008, 0.1, 4), mat(IRON), Math.cos(a0) * (R + 0.08), 0.12, Math.sin(a0) * (R + 0.08), Math.PI / 2, -a0 + Math.PI / 2, 0);
+        }
+      }
     }
-    void pal;
+  }
+  if (city.buildings.includes('navalyard') && city.coastal) {
+    b.add(G.box(0.08, 0.3, 0.08), mat(0x6a6a6a), 0.62, 0.15, 0.42);
+    b.add(G.box(0.3, 0.03, 0.03), mat(0x6a6a6a), 0.5, 0.3, 0.42);
   }
   const g = b.build();
   const banner = bannerPole(city.owner === -1 ? 0x8a8a8a : city.owner, city.isCapital ? 1.05 : 0.8);
-  banner.position.set(0.18, city.isCapital ? 0.25 : 0.1, -0.12);
+  banner.position.set(0.2, 0.1, -0.16);
   g.add(banner);
   return g;
 }
 
-// ───────────────────────── sites & seams ─────────────────────────
+// ───────────────────────── sites & rifts ─────────────────────────
 
 export function siteModel(site: Site): THREE.Group {
   const b = new Builder();
   const stone = mat(0x8a847a);
   switch (site.kind) {
     case 'wellspring': {
-      const col = site.thread ? THREAD_INFO[site.thread].color : 0x9af0ff;
+      const col = site.thread ? THREAD_INFO[site.thread].color : 0x4affc8;
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2;
-        b.add(G.box(0.07, 0.12 + hash2(i, site.id) * 0.1, 0.07), stone, Math.cos(a) * 0.32, 0.07, Math.sin(a) * 0.32, 0, a);
+        b.add(G.box(0.07, 0.14 + hash2(i, site.id) * 0.12, 0.05), stone, Math.cos(a) * 0.32, 0.08, Math.sin(a) * 0.32, 0, a);
       }
-      b.add(G.cyl(0.26, 0.26, 0.03, 12), mat(col, { emissive: col, ei: 1.6, rough: 0.1 }), 0, 0.02, 0);
-      b.add(G.oct(0.08).scale(0.7, 1.6, 0.7), mat(col, { emissive: col, ei: 2.5 }), 0, 0.42, 0);
+      b.add(G.cyl(0.24, 0.24, 0.03, 12), mat(col, { emissive: col, ei: 1.6, rough: 0.1 }), 0, 0.02, 0);
+      b.add(G.oct(0.08).scale(0.7, 1.6, 0.7), glowMat(col, 2.5), 0, 0.42, 0);
+      b.add(G.tor(0.14, 0.006), glowMat(col, 2), 0, 0.42, 0, Math.PI / 2);
       break;
     }
     case 'mine': {
-      b.add(G.dode(0.32).scale(1.2, 0.7, 1), mat(0x6a6058), 0, 0.12, -0.1);
-      b.add(G.box(0.16, 0.16, 0.05), mat(0x14100e), 0, 0.09, 0.2);
-      b.add(G.box(0.03, 0.2, 0.03), mat(0x6a4a2a), -0.1, 0.1, 0.23);
-      b.add(G.box(0.03, 0.2, 0.03), mat(0x6a4a2a), 0.1, 0.1, 0.23);
-      b.add(G.box(0.24, 0.03, 0.04), mat(0x6a4a2a), 0, 0.2, 0.23);
-      b.add(G.box(0.12, 0.07, 0.09), mat(0x5a4030), 0.25, 0.05, 0.3);
-      b.add(G.oct(0.04), mat(0xffd060, { emissive: 0xffb030, ei: 1.5, metal: 0.8 }), 0.25, 0.11, 0.3);
+      // Pithead: winding tower, wheel, shed and a coal cart.
+      for (const x of [-0.08, 0.08]) b.add(G.box(0.025, 0.5, 0.025), mat(0x4a3a2a), x, 0.25, 0, 0, 0, x > 0 ? 0.12 : -0.12);
+      b.add(G.box(0.025, 0.4, 0.025), mat(0x4a3a2a), 0, 0.2, -0.15, 0.4);
+      b.add(G.tor(0.07, 0.01), mat(IRON, { metal: 0.6 }), 0, 0.48, 0);
+      b.add(G.box(0.22, 0.12, 0.16), mat(0x6a4a3a), 0.22, 0.06, 0.15);
+      gableRoof(b, mat(0x3a3a40), 0.22, 0.15, 0.15, 0.22, 0.17, 0.06, 0);
+      b.add(G.box(0.1, 0.06, 0.08), mat(0x3a2a1a), -0.2, 0.04, 0.25);
+      b.add(G.dode(0.05), mat(0x1a1a1a), -0.2, 0.08, 0.25);
+      b.add(G.box(0.03, 0.02, 0.03), glowMat(LAMP, 2), 0.13, 0.08, 0.235);
       break;
     }
     case 'ruin': {
@@ -554,56 +893,75 @@ export function siteModel(site: Site): THREE.Group {
         const h = 0.08 + hash2(i, site.id, 3) * 0.32;
         b.add(G.cyl(0.04, 0.045, h, 6), ruinMat, Math.cos(a) * 0.3, h / 2, Math.sin(a) * 0.3);
       }
-      b.add(G.box(0.36, 0.05, 0.08), ruinMat, 0, 0.36, -0.28 + 0.0, 0, 0, 0.08);
+      b.add(G.box(0.36, 0.05, 0.08), ruinMat, 0, 0.36, -0.28, 0, 0, 0.08);
       b.add(G.box(0.12, 0.06, 0.08), ruinMat, 0.1, 0.03, 0.12, 0, 0.6, 0);
       b.add(G.box(0.1, 0.05, 0.09), ruinMat, -0.15, 0.025, 0.05, 0, 1.2, 0.2);
       if (!site.looted) b.add(G.box(0.1, 0.07, 0.07), mat(0xc8a040, { metal: 0.7, rough: 0.3, emissive: 0x403010 }), 0, 0.035, 0);
       break;
     }
     case 'shrine': {
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        b.add(G.box(0.07, 0.26, 0.05), stone, Math.cos(a) * 0.3, 0.13, Math.sin(a) * 0.3, 0, -a);
+      // A trilithon ring: two uprights and a lintel, three times.
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const cx = Math.cos(a) * 0.26;
+        const cz = Math.sin(a) * 0.26;
+        const tx = -Math.sin(a) * 0.07;
+        const tz = Math.cos(a) * 0.07;
+        b.add(G.box(0.05, 0.28, 0.06), stone, cx + tx, 0.14, cz + tz, 0, -a);
+        b.add(G.box(0.05, 0.28, 0.06), stone, cx - tx, 0.14, cz - tz, 0, -a);
+        b.add(G.box(0.07, 0.05, 0.22), stone, cx, 0.3, cz, 0, -a);
       }
-      b.add(G.cyl(0.03, 0.06, 0.44, 4), mat(0x5a5470), 0, 0.22, 0);
-      b.add(G.tor(0.1, 0.01), mat(0xe0c8ff, { emissive: 0xc8a8ff, ei: 2 }), 0, 0.36, 0, Math.PI / 2);
+      b.add(G.oct(0.05).scale(1, 1.5, 1), glowMat(0x4affc8, 2), 0, 0.2, 0);
       break;
     }
   }
   return b.build();
 }
 
+/** A Rift: a jagged vertical tear in the world, ringed with floating shards. */
 export function seamModel(closing: boolean): THREE.Group {
   const g = new THREE.Group();
-  const color = closing ? 0xff7ab0 : 0xc89aff;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 8, 32), mat(color, { emissive: color, ei: 2.2, rough: 0.2 }));
-  ring.position.y = 0.6;
-  g.add(ring);
+  const color = closing ? 0xff6a4a : 0x4affc8;
+  const edge = 0xb07aff;
   const swirlMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { time: { value: 0 }, color: { value: new THREE.Color(color) }, flicker: { value: closing ? 1 : 0 } },
+    uniforms: { time: { value: 0 }, color: { value: new THREE.Color(color) }, edge: { value: new THREE.Color(edge) }, flicker: { value: closing ? 1 : 0 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float time; uniform vec3 color; uniform float flicker; varying vec2 vUv;
+    fragmentShader: `uniform float time; uniform vec3 color; uniform vec3 edge; uniform float flicker; varying vec2 vUv;
+      float h(float x){ return fract(sin(x * 91.7) * 43758.5); }
       void main(){
-        vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard;
-        float a = atan(p.y, p.x);
-        float sw = sin(a * 5.0 + r * 9.0 - time * 3.0) * 0.5 + 0.5;
-        float core = 1.0 - smoothstep(0.0, 1.0, r);
+        vec2 p = vUv * 2.0 - 1.0;
+        // a tall jagged tear: width varies with height
+        float jag = 0.32 + 0.12 * sin(p.y * 9.0 + time * 1.3) + 0.08 * sin(p.y * 23.0 - time * 2.1) + 0.06 * (h(floor(p.y * 12.0)) - 0.5);
+        jag *= 1.0 - p.y * p.y * 0.85;
+        float d = abs(p.x) / max(jag, 0.02);
+        if (d > 1.0) discard;
+        float sw = sin(p.y * 14.0 - time * 4.0 + p.x * 8.0) * 0.5 + 0.5;
+        vec3 c = mix(color, edge, smoothstep(0.55, 1.0, d));
+        float core = 1.0 - d * 0.6;
         float f = 1.0 - flicker * (0.5 + 0.5 * sin(time * 13.0));
-        gl_FragColor = vec4(color * (0.35 + sw * 0.9) * core * 1.6 * f, core * 0.9);
+        gl_FragColor = vec4(c * (0.6 + sw * 0.9) * core * 1.8 * f, (1.0 - smoothstep(0.85, 1.0, d)) * 0.95);
       }`,
   });
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.4, 32), swirlMat);
-  disc.position.y = 0.6;
-  g.add(disc);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.05, 16), mat(0x3a3050, { emissive: color, ei: 0.3 }));
+  const tear = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.2), swirlMat);
+  tear.position.y = 0.66;
+  g.add(tear);
+  const shards = new Builder();
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const r = 0.36 + hash2(i, 4) * 0.1;
+    shards.add(G.oct(0.04 + hash2(i, 2) * 0.03).scale(0.6, 1.8, 0.6), mat(0x2a2240, { emissive: edge, ei: 0.8 }), Math.cos(a) * r, 0.25 + hash2(i, 7) * 0.8, Math.sin(a) * r * 0.5, hash2(i, 1), a, hash2(i, 3));
+  }
+  const shardGroup = shards.build(false);
+  g.add(shardGroup);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.04, 16), mat(0x241c30, { emissive: color, ei: 0.35 }));
   base.position.y = 0.02;
   g.add(base);
   g.userData.swirl = swirlMat;
-  g.userData.ring = ring;
-  g.userData.disc = disc;
+  g.userData.ring = shardGroup;
+  g.userData.disc = tear;
   return g;
 }

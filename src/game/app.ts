@@ -45,7 +45,7 @@ export class App {
     this.engine = new Engine(canvas, storedQuality());
     this.hooks = {
       newGame: (o) => this.newGame(o),
-      load: (s) => this.withLoading('Restoring the Loom…', () => this.startSession(s)),
+      load: (s) => this.withLoading('Consulting the archives…', () => this.startSession(s)),
       quality: () => this.engine.quality,
       setQuality: (q) => {
         this.engine.setQuality(q);
@@ -69,9 +69,9 @@ export class App {
       width: 36,
       height: 24,
       players: [
-        { name: 'A', race: 'aldermen', isAI: true, color: PLAYER_COLORS[0], threads: {} },
-        { name: 'B', race: 'lumari', isAI: true, color: PLAYER_COLORS[1], threads: {} },
-        { name: 'C', race: 'forgebound', isAI: true, color: PLAYER_COLORS[2], threads: {} },
+        { name: 'A', race: 'albion', isAI: true, color: PLAYER_COLORS[0], threads: {} },
+        { name: 'B', race: 'khem', isAI: true, color: PLAYER_COLORS[1], threads: {} },
+        { name: 'C', race: 'tsardom', isAI: true, color: PLAYER_COLORS[2], threads: {} },
       ],
     });
     const view = new MapView(this.engine, demo, 0, this.labels);
@@ -98,7 +98,7 @@ export class App {
   }
 
   private newGame(o: NewGameOptions) {
-    this.withLoading('Weaving the planes…', () => this.startSession(createGame(o)));
+    this.withLoading('Tearing the Veil…', () => this.startSession(createGame(o)));
   }
 
   /** Show a loading veil, then run heavy work on the next frame. */
@@ -138,7 +138,7 @@ export class App {
       choosePlane: (opts) =>
         new Promise((resolve) => {
           let picked: PlaneId | null = null;
-          openModal('Threadwalk — choose a plane', h('div', { class: 'muted' }, 'Where should the army be pulled through the Loom?'),
+          openModal('Transposition — choose a world', h('div', { class: 'muted' }, 'Into which world should the stack be shifted?'),
             opts.map((p) => ({ label: PLANES[p].name, primary: true, onClick: () => { picked = p; } })),
             { width: '460px', onClose: () => resolve(picked) });
         }),
@@ -165,7 +165,7 @@ export class App {
     c.start();
     if (state.turn === 1 && state.currentPlayer === c.human && !c.me.researching) {
       setTimeout(() => {
-        hud.banner(`${c.me.name} ${c.me.title} rises`);
+        hud.banner(`${c.me.name}, ${c.me.title}`);
         this.welcome(c);
       }, 300);
     }
@@ -180,11 +180,11 @@ export class App {
     const body = h(
       'div',
       { class: 'col', style: { gap: '8px' } },
-      h('p', { style: { margin: '0' } }, 'The Loom lies in tatters. Three planes drift past one another, joined only where Seams tear the fabric thin. You are an Ascendant — a mortal who can pull the threads of the world.'),
-      h('p', { style: { margin: '0' } }, 'Grow your cities, raise armies, claim wellsprings and ruins, and cross the Seams to strike at rival Ascendants on other planes. Every 12 turns a Weave Tide shifts the wandering Seams.'),
-      h('p', { class: 'muted', style: { margin: '0' } }, 'Start by choosing a spell to research, send your Settlers to found a second city, and lead your Ascendant’s host to plunder nearby ruins.'),
+      h('p', { style: { margin: '0' } }, 'Ten years ago the Luminiferous Engine tore the Veil. Rifts now hang in the air over moors and harbours, opening on the Hollow Earth below and the Aether above. You are a Luminary — one of the extraordinary few touched by the Rending and able to work the old arts.'),
+      h('p', { style: { margin: '0' } }, 'Grow your cities, raise regiments and fleets, claim ley nexuses and plunder ruins, and march through the Rifts to strike at rival Luminaries in other worlds. Every three years an Aetheric Conjunction moves the wandering Rifts.'),
+      h('p', { class: 'muted', style: { margin: '0' } }, 'Start by choosing a ritual to research, send your colonists to found a second city, and lead your Luminary\u2019s retinue to plunder a nearby ruin.'),
     );
-    openModal('The Unwoven Realms', body, [
+    openModal('Spring, 1899', body, [
       { label: 'Choose research', primary: true, onClick: () => { setTimeout(() => researchModal(c.state, c.human, (id) => c.setResearch(id)), 50); } },
       { label: 'Close' },
     ], { width: '560px' });
@@ -206,8 +206,8 @@ export class App {
   private gameOver(state: GameState, human: number) {
     const won = state.winner === human;
     const body = h('div', { class: 'col', style: { gap: '10px' } },
-      h('div', { class: 'title', style: { fontSize: '28px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? 'The Loom is Yours' : 'Unwoven'),
-      h('div', null, won ? 'Every rival Ascendant has been cast out. The planes bend to your pattern.' : 'Your threads are cut. Another will stitch the world together.'),
+      h('div', { class: 'title', style: { fontSize: '28px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? 'Master of Three Worlds' : 'Into the Outer Dark'),
+      h('div', null, won ? 'Every rival Luminary has fallen. The Surface, the Hollow Earth and the Aether answer to you alone.' : 'Your faction is broken and your Luminary lost. History will be written by another.'),
       h('div', { class: 'muted' }, `Turn ${state.turn}`),
     );
     openModal(won ? 'Victory' : 'Defeat', body, [

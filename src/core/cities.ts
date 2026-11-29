@@ -1,7 +1,7 @@
 import { BUILDINGS, BUILDING_ORDER, cityTier, type BuildingDef } from './data/buildings';
 import { RACES, type RaceId } from './data/races';
 import { TERRAIN, type PlaneId } from './data/terrain';
-import { raceUnits, unitDef, type UnitDef } from './data/units';
+import { buildableUnits, unitDef, type UnitDef } from './data/units';
 import { pick } from './rng';
 import { allCities, cityAt, gridOf, newId, pushEvent, seamAt, siteAt } from './state';
 import type { City, GameState, QueueItem } from './types';
@@ -23,6 +23,7 @@ export function buildingProblem(city: City, id: string): string | null {
   if (city.queue.some((q) => q.kind === 'building' && q.id === id)) return 'Already queued';
   for (const r of b.requires) if (!hasBuilding(city, r) && !city.queue.some((q) => q.kind === 'building' && q.id === r)) return `Requires ${BUILDINGS[r].name}`;
   if (cityTier(city.pop) < b.tier) return `Requires a larger city`;
+  if (id === 'navalyard' && !city.coastal) return 'Requires a coastal city';
   return null;
 }
 
@@ -37,7 +38,9 @@ export function unitProblem(city: City, def: UnitDef): string | null {
 }
 
 export function cityUnitOptions(city: City): { def: UnitDef; problem: string | null }[] {
-  return raceUnits(city.race).map((def) => ({ def, problem: unitProblem(city, def) }));
+  return buildableUnits(city.race)
+    .filter((def) => def.race !== 'navy' || city.coastal)
+    .map((def) => ({ def, problem: unitProblem(city, def) }));
 }
 
 export function itemCost(item: QueueItem): number {
@@ -101,6 +104,7 @@ export function createCity(
     conqueredTurn: -1,
     isCapital: !!opts.capital,
     riot: 0,
+    coastal: gridOf(state).neighbors(opts.tile).some((n) => TERRAIN[state.planes[opts.plane].terrain[n]].water === true),
   };
   state.cities[city.id] = city;
   if (opts.capital && opts.owner !== NEUTRAL) state.players[opts.owner].capitalId = city.id;

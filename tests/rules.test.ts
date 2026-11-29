@@ -10,13 +10,13 @@ import { UNITS } from '../src/core/data/units';
 
 describe('movement', () => {
   it('terrain costs respect abilities', () => {
-    expect(unitTerrainCost(UNITS.thorn_guard, TERRAIN.forest)).toBe(2);
-    expect(unitTerrainCost(UNITS.alder_halberdier, TERRAIN.forest)).toBe(3);
-    expect(unitTerrainCost(UNITS.alder_halberdier, TERRAIN.ocean)).toBeNull();
-    expect(unitTerrainCost(UNITS.alder_gryphon, TERRAIN.ocean)).toBe(2);
-    expect(unitTerrainCost(UNITS.lumari_lancer, TERRAIN.void)).toBe(2);
-    expect(unitTerrainCost(UNITS.alder_halberdier, TERRAIN.void)).toBeNull();
-    expect(unitTerrainCost(UNITS.forge_shieldwall, TERRAIN.mountain)).toBe(3);
+    expect(unitTerrainCost(UNITS.electorate_jaeger, TERRAIN.forest)).toBe(2);
+    expect(unitTerrainCost(UNITS.albion_fusiliers, TERRAIN.forest)).toBe(3);
+    expect(unitTerrainCost(UNITS.albion_fusiliers, TERRAIN.ocean)).toBeNull();
+    expect(unitTerrainCost(UNITS.albion_dreadnought, TERRAIN.ocean)).toBe(2);
+    expect(unitTerrainCost(UNITS.khem_mummies, TERRAIN.void)).toBe(2);
+    expect(unitTerrainCost(UNITS.albion_fusiliers, TERRAIN.void)).toBeNull();
+    expect(unitTerrainCost(UNITS.tsardom_rifles, TERRAIN.mountain)).toBe(3);
   });
 
   it('finds paths and moves armies, spending movement', () => {
@@ -78,7 +78,7 @@ describe('economy & turns', () => {
   it('settlers found cities', () => {
     const s = testGame(42);
     const p0 = s.players[0];
-    const settlerArmy = armiesOf(s, 0).find((a) => a.units.some((u) => s.units[u].def.endsWith('settler')))!;
+    const settlerArmy = armiesOf(s, 0).find((a) => a.units.some((u) => UNITS[s.units[u].def].abilities.includes('settler')))!;
     const grid = gridOf(s);
     // find a valid settle spot at distance >= 4
     let ok = false;
@@ -119,7 +119,7 @@ describe('economy & turns', () => {
   it('enqueue validates requirements', () => {
     const s = testGame(3);
     const cap = s.cities[s.players[0].capitalId!];
-    expect(enqueue(s, 0, cap.id, { kind: 'unit', id: 'alder_knight' }).ok).toBe(false);
+    expect(enqueue(s, 0, cap.id, { kind: 'unit', id: 'albion_lancers' }).ok).toBe(false);
     expect(enqueue(s, 0, cap.id, { kind: 'building', id: 'stables' }).ok).toBe(true);
     expect(enqueue(s, 0, cap.id, { kind: 'building', id: 'granary' }).ok).toBe(true);
     expect(enqueue(s, 0, cap.id, { kind: 'building', id: 'granary' }).ok).toBe(false);

@@ -7,7 +7,7 @@ import { Noise2D } from './noise';
 import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
 import { PLANE_IDS, TERRAIN, type PlaneId, type TerrainId } from './data/terrain';
 import { RACES, RACE_IDS, type RaceId } from './data/races';
-import { THREADS, THREAD_INFO, type Thread } from './data/spells';
+import { STARTING_SPELL, THREADS, THREAD_INFO, type Thread } from './data/spells';
 import { raceUnits, settlerFor } from './data/units';
 import { createCity } from './cities';
 import { createArmy, createUnit, gridOf } from './state';
@@ -303,39 +303,45 @@ export function placeSeam(state: GameState, rng: RngState, a: PlaneId, b: PlaneI
 }
 
 const RUIN_NAMES: Record<PlaneId, string[]> = {
-  0: ['Fallen Watchtower', 'Barrow of Kings', 'Sunken Abbey', 'Hollow Keep', 'Witchwood Circle', 'Broken Aqueduct', 'Drowned Chapel'],
-  1: ['Sealed Vault', 'Abandoned Delve', 'Wyrm Hoard', 'Shattered Forge', 'Echoing Tomb', 'Glasswork Ruins'],
-  2: ['Shattered Observatory', 'Drifting Reliquary', 'Starfall Crater', 'Moth Cathedral', 'Silent Lighthouse', 'Comet Shrine'],
+  0: ['Abandoned Abbey', 'Druid Barrow', 'Burned Manor', 'Sunken Lighthouse', 'Plague Village', 'Legion Fort Ruins', 'Witch Cottage'],
+  1: ['Lost Expedition Camp', 'Lemurian Vault', 'Saurian Boneyard', 'Collapsed Vril Temple', 'Fungal Necropolis', 'Drowned Ironworks'],
+  2: ['Derelict Airship', 'Floating Tomb', 'Cyclopean Vault', 'Shattered Observatory', 'Comet Shrine', 'Drifting Sarcophagus'],
 };
 const MINE_NAMES: Record<PlaneId, string[]> = {
-  0: ['Gilded Vein', 'Silver Lode', 'Copper Hollow'],
-  1: ['Mithril Seam', 'Gemstone Grotto', 'Deep Lode'],
-  2: ['Starglass Quarry', 'Comet-Iron Field', 'Prism Shoal'],
+  0: ['Coal Seam', 'Gold Reef', 'Copper Works'],
+  1: ['Vril Lode', 'Diamond Pipe', 'Deep Silver Mine'],
+  2: ['Meteoric Iron Field', 'Star-Metal Quarry', 'Comet Gold Drift'],
 };
+const LORE_NAMES: Record<PlaneId, string[]> = {
+  0: ['Standing Stones', 'Druid Circle', 'Ancient Library'],
+  1: ['Hall of Records', 'Lemurian Archive', 'Oracle Grotto'],
+  2: ['Akashic Record', 'Star-Chart Monolith', 'Whispering Obelisk'],
+};
+const NEXUS_NOUN: Record<PlaneId, string> = { 0: 'Ley Nexus', 1: 'Vril Font', 2: 'Aether Maelstrom' };
 const WELL_THREADS: Record<PlaneId, Thread[]> = {
-  0: ['bloom', 'tide', 'gale', 'stone'],
-  1: ['ember', 'stone', 'dusk'],
-  2: ['weave', 'gale', 'dusk', 'tide'],
+  0: ['druidry', 'geomancy', 'galvanism', 'mesmerism'],
+  1: ['alchemy', 'geomancy', 'necromancy'],
+  2: ['aetherics', 'galvanism', 'necromancy', 'mesmerism'],
 };
 
 const GUARDS: Record<PlaneId, Record<number, string[][]>> = {
   0: {
-    1: [['mon_wolf', 'mon_wolf'], ['mon_brigand', 'mon_brigand', 'mon_wolf']],
-    2: [['mon_brigand', 'mon_brigand', 'mon_wraith'], ['mon_wolf', 'mon_wolf', 'mon_wolf', 'mon_wraith']],
-    3: [['mon_giant', 'mon_brigand', 'mon_brigand', 'mon_wolf'], ['mon_giant', 'mon_wraith', 'mon_wraith']],
-    4: [['mon_wyrm', 'mon_wraith', 'mon_wolf', 'mon_wolf']],
+    1: [['mon_werewolf', 'mon_werewolf'], ['mon_highwaymen', 'mon_highwaymen', 'mon_werewolf']],
+    2: [['mon_highwaymen', 'mon_highwaymen', 'mon_spectre'], ['mon_werewolf', 'mon_werewolf', 'mon_werewolf', 'mon_spectre']],
+    3: [['mon_behemoth', 'mon_highwaymen', 'mon_highwaymen', 'mon_werewolf'], ['mon_behemoth', 'mon_spectre', 'mon_spectre']],
+    4: [['mon_wyrm', 'mon_spectre', 'mon_werewolf', 'mon_werewolf']],
   },
   1: {
-    1: [['mon_spider', 'mon_spider'], ['mon_spider', 'mon_brigand']],
-    2: [['mon_spider', 'mon_spider', 'mon_flame'], ['mon_flame', 'mon_spider', 'mon_spider']],
-    3: [['mon_flame', 'mon_flame', 'mon_spider', 'mon_spider'], ['mon_giant', 'mon_flame', 'mon_spider']],
-    4: [['mon_wyrm', 'mon_flame', 'mon_flame']],
+    1: [['mon_spider', 'mon_spider'], ['mon_troglodytes', 'mon_troglodytes', 'mon_spider']],
+    2: [['mon_spider', 'mon_spider', 'mon_salamander'], ['mon_salamander', 'mon_troglodytes', 'mon_troglodytes']],
+    3: [['mon_tyrant', 'mon_troglodytes', 'mon_spider', 'mon_spider'], ['mon_tyrant', 'mon_salamander', 'mon_spider']],
+    4: [['mon_wyrm', 'mon_salamander', 'mon_salamander']],
   },
   2: {
     1: [['mon_wisp', 'mon_wisp'], ['mon_wisp', 'mon_wisp', 'mon_wisp']],
-    2: [['mon_wisp', 'mon_wisp', 'mon_wraith'], ['mon_wraith', 'mon_wraith']],
-    3: [['mon_shardling', 'mon_wisp', 'mon_wisp', 'mon_wraith'], ['mon_shardling', 'mon_wraith', 'mon_wisp']],
-    4: [['mon_wyrm', 'mon_shardling', 'mon_wisp']],
+    2: [['mon_wisp', 'mon_wisp', 'mon_nightgaunt'], ['mon_nightgaunt', 'mon_nightgaunt']],
+    3: [['mon_formless', 'mon_wisp', 'mon_wisp', 'mon_nightgaunt'], ['mon_formless', 'mon_nightgaunt', 'mon_wisp']],
+    4: [['mon_starspawn', 'mon_nightgaunt', 'mon_wisp']],
   },
 };
 
@@ -391,14 +397,14 @@ function placeSites(state: GameState, rng: RngState, capitals: Placement[]) {
         let yld = 0;
         if (kind === 'wellspring') {
           thread = pick(rng, WELL_THREADS[plane]);
-          name = `${THREAD_INFO[thread].name} Wellspring`;
+          name = `${THREAD_INFO[thread].adjective} ${NEXUS_NOUN[plane]}`;
           yld = 3 + Math.min(3, level);
         } else if (kind === 'mine') {
           name = pick(rng, MINE_NAMES[plane]);
           yld = 3 + Math.min(3, level);
           level = Math.max(1, level - 1);
         } else if (kind === 'shrine') {
-          name = pick(rng, ['Loomstone', 'Oracle Stone', 'Thread-Henge']);
+          name = pick(rng, LORE_NAMES[plane]);
           yld = 2 + Math.min(2, level);
         } else {
           name = pick(rng, RUIN_NAMES[plane]);
@@ -455,7 +461,7 @@ export function createGame(opts: NewGameOptions): GameState {
     { id: 2, terrain: genSkein(grid, opts.seed), site: new Array(n).fill(-1) },
   ];
   const state: GameState = {
-    version: 1,
+    version: 2,
     seed: opts.seed,
     rng,
     width,
@@ -491,7 +497,7 @@ export function createGame(opts: NewGameOptions): GameState {
       mana: 40,
       taxRate: 1,
       threads,
-      knownSpells: ['arcane_bolt'],
+      knownSpells: [STARTING_SPELL],
       researching: null,
       research: 0,
       castingSkill: 20,
@@ -539,8 +545,8 @@ export function createGame(opts: NewGameOptions): GameState {
     asc.race = p.race;
     p.ascendantId = asc.id;
     const roster = raceUnits(p.race);
-    const melee = roster.find((u) => u.tier === 1 && !u.ranged && !u.abilities.includes('settler'))!;
-    const ranged = roster.find((u) => u.tier === 1 && u.ranged)!;
+    const melee = roster.find((u) => u.tier === 1 && u.requires.includes('barracks'))!;
+    const ranged = roster.find((u) => u.tier === 1 && u.requires.includes('archery'))!;
     const ids = [asc.id, createUnit(state, melee.id, p.id).id, createUnit(state, melee.id, p.id).id, createUnit(state, ranged.id, p.id).id];
     createArmy(state, p.id, cap.plane, cap.tile, ids);
     const settler = createUnit(state, settlerFor(p.race).id, p.id);

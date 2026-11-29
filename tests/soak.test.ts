@@ -6,7 +6,7 @@ import { validateState } from '../src/core/validate';
 import { citiesOf } from '../src/core/state';
 
 function play(seed: number, turns: number) {
-  const s = testGame(seed, ['aldermen', 'forgebound', 'lumari', 'emberkin'], true);
+  const s = testGame(seed, ['albion', 'tsardom', 'khem', 'electorate'], true);
   const stats: string[] = [];
   let firstErr: string[] = [];
   while (s.turn <= turns && s.winner == null) {

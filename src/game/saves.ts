@@ -1,9 +1,10 @@
 /** Save games: browser storage slots plus JSON file export/import. */
 import { RACES } from '../core/data/races';
 import type { GameState } from '../core/types';
+import { turnDate } from '../core/calendar';
 
 const PREFIX = 'ages.save.';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface SaveMeta {
   slot: string;
@@ -12,6 +13,7 @@ export interface SaveMeta {
   turn: number;
   player: string;
   race: string;
+  version?: number;
 }
 
 interface SaveFile {
@@ -36,7 +38,7 @@ export function listSaves(): SaveMeta[] {
       const k = ls.key(i);
       if (!k || !k.startsWith(PREFIX + 'meta.')) continue;
       const m = JSON.parse(ls.getItem(k) ?? 'null') as SaveMeta | null;
-      if (m) out.push(m);
+      if (m && m.version === SAVE_VERSION) out.push(m);
     }
   } catch {
     /* ignore */
@@ -46,7 +48,7 @@ export function listSaves(): SaveMeta[] {
 
 function metaFor(state: GameState, slot: string, name?: string): SaveMeta {
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
-  return { slot, name: name ?? `${human.name} — Turn ${state.turn}`, date: Date.now(), turn: state.turn, player: human.name, race: RACES[human.race].name };
+  return { slot, name: name ?? `${human.name} — ${turnDate(state.turn)}`, date: Date.now(), turn: state.turn, player: human.name, race: RACES[human.race].name, version: SAVE_VERSION };
 }
 
 export function saveGame(state: GameState, slot: string, name?: string): string | null {

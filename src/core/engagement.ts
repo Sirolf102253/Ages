@@ -47,7 +47,7 @@ export function describeEngagement(state: GameState, e: Engagement): string {
   if (city) return `the city of ${city.name}`;
   if (site) return `the guardians of ${site.name}`;
   const d = e.defenderArmyId != null ? state.armies[e.defenderArmyId] : undefined;
-  if (d) return d.owner === NEUTRAL ? 'a band of monsters' : `an army of ${state.players[d.owner].name}`;
+  if (d) return d.owner === NEUTRAL ? 'a band of monsters' : `the forces of ${state.players[d.owner].name}`;
   return 'the enemy';
 }
 
@@ -84,7 +84,7 @@ export function unbindAscendant(state: GameState, unitId: number): void {
   if (!p) return;
   p.ascendantId = null;
   p.unbound = UNBOUND_TURNS;
-  pushEvent(state, { to: -1, kind: 'unbound', text: `${p.name} ${p.title} has been unbound from the world! They will re-form in ${UNBOUND_TURNS} turns.` });
+  pushEvent(state, { to: -1, kind: 'unbound', text: `${p.name}, ${p.title}, has fallen! Their aetheric pattern will re-coalesce in ${UNBOUND_TURNS} seasons.` });
   checkElimination(state, p.id);
 }
 
@@ -96,7 +96,7 @@ export function checkElimination(state: GameState, pid: number): void {
   if (!hasCity && !ascAlive) {
     p.alive = false;
     for (const u of Object.values(state.units)) if (u.owner === pid) removeUnit(state, u.id);
-    pushEvent(state, { to: -1, kind: 'eliminated', text: `${p.name} ${p.title} has been cast out of the Loom forever.` });
+    pushEvent(state, { to: -1, kind: 'eliminated', text: `${p.name}, ${p.title}, has been cast into the outer dark forever.` });
     checkVictory(state);
   }
 }
@@ -105,7 +105,7 @@ export function checkVictory(state: GameState): void {
   const alive = state.players.filter((p) => p.alive);
   if (alive.length === 1 && state.winner == null) {
     state.winner = alive[0].id;
-    pushEvent(state, { to: -1, kind: 'victory', text: `${alive[0].name} ${alive[0].title} stands alone as master of the Unwoven Realms!` });
+    pushEvent(state, { to: -1, kind: 'victory', text: `${alive[0].name}, ${alive[0].title}, stands alone as master of the three worlds!` });
   }
 }
 
@@ -122,11 +122,11 @@ export function lootRuin(state: GameState, site: Site, pid: number): string {
   } else if (roll === 1) {
     const m = 30 * lvl + randInt(state.rng, 0, 30);
     p.mana += m;
-    text = `${m} mana`;
+    text = `${m} aether`;
   } else if (roll === 2) {
     const l = 30 * lvl + randInt(state.rng, 0, 20);
     p.research += l;
-    text = `${l} lore of forgotten spellcraft`;
+    text = `${l} lore in forgotten journals`;
   } else {
     const tier = Math.min(3, lvl + 1);
     const opts = raceUnits(p.race).filter((u) => u.tier === tier && !u.abilities.includes('settler'));
@@ -136,7 +136,7 @@ export function lootRuin(state: GameState, site: Site, pid: number): string {
       const u = createUnit(state, def.id, pid);
       u.moves = 0;
       army.units.push(u.id);
-      text = `a ${def.name} who swears fealty`;
+      text = `${def.name} who join your cause`;
     } else {
       const g = 60 * lvl;
       p.gold += g;
@@ -159,7 +159,7 @@ export function visitSite(state: GameState, army: Army): void {
     const prev = site.owner;
     site.owner = army.owner;
     site.level = 0;
-    const what = site.kind === 'wellspring' ? `+${site.yield} mana` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`;
+    const what = site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`;
     pushEvent(state, { to: army.owner, kind: 'site', text: `Claimed ${site.name} (${what} per turn).`, plane: site.plane, tile: site.tile });
     if (prev !== NEUTRAL) pushEvent(state, { to: prev, kind: 'site', text: `${site.name} was seized by ${state.players[army.owner].name}.`, plane: site.plane, tile: site.tile });
   }
@@ -204,7 +204,14 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
   const defenderName = e.defender === NEUTRAL ? 'the independents' : state.players[e.defender]?.name;
   const what = describeEngagement(state, e);
 
-  if (o.attackerWon && att) {
+  const canLand = !!att && att.units.every((uid) => canUnitStand(unitDef(state.units[uid].def), terrainAt(state, e.plane, e.tile)));
+  if (o.attackerWon && att && !canLand) {
+    // Shore bombardment: the defenders are destroyed but ships cannot land.
+    for (const a of armiesAt(state, e.plane, e.tile)) if (a.owner !== e.attacker) pushBack(state, a);
+    const site = e.siteId != null ? state.sites[e.siteId] : undefined;
+    if (site && !armyAt(state, e.plane, e.tile)) site.level = 0;
+    pushEvent(state, { to: e.attacker, kind: 'battle', text: `Your fleet\u2019s bombardment destroyed the defenders of ${what}. Send troops ashore to take it.`, plane: e.plane, tile: e.tile });
+  } else if (o.attackerWon && att) {
     // Any defenders still alive (e.g. fled) are destroyed if they cannot retreat.
     for (const a of armiesAt(state, e.plane, e.tile)) if (a.owner !== e.attacker) pushBack(state, a);
     att.plane = e.plane;

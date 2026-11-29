@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { App } from './game/app';
 import { createGame, PLAYER_COLORS } from './core/mapgen';
 import { BattleView } from './render/battleView';
+import type { RaceId } from './core/data/races';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const app = new App(canvas);
@@ -14,10 +15,10 @@ if (params.get('quick')) {
     seed: Number(params.get('seed') ?? 42),
     difficulty: 1,
     players: [
-      { name: 'Aurelian', race: (params.get('race') as 'aldermen') ?? 'aldermen', isAI: false, color: PLAYER_COLORS[0], threads: { ember: 2, bloom: 2, gale: 1 } },
-      { name: 'Grimhal', race: 'forgebound', isAI: true, color: PLAYER_COLORS[1], threads: { stone: 3, ember: 2 } },
-      { name: 'Sylune', race: 'lumari', isAI: true, color: PLAYER_COLORS[2], threads: { gale: 2, tide: 2, dusk: 1 } },
-      { name: 'Pyrrhax', race: 'emberkin', isAI: true, color: PLAYER_COLORS[3], threads: { ember: 3, dusk: 2 } },
+      { name: 'Lady Evelyn Ashgrove', race: (params.get('race') as RaceId) ?? 'albion', isAI: false, color: PLAYER_COLORS[0], threads: { alchemy: 2, galvanism: 2, druidry: 1 } },
+      { name: 'Archduke Konrad Eisen', race: 'electorate', isAI: true, color: PLAYER_COLORS[1], threads: { galvanism: 3, alchemy: 2 } },
+      { name: 'Grand Duchess Irina', race: 'tsardom', isAI: true, color: PLAYER_COLORS[2], threads: { mesmerism: 2, druidry: 2, necromancy: 1 } },
+      { name: 'Neferkara', race: 'khem', isAI: true, color: PLAYER_COLORS[3], threads: { necromancy: 3, geomancy: 2 } },
     ],
   });
   app.startSession(state);

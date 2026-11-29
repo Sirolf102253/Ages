@@ -34,6 +34,8 @@ export interface City {
   isCapital: boolean;
   /** Consecutive turns with critical unrest. */
   riot: number;
+  /** Next to ocean or shallows (can build a Naval Yard). */
+  coastal: boolean;
 }
 
 export interface Army {

@@ -6,9 +6,10 @@
 import { Grid } from '../hex';
 import { makeRng, rand, randInt, shuffle, type RngState } from '../rng';
 import { EMBERDEEP, SKEIN, TERRAIN, type BattleCover, type PlaneId, type TerrainId } from '../data/terrain';
-import { hasAbility, unitDef, type Ability, type RangedDef } from '../data/units';
+import { ARCANE_KINDS, hasAbility, isShooter, unitDef, type Ability, type RangedDef } from '../data/units';
 import { SPELLS, type CombatEffect } from '../data/spells';
 import { cityYields } from '../economy';
+import { isFleet } from '../movement';
 import type { BattleOutcome, Engagement } from '../engagement';
 import { unitLevel, unitMaxHp, unitName } from '../state';
 import type { GameState } from '../types';
@@ -22,7 +23,7 @@ export function battleGrid(): Grid {
   return bgrid;
 }
 
-export type BTileKind = 'open' | 'rough' | 'block' | 'hazard';
+export type BTileKind = 'open' | 'rough' | 'block' | 'hazard' | 'water';
 export interface BTile {
   kind: BTileKind;
   /** Decoration for the renderer. */
@@ -112,7 +113,10 @@ export interface Battle {
 
 const DEPLOY_ROWS = [4, 3, 5, 2, 6, 1, 7, 0, 8];
 
-function makeField(rng: RngState, terrain: TerrainId, isCity: boolean): BTile[] {
+export type FieldMode = 'land' | 'sea' | 'shore';
+
+function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: FieldMode = 'land'): BTile[] {
+  if (mode === 'sea') return Array.from({ length: BF_W * BF_H }, () => ({ kind: 'water' as BTileKind, deco: 'none' as const }));
   const tiles: BTile[] = Array.from({ length: BF_W * BF_H }, () => ({ kind: 'open', deco: 'none' }));
   const cover = TERRAIN[terrain].cover;
   const counts: Record<string, [number, number]> = {
@@ -129,6 +133,10 @@ function makeField(rng: RngState, terrain: TerrainId, isCity: boolean): BTile[] 
   }
   for (let i = 0; i < rough && k < free.length; i++, k++) {
     tiles[free[k]] = { kind: 'rough', deco: cover === 'none' ? 'reeds' : cover };
+  }
+  if (mode === 'shore') {
+    // The attacking fleet holds a strip of sea along the west edge.
+    for (let i = 0; i < tiles.length; i++) if (bgrid.col(i) <= 2) tiles[i] = { kind: 'water', deco: 'none' };
   }
   if (isCity) {
     // Rubble and barricades near the defender's edge.
@@ -177,15 +185,16 @@ function deploy(b: Battle, side: 0 | 1) {
   const units = b.units.filter((u) => u.side === side);
   const front = side === 0 ? 1 : BF_W - 2;
   const back = side === 0 ? 0 : BF_W - 1;
-  const melee = units.filter((u) => !u.ranged || u.abilities.includes('settler'));
-  const shooters = units.filter((u) => u.ranged && !u.abilities.includes('settler'));
+  const shooter = (u: BUnit) => isShooter(unitDef(u.def)) && !u.abilities.includes('settler');
+  const melee = units.filter((u) => !shooter(u));
+  const shooters = units.filter((u) => shooter(u));
   const place = (list: BUnit[], col: number, fallback: number) => {
     let ri = 0;
     for (const u of list) {
       let placed = false;
       while (ri < DEPLOY_ROWS.length && !placed) {
         const i = bgrid.index(col, DEPLOY_ROWS[ri++]);
-        if (b.tiles[i].kind === 'open' && !b.units.some((o) => o.pos === i)) {
+        if ((b.tiles[i].kind === 'open' || b.tiles[i].kind === 'water') && terrainOk(b, u, i) && !b.units.some((o) => o.pos === i)) {
           u.pos = i;
           placed = true;
         }
@@ -195,7 +204,7 @@ function deploy(b: Battle, side: 0 | 1) {
           const i = bgrid.index(fallback, DEPLOY_ROWS[r]);
           if (!b.units.some((o) => o.pos === i)) {
             u.pos = i;
-            b.tiles[i] = { kind: 'open', deco: 'none' };
+            b.tiles[i] = { kind: has(u, 'naval') ? 'water' : 'open', deco: 'none' };
             placed = true;
           }
         }
@@ -235,7 +244,7 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   const cityDef = city ? cityYields(state, city).defense : 0;
   const terrDef = TERRAIN[terrain].defense;
   const b: Battle = {
-    tiles: makeField(rng, terrain, !!city),
+    tiles: makeField(rng, terrain, !!city, TERRAIN[terrain].water ? 'sea' : isFleet(attackerArmy.units.map((id) => unitDef(state.units[id].def))) ? 'shore' : 'land'),
     units: [],
     sides: [sideFor(e.attacker, attackerArmy.units, 0), sideFor(e.defender, defArmy?.units ?? [], terrDef + cityDef)],
     round: 1,
@@ -333,15 +342,26 @@ function roll(b: Battle, attack: number, defense: number, strikes: number): numb
 /** Tactical move cost into a tile, or null if it can't be entered. */
 function tileCost(b: Battle, u: BUnit, pos: number): number | null {
   const t = b.tiles[pos];
+  if (has(u, 'naval')) return t.kind === 'water' ? 1 : null;
   if (has(u, 'flying')) return 1; // flyers hop over anything
+  if (t.kind === 'water') return null;
   if (t.kind === 'block') return null;
   if (t.kind === 'hazard') return has(u, 'fireImmune') ? 1 : null;
   if (t.kind === 'rough') return has(u, 'forester') || has(u, 'mountaineer') ? 1 : 2;
   return 1;
 }
 
+/** Can this unit stand on this tile's terrain at all (ignoring occupants)? */
+function terrainOk(b: Battle, u: BUnit, pos: number): boolean {
+  const t = b.tiles[pos];
+  if (has(u, 'naval')) return t.kind === 'water';
+  if (t.kind === 'water') return has(u, 'flying');
+  return true;
+}
+
 function canEndOn(b: Battle, u: BUnit, pos: number): boolean {
   const t = b.tiles[pos];
+  if (!terrainOk(b, u, pos)) return false;
   if (t.kind === 'block') return false;
   if (t.kind === 'hazard' && !has(u, 'fireImmune') && !has(u, 'flying')) return false;
   return !unitAt(b, pos);
@@ -445,7 +465,7 @@ export function expectedMelee(b: Battle, a: BUnit, d: BUnit, charging = false): 
 }
 
 export function rangedDefenseOf(u: BUnit, b: Battle, kind: string): number {
-  return kind === 'magic' || kind === 'light' ? effResistance(u) : effDefense(b, u);
+  return (ARCANE_KINDS as readonly string[]).includes(kind) ? effResistance(u) : effDefense(b, u);
 }
 
 export function expectedRanged(b: Battle, a: BUnit, d: BUnit, from = a.pos): number {
@@ -574,12 +594,12 @@ export function spellProblem(b: Battle, side: 0 | 1, spellId: string, targetUid?
   const sp = SPELLS[spellId];
   if (!sp || sp.kind !== 'combat') return 'Not a combat spell';
   if (b.active !== side) return 'Not your turn';
-  if (s.ascendantUid == null) return 'Your Ascendant is not in this battle';
+  if (s.ascendantUid == null) return 'Your Luminary is not in this battle';
   const asc = getUnit(b, s.ascendantUid);
-  if (!asc || !asc.alive) return 'Your Ascendant has fallen';
+  if (!asc || !asc.alive) return 'Your Luminary has fallen';
   if (s.castThisTurn) return 'Already cast a spell this round';
   if (!s.spells.includes(spellId)) return 'Spell not known';
-  if (s.mana < sp.mana) return 'Not enough mana';
+  if (s.mana < sp.mana) return 'Not enough aether';
   if (s.castingLeft < sp.mana) return 'Casting skill exhausted';
   if (sp.target === 'enemy' || sp.target === 'ally') {
     const t = targetUid != null ? getUnit(b, targetUid) : undefined;
@@ -646,7 +666,7 @@ export function castCombatSpell(b: Battle, side: 0 | 1, spellId: string, targetU
     }
     case 'buff':
     case 'debuff': {
-      const targets = eff.type === 'buff' && eff.all ? allies : target ? [target] : [];
+      const targets = eff.all ? (eff.type === 'buff' ? allies : enemies) : target ? [target] : [];
       for (const t of targets) {
         t.buffs.attack += eff.attack ?? 0;
         t.buffs.defense += eff.defense ?? 0;

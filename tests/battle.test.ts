@@ -29,7 +29,7 @@ describe('battle engine', () => {
 
   it('deploys both sides on opposite edges', () => {
     const s = testGame(1);
-    const { e } = duel(s, ['alder_halberdier', 'alder_crossbow'], ['mon_wolf', 'mon_wolf']);
+    const { e } = duel(s, ['albion_fusiliers', 'albion_riflemen'], ['mon_werewolf', 'mon_werewolf']);
     const b = createBattle(s, e);
     for (const u of b.units) {
       const col = u.pos % 13;
@@ -40,7 +40,7 @@ describe('battle engine', () => {
 
   it('units move and melee', () => {
     const s = testGame(1);
-    const { e } = duel(s, ['alder_knight'], ['mon_brigand']);
+    const { e } = duel(s, ['albion_lancers'], ['mon_highwaymen']);
     const b = createBattle(s, e);
     const k = liveUnits(b, 0)[0];
     const r = reachable(b, k);
@@ -58,7 +58,7 @@ describe('battle engine', () => {
     let wins = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const s = testGame(seed);
-      const { e } = duel(s, ['alder_knight', 'alder_knight', 'alder_paladin', 'alder_crossbow'], ['mon_wolf', 'mon_brigand']);
+      const { e } = duel(s, ['albion_lancers', 'albion_lancers', 'albion_maxim', 'albion_riflemen'], ['mon_werewolf', 'mon_highwaymen']);
       const o = autoResolve(s, e);
       if (o.attackerWon) wins++;
     }
@@ -69,7 +69,7 @@ describe('battle engine', () => {
     let wins = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const s = testGame(seed);
-      const { e } = duel(s, ['alder_halberdier'], ['mon_giant', 'mon_wraith', 'mon_wolf']);
+      const { e } = duel(s, ['albion_fusiliers'], ['mon_behemoth', 'mon_spectre', 'mon_werewolf']);
       if (autoResolve(s, e).attackerWon) wins++;
     }
     expect(wins).toBeLessThanOrEqual(2);
@@ -78,7 +78,7 @@ describe('battle engine', () => {
   it('battles always terminate and outcomes apply cleanly', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const s = testGame(seed);
-      const { A, D, e } = duel(s, ['alder_halberdier', 'alder_crossbow', 'alder_sunpriest'], ['mon_spider', 'mon_wolf', 'mon_brigand']);
+      const { A, D, e } = duel(s, ['albion_fusiliers', 'albion_riflemen', 'albion_thaumaturge'], ['mon_spider', 'mon_werewolf', 'mon_highwaymen']);
       const b = createBattle(s, e);
       runBattleToEnd(b);
       expect(b.over).toBe(true);
@@ -96,7 +96,7 @@ describe('battle engine', () => {
 
   it('first strike retaliates before the attacker', () => {
     const s = testGame(2);
-    const { e } = duel(s, ['mon_wolf'], ['alder_halberdier']);
+    const { e } = duel(s, ['mon_werewolf'], ['albion_fusiliers']);
     const b = createBattle(s, e);
     const w = liveUnits(b, 0)[0];
     const h = liveUnits(b, 1)[0];

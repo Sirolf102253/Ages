@@ -13,7 +13,7 @@ function advance(s: GameState, n: number) {
 
 describe('save / load', () => {
   it('state survives a JSON round trip and replays identically', () => {
-    const a = testGame(99, ['aldermen', 'emberkin', 'lumari'], true);
+    const a = testGame(99, ['albion', 'agartha', 'wisdom'], true);
     advance(a, 30);
     const b = JSON.parse(JSON.stringify(a)) as GameState;
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));

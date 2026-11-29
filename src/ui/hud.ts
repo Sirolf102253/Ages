@@ -5,14 +5,15 @@ import { playerIncome, TAX_RATES } from '../core/economy';
 import { armiesOf, citiesOf, gridOf } from '../core/state';
 import type { GameEvent } from '../core/types';
 import { TIDE_INTERVAL } from '../core/types';
+import { turnDate } from '../core/calendar';
 import type { Controller } from '../game/controller';
 import { h, hex, icon, signed, tip, clear } from './dom';
 import { I } from './icons';
 
 const PLANE_SWATCH: Record<PlaneId, string> = {
-  0: 'radial-gradient(circle at 35% 30%, #9fd37a, #3f7a3a 60%, #1d4f73)',
-  1: 'radial-gradient(circle at 35% 30%, #ffb060, #8a2a14 55%, #1a0a08)',
-  2: 'radial-gradient(circle at 35% 30%, #d0c8ff, #6a4ab0 55%, #120a28)',
+  0: 'radial-gradient(circle at 35% 30%, #c8d8a0, #4f7a3a 55%, #2a4a5a)',
+  1: 'radial-gradient(circle at 35% 30%, #ff9a6a, #8a2a14 55%, #1a0a08)',
+  2: 'radial-gradient(circle at 35% 30%, #b0fff0, #2a8a80 50%, #2a1440)',
 };
 
 export class Hud {
@@ -39,7 +40,7 @@ export class Hud {
     this.corner.append(
       h('button', { class: 'btn icon', title: 'Menu (Esc)', onclick: () => this.onMenu() }, icon(I.menu)),
       h('button', { class: 'btn icon', title: 'Research (R)', onclick: () => this.onResearch() }, icon(I.flask)),
-      h('button', { class: 'btn icon', title: 'Spellbook (B)', onclick: () => this.onSpellbook() }, icon(I.book)),
+      h('button', { class: 'btn icon', title: 'Grimoire (B)', onclick: () => this.onSpellbook() }, icon(I.book)),
     );
     c.onChange(() => this.render());
     this.render();
@@ -65,9 +66,9 @@ export class Hud {
     gold.style.cursor = 'pointer';
     gold.addEventListener('click', () => c.setTax((p.taxRate + 1) % 4));
     const mana = h('div', { class: 'res' }, icon(I.mana, 'ic mana'), h('b', null, Math.floor(p.mana)), h('span', { class: `delta ${netMana >= 0 ? 'good' : 'bad'}` }, signed(netMana)));
-    tip(mana, () => `<div class="tt-title">Mana</div>Income <b>${inc.mana.toFixed(1)}</b><br>Summon upkeep <b>−${inc.upkeepMana.toFixed(0)}</b>`);
+    tip(mana, () => `<div class="tt-title">Aether</div>The raw stuff of the Rending, spent on rituals.<br>Income <b>${inc.mana.toFixed(1)}</b><br>Summoned upkeep <b>−${inc.upkeepMana.toFixed(0)}</b>`);
     const castingEl = h('div', { class: 'res' }, icon(I.cast, 'ic mana'), h('b', null, `${Math.floor(p.castingLeft)}`), h('span', { class: 'delta muted' }, `/${p.castingSkill}`));
-    tip(castingEl, '<div class="tt-title">Casting skill</div>The most mana you can channel into spells this turn. Grows with Arcane Spires and time.');
+    tip(castingEl, '<div class="tt-title">Casting skill</div>The most aether your Luminary can channel into rituals this turn. Grows with Occult Observatories and time.');
     const r = p.researching ? SPELLS[p.researching] : null;
     const pct = r ? Math.min(100, (p.research / r.research) * 100) : 0;
     const research = h(
@@ -78,9 +79,10 @@ export class Hud {
     );
     tip(research, () => (r ? `<div class="tt-title">${r.name}</div>${r.desc}<br><br>${Math.floor(p.research)} / ${r.research} lore` : 'No research selected — lore is banked.'));
     const turnsToTide = c.state.nextTide - c.state.turn;
-    const turn = h('div', { class: 'res' }, icon(I.turn), h('b', null, `Turn ${c.state.turn}`));
-    const tide = h('div', { class: 'res' }, icon(I.seam, 'ic lore'), h('span', { class: turnsToTide <= 2 ? 'warn' : 'muted' }, `Tide in ${turnsToTide}`));
-    tip(tide, `<div class="tt-title">Weave Tide</div>Every ${TIDE_INTERVAL} turns the Loom shudders: wandering Seams close and new ones tear open elsewhere. Closing Seams flicker pink.`);
+    const turn = h('div', { class: 'res' }, icon(I.turn), h('b', null, turnDate(c.state.turn)));
+    tip(turn, `<div class="tt-title">${turnDate(c.state.turn)}</div>Turn ${c.state.turn}. Each turn is one season.`);
+    const tide = h('div', { class: 'res' }, icon(I.seam, 'ic mana'), h('span', { class: turnsToTide <= 2 ? 'warn' : 'muted' }, `Conjunction in ${turnsToTide}`));
+    tip(tide, `<div class="tt-title">Aetheric Conjunction</div>Every ${TIDE_INTERVAL} seasons the heavens align: wandering Rifts close and new ones tear open elsewhere. Closing Rifts burn red.`);
     this.top.append(gold, h('div', { class: 'sep' }), mana, castingEl, h('div', { class: 'sep' }), research, h('div', { class: 'sep' }), turn, tide);
   }
 
@@ -114,7 +116,7 @@ export class Hud {
       'button',
       { class: `turn-btn ${c.myTurn ? '' : 'waiting'}`, onclick: () => void c.endTurn(), title: 'End turn (Enter)' },
       h('span', { class: 't1' }, c.myTurn ? 'End Turn' : 'Waiting'),
-      h('span', { class: 't2' }, `Turn ${c.state.turn}`),
+      h('span', { class: 't2' }, turnDate(c.state.turn)),
     );
     this.end.appendChild(btn);
   }
@@ -208,7 +210,7 @@ export class Hud {
         : ['research', 'spell', 'tide', 'tide-warning', 'reformed'].includes(ev.kind)
           ? 'magic'
           : '';
-    const n = h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, `Turn ${ev.turn}`), ev.text);
+    const n = h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, turnDate(ev.turn)), ev.text);
     n.addEventListener('click', () => {
       if (ev.plane != null && ev.tile != null) {
         this.c.focus(ev.plane, ev.tile);

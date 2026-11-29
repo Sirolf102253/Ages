@@ -326,7 +326,7 @@ class BattleSession {
       const prob = B.spellProblem(b, this.humanSide, id, sp.target === 'enemy' || sp.target === 'ally' ? -1 : undefined);
       const blocking = prob && !/Choose/.test(prob);
       const btn = h('button', { class: `btn small ${this.spellMode === id ? 'active' : ''}`, disabled: !my || !!blocking, onclick: () => void this.startSpell(id) }, icon(I.cast, 'ic lore'), `${sp.name} (${sp.mana})`);
-      tip(btn, `<div class="tt-title">${sp.name}</div>${sp.desc}<br>Mana ${sp.mana} · you have ${side0.mana}${blocking ? `<br><b class="bad">${prob}</b>` : ''}`);
+      tip(btn, `<div class="tt-title">${sp.name}</div>${sp.desc}<br>Aether ${sp.mana} · you have ${side0.mana}${blocking ? `<br><b class="bad">${prob}</b>` : ''}`);
       row2.appendChild(btn);
     }
     row2.append(

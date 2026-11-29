@@ -127,6 +127,27 @@ export const PropGeo = {
   stalagmite(): THREE.BufferGeometry {
     return colored(jitterGeo(T(new THREE.ConeGeometry(0.22, 0.9, 6, 2), 0, 0.45, 0), 0.08, 17), 0x3a302a, 0.2);
   },
+  coral(): THREE.BufferGeometry {
+    const parts: THREE.BufferGeometry[] = [colored(T(new THREE.CylinderGeometry(0.03, 0.05, 0.2, 5), 0, 0.1, 0), 0x3a3050)];
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const lean = 0.35 + hash2(i, 2) * 0.35;
+      const len = 0.25 + hash2(i, 3) * 0.2;
+      const g = new THREE.CylinderGeometry(0.012, 0.022, len, 4).translate(0, len / 2, 0);
+      g.rotateZ(lean);
+      g.rotateY(a);
+      parts.push(colored(T(g, 0, 0.18, 0), 0xffffff));
+      const tip = new THREE.IcosahedronGeometry(0.03, 0);
+      tip.translate(-Math.sin(lean) * len, len * Math.cos(lean), 0).rotateY(a);
+      parts.push(colored(T(tip, 0, 0.18, 0), 0xffffff));
+    }
+    return mergeGeometries(parts)!;
+  },
+  monolith(): THREE.BufferGeometry {
+    const g = new THREE.BoxGeometry(0.16, 1, 0.12, 1, 3, 1).translate(0, 0.5, 0);
+    g.rotateZ((hash2(1, 2) - 0.5) * 0.3);
+    return colored(jitterGeo(g, 0.03, 21), 0xffffff, 0.15);
+  },
   aethertree(): THREE.BufferGeometry {
     return mergeGeometries([
       colored(T(new THREE.CylinderGeometry(0.03, 0.05, 0.4, 5), 0, 0.2, 0), 0x3a3050),
@@ -175,10 +196,10 @@ const SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
   crystal: [{ geo: PropGeo.crystal, material: 'glow', perTile: [2, 4], scale: [0.8, 1.5], tint: [0x60c0ff, 0x80e0ff, 0xa080ff], emissive: 0.9 }],
   bedrock: [{ geo: PropGeo.stalagmite, material: 'std', perTile: [1, 3], scale: [0.8, 1.6], tint: [0xffffff, 0xd0c0b0], castShadow: true }],
   magma: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.5, 0.9], tint: [0x2a1a16] }],
-  starglass: [{ geo: PropGeo.crystal, material: 'glow', perTile: [0, 1], scale: [0.4, 0.7], tint: [0xc0d8ff], emissive: 0.6 }],
-  aethergrove: [{ geo: PropGeo.aethertree, material: 'glow', perTile: [3, 5], scale: [0.8, 1.4], tint: [0x70f0e0, 0x9ab0ff, 0xd090ff], emissive: 0.45, castShadow: true }],
+  starglass: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.6, 1.2], tint: [0x4a4a58, 0x5a5048] }],
+  aethergrove: [{ geo: PropGeo.coral, material: 'glow', perTile: [3, 5], scale: [0.8, 1.5], tint: [0x4affc8, 0x8a7aff, 0xff7ab0], emissive: 0.45, castShadow: true }],
   cloudmoor: [{ geo: PropGeo.cloud, material: 'std', perTile: [1, 3], scale: [0.7, 1.3], tint: [0xffffff, 0xf0e8ff], yOffset: 0.12 }],
-  shardspire: [{ geo: PropGeo.spire, material: 'glow', perTile: [2, 4], scale: [0.7, 1.3], tint: [0x8a80c0, 0x7070b0], emissive: 0.25, castShadow: true }],
+  shardspire: [{ geo: PropGeo.monolith, material: 'std', perTile: [2, 3], scale: [0.6, 1.2], tint: [0x3a3a46, 0x2e2e38], castShadow: true }],
 };
 
 export class PropLayer {

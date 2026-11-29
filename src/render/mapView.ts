@@ -13,7 +13,7 @@ import { buildField, buildTerrainMesh, type TerrainField } from './terrain';
 import { buildWater } from './water';
 import { PropLayer } from './props';
 import { makeWorldUniforms, revealAll, writeFog, type WorldUniforms } from './shaders';
-import { baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure } from './models';
+import { baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing } from './models';
 
 interface Marker {
   obj: THREE.Object3D;
@@ -97,8 +97,8 @@ export class MapView {
   private buildPlane(state: GameState, plane: PlaneId): PlaneScene {
     const scene = new THREE.Scene();
     const field = buildField(state, plane);
-    const unexplored = [0x1a2234, 0x140c0a, 0x150f30][plane];
-    const glow = [0x000000, 0xff5a10, 0x9a7aff][plane];
+    const unexplored = [0x1e2028, 0x160a08, 0x0a1a20][plane];
+    const glow = [0x000000, 0xff5a10, 0x4affc8][plane];
     const u = makeWorldUniforms(state.width, state.height, unexplored, glow);
     const terrain = buildTerrainMesh(field, u);
     scene.add(terrain);
@@ -121,24 +121,27 @@ export class MapView {
     scene.add(sun, sun.target);
 
     if (plane === 0) {
-      scene.background = new THREE.Color(0x9cbad6);
-      scene.fog = new THREE.Fog(0x9cbad6, 45, 120);
-      sun.color.set(0xfff0d8);
-      sun.intensity = 3.1;
-      scene.add(new THREE.HemisphereLight(0xc4dcff, 0x4a5a30, 1.15));
+      // A warm late-afternoon light through faint coal-smoke haze.
+      scene.background = new THREE.Color(0xa9aeb2);
+      scene.fog = new THREE.Fog(0xb2aca0, 42, 115);
+      sun.color.set(0xffe2b8);
+      sun.intensity = 3.0;
+      scene.add(new THREE.HemisphereLight(0xc8d4e0, 0x4a4a30, 1.1));
     } else if (plane === 1) {
-      scene.background = new THREE.Color(0x0a0605);
-      scene.fog = new THREE.Fog(0x0a0605, 30, 85);
-      sun.color.set(0xffb890);
-      sun.intensity = 1.3;
-      scene.add(new THREE.HemisphereLight(0x8a6ab0, 0x4a2a14, 1.4));
+      // Lit from above by the dim red Smoky God at the world's heart.
+      scene.background = new THREE.Color(0x120706);
+      scene.fog = new THREE.Fog(0x1a0a08, 30, 85);
+      sun.color.set(0xff8a5a);
+      sun.intensity = 1.5;
+      scene.add(new THREE.HemisphereLight(0xb05a48, 0x2a1a30, 1.3));
       scene.add(this.embers(field));
     } else {
-      scene.background = new THREE.Color(0x0b0720);
-      scene.fog = new THREE.Fog(0x140c30, 45, 140);
-      sun.color.set(0xe8ecff);
+      // The luminiferous aether: teal and violet light from everywhere at once.
+      scene.background = new THREE.Color(0x061418);
+      scene.fog = new THREE.Fog(0x0a2026, 45, 140);
+      sun.color.set(0xf0f4ff);
       sun.intensity = 2.0;
-      scene.add(new THREE.HemisphereLight(0xa898ff, 0x302060, 1.0));
+      scene.add(new THREE.HemisphereLight(0x8ae8d8, 0x40285a, 1.0));
       scene.add(this.voidBackdrop(field));
     }
     const markers = new THREE.Group();
@@ -162,8 +165,9 @@ export class MapView {
           vec2 p = vP * 0.025;
           float n = fbm(p + vec2(time*0.01, time*0.006));
           float m = fbm(p*1.7 - vec2(time*0.008, 0.0) + n);
-          vec3 c = mix(vec3(0.03,0.02,0.09), vec3(0.22,0.08,0.38), smoothstep(0.35,0.8,n));
-          c = mix(c, vec3(0.1,0.55,0.62), smoothstep(0.55,0.9,m)*0.55);
+          vec3 c = mix(vec3(0.01,0.05,0.07), vec3(0.06,0.3,0.32), smoothstep(0.35,0.8,n));
+          c = mix(c, vec3(0.32,0.14,0.5), smoothstep(0.55,0.9,m)*0.5);
+          c += vec3(0.9,0.7,0.3) * smoothstep(0.78,0.95,fbm(p*3.1 + vec2(time*0.02, 0.0))) * 0.25;
           vec2 cell = floor(vP * 1.7);
           vec2 fr = fract(vP * 1.7) - 0.5;
           float st = step(0.985, h21(cell)) * smoothstep(0.09, 0.0, length(fr));
@@ -285,12 +289,23 @@ export class MapView {
       .slice()
       .sort((x, y) => (x.def === 'ascendant' ? -1 : y.def === 'ascendant' ? 1 : unitPower(unitDef(y.def)) - unitPower(unitDef(x.def))));
     const shown = units.slice(0, 3);
-    const slots = shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.22, 0.05], [0.22, 0.05]] : [[0, -0.18], [-0.3, 0.16], [0.3, 0.16]];
+    const fleet = units.length > 0 && units.every((u) => unitDef(u.def).abilities.includes('naval'));
+    const slots = fleet
+      ? shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.2, 0.1], [0.22, -0.12]] : [[0, 0.05], [-0.34, -0.2], [0.34, 0.25]]
+      : shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.22, 0.05], [0.22, 0.05]] : [[0, -0.18], [-0.3, 0.16], [0.3, 0.16]];
     shown.forEach((u, i) => {
       const fig = unitFigure(u.def, color, u.race);
       const big = (unitDef(u.def).model.scale ?? 1) > 1.25;
-      const s = (i === 0 ? 1.15 : 0.95) * 1.45;
+      const s = (i === 0 ? 1.15 : 0.95) * 1.45 * (fleet ? 0.8 : 1);
       fig.scale.multiplyScalar(big ? s * 0.8 : s);
+      if (fleet) {
+        fig.position.set(slots[i][0], 0, slots[i][1]);
+        fig.rotation.y = 0.5;
+        const wake = wakeRing(color, big ? 0.42 : 0.32);
+        wake.position.copy(fig.position);
+        g.add(wake, fig);
+        return;
+      }
       fig.position.set(slots[i][0], 0.04, slots[i][1]);
       const base = baseDisc(color, big ? 0.32 : 0.23);
       base.position.copy(fig.position).setY(0);
@@ -433,9 +448,8 @@ export class MapView {
     for (const m of ps.seams.values()) {
       const sw = m.obj.userData.swirl as THREE.ShaderMaterial;
       sw.uniforms.time.value = t;
-      (m.obj.userData.ring as THREE.Mesh).rotation.z = t * 0.6;
-      (m.obj.userData.disc as THREE.Mesh).lookAt(this.engine.camera.position.x, m.obj.position.y + 0.6, this.engine.camera.position.z);
-      (m.obj.userData.ring as THREE.Mesh).lookAt(this.engine.camera.position.x, m.obj.position.y + 0.6, this.engine.camera.position.z);
+      (m.obj.userData.ring as THREE.Object3D).rotation.y = t * 0.35;
+      (m.obj.userData.disc as THREE.Mesh).lookAt(this.engine.camera.position.x, m.obj.position.y + 0.66, this.engine.camera.position.z);
     }
     ps.scene.traverse((o) => {
       if (o.userData.time) o.userData.time.value = t;

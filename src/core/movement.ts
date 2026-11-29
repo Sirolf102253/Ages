@@ -13,6 +13,7 @@ import type { Army, GameState } from './types';
 import { MAX_STACK } from './types';
 
 export function unitTerrainCost(def: UnitDef, t: TerrainDef): number | null {
+  if (hasAbility(def, 'naval')) return t.water ? 2 : null;
   if (hasAbility(def, 'flying')) return t.flyable ? 2 : null;
   if (t.id === 'void') return hasAbility(def, 'astral') ? 2 : null;
   if (t.move == null) return null;
@@ -31,6 +32,11 @@ export function defsTerrainCost(defs: UnitDef[], t: TerrainDef): number | null {
     if (c > worst) worst = c;
   }
   return worst;
+}
+
+/** A naval stack: at least one ship, and everything else can fly alongside it. */
+export function isFleet(defs: UnitDef[]): boolean {
+  return defs.some((d) => hasAbility(d, 'naval')) && defs.every((d) => hasAbility(d, 'naval') || hasAbility(d, 'flying'));
 }
 
 export function armyTerrainCost(state: GameState, army: Army, plane: PlaneId, tile: number): number | null {
@@ -144,6 +150,7 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
     return c;
   };
   const size = army.units.length;
+  const fleet = isFleet(defs);
   return {
     occ,
     /** cost for passing through (not final) */
@@ -162,7 +169,11 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
     final(tile: number): number | null {
       if (opts.explored && !opts.explored[tile]) return null;
       const c = tcost(tile);
-      if (c == null) return null;
+      if (c == null) {
+        // A fleet may bombard a hostile hex on the shore.
+        if (fleet && occ && occ.hostile[tile] && occ.army[tile] >= 0 && opts.allowAttack !== false) return 2;
+        return null;
+      }
       if (occ) {
         if (occ.hostile[tile]) return opts.allowAttack === false ? null : c;
         if (occ.army[tile] >= 0 && occ.army[tile] !== army.id && occ.count[tile] + size > MAX_STACK) return null;

@@ -1,12 +1,13 @@
 /** Modal dialogs: research, spellbook, battle prompt & result, game menu. */
-import { SPELLS, THREAD_INFO, threadRequirement, type SpellDef } from '../core/data/spells';
+import { SPELLS, THREAD_INFO, UNIVERSAL_THREAD, threadRequirement, type SpellDef } from '../core/data/spells';
 import { PLANES } from '../core/data/terrain';
 import { unitDef } from '../core/data/units';
 import { researchProblem, strategicCastProblem } from '../core/actions';
 import { armyPower } from '../core/ai/strategic';
 import { estimateOdds } from '../core/combat/battleAI';
 import { describeEngagement, type BattleOutcome, type Engagement } from '../core/engagement';
-import { ownerName, unitName } from '../core/state';
+import { ownerName, terrainAt, unitName } from '../core/state';
+import { canUnitStand } from '../core/movement';
 import type { GameState } from '../core/types';
 import { NEUTRAL } from '../core/types';
 import { portrait } from '../render/portraits';
@@ -79,13 +80,13 @@ function spellRow(s: SpellDef, extra: HTMLElement | string | null, cls: string, 
 export function researchModal(state: GameState, pid: number, onPick: (id: string) => void) {
   const p = state.players[pid];
   const body = h('div', { class: 'col', style: { gap: '10px' } });
-  body.appendChild(h('div', { class: 'muted' }, `Banked lore: ${Math.floor(p.research)}. Thread affinities: ${Object.entries(p.threads).filter(([k, v]) => v > 0 && k !== 'weave').map(([k, v]) => `${THREAD_INFO[k as keyof typeof THREAD_INFO].name} ${v}`).join(', ') || 'none'}.`));
+  body.appendChild(h('div', { class: 'muted' }, `Banked lore: ${Math.floor(p.research)}. School aptitudes: ${Object.entries(p.threads).filter(([k, v]) => v > 0 && k !== UNIVERSAL_THREAD).map(([k, v]) => `${THREAD_INFO[k as keyof typeof THREAD_INFO].name} ${v}`).join(', ') || 'none'}.`));
   const grid = h('div', { class: 'spellgrid' });
   const all = Object.values(SPELLS).filter((s) => !p.knownSpells.includes(s.id)).sort((a, b) => a.research - b.research);
   let m: ModalHandle | null = null;
   for (const s of all) {
     const prob = researchProblem(state, pid, s.id);
-    const extra = h('span', { class: 'muted', style: { fontSize: '11px' } }, prob ? prob : `${s.research} lore · ${s.mana} mana · ${s.kind}`);
+    const extra = h('span', { class: 'muted', style: { fontSize: '11px' } }, prob ? prob : `${s.research} lore · ${s.mana} aether · ${s.kind}`);
     grid.appendChild(spellRow(s, extra, `${prob ? 'disabled' : ''} ${p.researching === s.id ? 'current' : ''}`, () => {
       if (prob) return;
       onPick(s.id);
@@ -93,7 +94,7 @@ export function researchModal(state: GameState, pid: number, onPick: (id: string
     }));
   }
   body.appendChild(grid);
-  body.appendChild(h('div', { class: 'sect-title' }, 'Known spells'));
+  body.appendChild(h('div', { class: 'sect-title' }, 'Known rituals'));
   const known = h('div', { class: 'blist' });
   for (const id of p.knownSpells) known.appendChild(h('span', { class: 'tag' }, SPELLS[id].name));
   body.appendChild(known);
@@ -104,7 +105,7 @@ export function researchModal(state: GameState, pid: number, onPick: (id: string
 export function spellbookModal(state: GameState, pid: number, onCast: (id: string) => void) {
   const p = state.players[pid];
   const body = h('div', { class: 'col', style: { gap: '10px' } });
-  body.appendChild(h('div', { class: 'muted' }, `Mana ${Math.floor(p.mana)} · casting skill left this turn ${p.castingLeft}/${p.castingSkill}. Combat spells are cast from the battle screen when your Ascendant fights.`));
+  body.appendChild(h('div', { class: 'muted' }, `Aether ${Math.floor(p.mana)} · casting skill left this turn ${p.castingLeft}/${p.castingSkill}. Combat rituals are worked from the battle screen when your Luminary fights.`));
   const grid = h('div', { class: 'spellgrid' });
   let m: ModalHandle | null = null;
   const spells = p.knownSpells.map((id) => SPELLS[id]).sort((a, b) => (a.kind === b.kind ? a.mana - b.mana : a.kind === 'strategic' ? -1 : 1));
@@ -114,8 +115,8 @@ export function spellbookModal(state: GameState, pid: number, onCast: (id: strin
     if (strategic) {
       problem = strategicCastProblem(state, pid, s.id, {});
       if (problem && /Choose|Target|destination/i.test(problem)) problem = null;
-    } else problem = 'Combat spell';
-    const extra = h('span', { class: 'muted', style: { fontSize: '11px' } }, `${s.mana} mana${problem ? ' · ' + problem : ' · click to cast'}`);
+    } else problem = 'Combat ritual';
+    const extra = h('span', { class: 'muted', style: { fontSize: '11px' } }, `${s.mana} aether${problem ? ' · ' + problem : ' · click to cast'}`);
     grid.appendChild(spellRow(s, extra, problem ? 'disabled' : '', () => {
       if (problem) return;
       onCast(s.id);
@@ -123,7 +124,7 @@ export function spellbookModal(state: GameState, pid: number, onCast: (id: strin
     }));
   }
   body.appendChild(grid);
-  m = openModal('Spellbook', body, [], { width: '780px' });
+  m = openModal('Grimoire', body, [], { width: '780px' });
 }
 
 function armyStrip(state: GameState, unitIds: number[]): HTMLElement {
@@ -193,7 +194,13 @@ export function battleResultModal(state: GameState, e: Engagement, o: BattleOutc
       h('div', { class: 'muted' }, `${o.rounds} rounds. Survivors gain experience.`),
     );
     const buttons: { label: string; primary?: boolean; danger?: boolean; onClick?: () => void }[] = [];
-    if (won && humanAtt && city && city.owner !== human) {
+    const att = state.armies[e.attackerArmyId];
+    const survivors = (att?.units ?? []).filter((uid) => state.units[uid] && (o.hp[uid] ?? 1) > 0);
+    const canLand = survivors.length > 0 && survivors.every((uid) => canUnitStand(unitDef(state.units[uid].def), terrainAt(state, e.plane, e.tile)));
+    if (won && humanAtt && city && city.owner !== human && !canLand) {
+      body.appendChild(h('div', null, `Your guns have silenced the defenders of ${city.name}. Ships cannot land \u2014 march troops in to take it.`));
+      buttons.push({ label: 'Continue', primary: true, onClick: () => resolve({ raze: false }) });
+    } else if (won && humanAtt && city && city.owner !== human) {
       body.appendChild(h('div', null, `${city.name} lies open before you. Occupy it, or raze it to the ground?`));
       buttons.push({ label: `Occupy ${city.name}`, primary: true, onClick: () => resolve({ raze: false }) });
       buttons.push({ label: 'Raze', danger: true, onClick: () => resolve({ raze: true }) });
