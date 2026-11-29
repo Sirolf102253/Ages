@@ -14,6 +14,8 @@ export interface PlaneState {
   terrain: TerrainId[];
   /** Site id at tile or -1. */
   site: number[];
+  /** 1 where a railway runs. */
+  rail: number[];
 }
 
 export type QueueItem = { kind: 'unit'; id: string } | { kind: 'building'; id: string };
@@ -67,7 +69,7 @@ export interface Unit {
   race?: RaceId;
 }
 
-export type SiteKind = 'wellspring' | 'mine' | 'ruin' | 'shrine';
+export type SiteKind = 'wellspring' | 'mine' | 'ruin' | 'shrine' | 'keystone';
 
 export interface Site {
   id: number;
@@ -127,6 +129,10 @@ export interface Player {
   /** Tiles temporarily revealed (Farsight) until next turn: plane → tiles. */
   revealed: number[][];
   ai: PlayerAIMemory | null;
+  /** A Companion offering service this turn, if any. */
+  companionOffer: string | null;
+  /** Great Work progress; -1 when not begun. */
+  greatWork: number;
   /** Last computed per-turn income for UI. */
   income: { gold: number; mana: number; lore: number; upkeepGold: number; upkeepMana: number };
 }
@@ -138,7 +144,7 @@ export interface GameEvent {
   kind:
     | 'info' | 'city-founded' | 'city-captured' | 'city-lost' | 'city-grew' | 'built' | 'trained'
     | 'research' | 'battle' | 'tide-warning' | 'tide' | 'site' | 'unbound' | 'reformed'
-    | 'eliminated' | 'victory' | 'revolt' | 'desertion' | 'spell';
+    | 'eliminated' | 'victory' | 'revolt' | 'desertion' | 'spell' | 'companion' | 'greatwork';
   text: string;
   plane?: PlaneId;
   tile?: number;
@@ -169,5 +175,9 @@ export interface GameState {
   nextTide: number;
   events: GameEvent[];
   winner: number | null;
+  /** How the game was won, once it is. */
+  victory?: 'conquest' | 'greatwork';
+  /** Companions already taken into anyone's service (each is unique). */
+  companionsHired: string[];
   settings: GameSettings;
 }

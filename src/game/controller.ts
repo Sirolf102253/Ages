@@ -9,6 +9,7 @@ import { hasAbility, unitDef } from '../core/data/units';
 import * as A from '../core/actions';
 import type { QueueItem } from '../core/types';
 import { aiTurn } from '../core/ai/strategic';
+import { hireCompanion } from '../core/companions';
 import { applyBattleOutcome, type BattleOutcome, type Engagement } from '../core/engagement';
 import { autoResolve } from '../core/combat/battleAI';
 import { findPath, reachableThisTurn, type PathResult } from '../core/movement';
@@ -43,6 +44,7 @@ export interface Prompter {
   aiStatus(text: string | null): void;
   choosePlane(options: PlaneId[]): Promise<PlaneId | null>;
   researchDone(): void;
+  companionOffer(): void;
 }
 
 export class Controller {
@@ -350,6 +352,16 @@ export class Controller {
     this.changed();
   }
 
+  hireCompanion(): boolean {
+    const r = hireCompanion(this.state, this.human);
+    if (!r.ok) {
+      this.prompter.banner(r.reason);
+      return false;
+    }
+    this.changed();
+    return true;
+  }
+
   setTax(rate: number) {
     A.setTax(this.state, this.human, rate);
     this.changed();
@@ -365,6 +377,12 @@ export class Controller {
   beginCast(spellId: string) {
     const s = SPELLS[spellId];
     if (!s || s.kind !== 'strategic') return;
+    if (s.stTarget === 'none') {
+      const r = A.castStrategic(this.state, this.human, s.id, {});
+      this.prompter.banner(r.ok ? s.name : r.reason);
+      this.changed();
+      return;
+    }
     this.cast = { spellId };
     this.prompter.banner(`Choose a target for ${s.name}`);
     this.changed();
@@ -462,7 +480,7 @@ export class Controller {
     }
     this.prompter.aiStatus(null);
     this.busy = false;
-    if (!this.me.alive) {
+    if (!this.me.alive || this.state.winner != null) {
       this.prompter.gameOver(this.state, this.human);
       this.changed();
       return;
@@ -473,6 +491,7 @@ export class Controller {
     this.changed();
     const researched = this.state.events.some((e) => e.turn === this.state.turn && e.kind === 'research' && e.to === this.human);
     if (researched && !this.me.researching) this.prompter.researchDone();
+    if (this.me.companionOffer) this.prompter.companionOffer();
   }
 
   private async playAI(pid: number) {

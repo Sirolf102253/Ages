@@ -2,9 +2,10 @@
 import { RACES } from '../core/data/races';
 import type { GameState } from '../core/types';
 import { turnDate } from '../core/calendar';
+import { MIN_STATE_VERSION, STATE_VERSION, migrateState } from '../core/migrate';
 
 const PREFIX = 'ages.save.';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = STATE_VERSION;
 
 export interface SaveMeta {
   slot: string;
@@ -38,7 +39,7 @@ export function listSaves(): SaveMeta[] {
       const k = ls.key(i);
       if (!k || !k.startsWith(PREFIX + 'meta.')) continue;
       const m = JSON.parse(ls.getItem(k) ?? 'null') as SaveMeta | null;
-      if (m && m.version === SAVE_VERSION) out.push(m);
+      if (m && (m.version ?? 0) >= MIN_STATE_VERSION) out.push(m);
     }
   } catch {
     /* ignore */
@@ -89,8 +90,8 @@ export function deleteSave(slot: string) {
 function checkState(s: unknown): GameState | null {
   const st = s as GameState;
   if (!st || typeof st !== 'object' || !Array.isArray(st.planes) || !Array.isArray(st.players) || typeof st.turn !== 'number') return null;
-  if (st.version !== SAVE_VERSION) return null;
-  return st;
+  if (typeof st.version !== 'number' || st.version < MIN_STATE_VERSION || st.version > SAVE_VERSION) return null;
+  return migrateState(st);
 }
 
 export function exportSave(state: GameState) {

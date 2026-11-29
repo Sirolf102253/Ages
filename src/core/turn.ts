@@ -16,6 +16,9 @@ import { armyAt, armyUnits, cityAt, createArmy, createUnit, gridOf, pushEvent, r
 import type { City, GameState, Player } from './types';
 import { MAX_STACK, NEUTRAL, TIDE_INTERVAL, TIDE_WARNING } from './types';
 import { updateVision } from './vision';
+import { layRails } from './rails';
+import { rollCompanionOffer } from './companions';
+import { advanceGreatWork } from './greatwork';
 
 function completeItem(state: GameState, city: City, p: Player): boolean {
   const item = city.queue[0];
@@ -192,11 +195,14 @@ export function beginPlayerTurn(state: GameState, pid: number): void {
   handleDeficits(state, p);
 
   for (const c of Object.values(state.cities)) if (c.owner === pid) processCity(state, c, p);
+  layRails(state, pid);
+  rollCompanionOffer(state, pid);
   healUnits(state, p);
   reformAscendant(state, p);
 
   p.castingSkill = playerCastingSkill(state, p);
   p.castingLeft = p.castingSkill;
+  advanceGreatWork(state, pid);
   updateVision(state, p);
 }
 

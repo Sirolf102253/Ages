@@ -11,6 +11,8 @@ import { canUnitStand } from '../core/movement';
 import type { GameState } from '../core/types';
 import { NEUTRAL } from '../core/types';
 import { portrait } from '../render/portraits';
+import { companionCost, hireProblem } from '../core/companions';
+import { unitTooltip } from './panels';
 import { h, hex, icon } from './dom';
 import { I } from './icons';
 
@@ -208,6 +210,30 @@ export function battleResultModal(state: GameState, e: Engagement, o: BattleOutc
     openModal('Battle Report', body, buttons, { width: '520px', closable: false });
     void NEUTRAL;
   });
+}
+
+export function companionModal(state: GameState, pid: number, onHire: () => boolean) {
+  const p = state.players[pid];
+  if (!p.companionOffer) return;
+  const def = unitDef(p.companionOffer);
+  const cost = companionCost(state, pid);
+  const prob = hireProblem(state, pid);
+  const fake = { id: -1, def: def.id, owner: pid, hp: def.hp, xp: 0, moves: def.moves };
+  const body = h(
+    'div',
+    { class: 'row', style: { alignItems: 'flex-start', gap: '16px' } },
+    h('img', { src: portrait(def.id, p.color), style: { width: '150px', height: '150px', borderRadius: '10px', border: '1px solid var(--line-strong)', background: 'radial-gradient(circle at 50% 40%, #4a3828, #1a120c)' } }),
+    h('div', { class: 'col', style: { gap: '8px', flex: '1' } },
+      h('div', { style: { fontFamily: 'var(--italic)', fontStyle: 'italic', color: 'var(--muted)' } }, 'A visitor has been shown into the drawing room\u2026'),
+      h('div', { html: unitTooltip(fake) }),
+      h('div', null, 'Their price: ', h('b', { class: p.gold >= cost ? 'good' : 'bad' }, `${cost} gold`), h('span', { class: 'muted' }, ` (you have ${Math.floor(p.gold)}) · 3 gold upkeep`)),
+      prob && !/gold/.test(prob) ? h('div', { class: 'bad' }, prob) : null,
+    ),
+  );
+  openModal(def.name, body, [
+    { label: `Engage for ${cost} gold`, primary: true, onClick: () => (onHire() ? undefined : true) },
+    { label: 'Send them away' },
+  ], { width: '640px' });
 }
 
 export function confirmModal(title: string, text: string, ok = 'OK'): Promise<boolean> {

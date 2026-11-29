@@ -10,11 +10,12 @@ import { hasAbility, unitDef } from './data/units';
 import { buildingProblem, createCity, itemCost, settleProblem, unitProblem } from './cities';
 import { inDomain, rushCost } from './economy';
 import { applyBattleOutcome, makeEngagement, resolveSharedTile, visitSite, type Engagement } from './engagement';
-import { armyTerrainCost, canUnitStand, findPath, isFleet } from './movement';
+import { armyStepCost, canUnitStand, findPath, isFleet } from './movement';
 import { armyDefs, armyAt, armyMoves, armyOfUnit, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, seamAt, seamOtherPlane, terrainAt } from './state';
 import type { Army, GameState, QueueItem } from './types';
 import { MAX_STACK } from './types';
 import { updateVision } from './vision';
+import { beginGreatWork, keystonesHeld } from './greatwork';
 
 export type ActionResult<T = unknown> = { ok: true; value?: T } | { ok: false; reason: string };
 
@@ -57,7 +58,7 @@ function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: nu
     const tile = path[i];
     if (grid.distance(army.tile, tile) !== 1) return { steps, stop: 'blocked', armyId };
     if (armyMoves(state, army) <= 0) return { steps, stop: 'noMoves', armyId };
-    const cost = armyTerrainCost(state, army, army.plane, tile);
+    const cost = armyStepCost(state, army, army.plane, army.tile, tile);
     const hostile = isHostile(state, army.owner, army.plane, tile);
     if (cost == null) {
       // Ships can't go ashore, but may bombard defenders on an adjacent shore hex.
@@ -197,7 +198,7 @@ export function foundCity(state: GameState, armyId: number): ActionResult<number
   if (prob) return fail(prob);
   const settler = state.units[settlerId];
   const race = unitDef(settler.def).race;
-  if (race === 'monster' || race === 'summon' || race === 'any' || race === 'navy') return fail('These colonists cannot found a city');
+  if (race === 'monster' || race === 'summon' || race === 'any' || race === 'navy' || race === 'companion') return fail('These colonists cannot found a city');
   const plane = army.plane;
   const tile = army.tile;
   removeUnit(state, settlerId);
@@ -326,6 +327,10 @@ export function strategicCastProblem(state: GameState, pid: number, spellId: str
   } else if (s.stTarget === 'tile') {
     if (target.plane == null || target.tile == null) return 'Choose a location';
   }
+  if (s.strategic?.type === 'greatwork') {
+    if (p.greatWork >= 0) return 'The Great Work is already under way';
+    if (keystonesHeld(state, pid) === 0) return 'Requires an Arcanum Keystone';
+  }
   return null;
 }
 
@@ -371,6 +376,10 @@ export function castStrategic(state: GameState, pid: number, spellId: string, ta
       const tiles = grid.within(target.tile!, eff.radius);
       p.revealed[target.plane!].push(...tiles);
       updateVision(state, p);
+      break;
+    }
+    case 'greatwork': {
+      beginGreatWork(state, pid);
       break;
     }
     case 'bounty': {

@@ -13,6 +13,7 @@ export function armyVisionRadius(state: GameState, armyId: number): number {
   if (t.id === 'hills' || t.id === 'shardspire') r += 1;
   if (t.id === 'mountain') r += 2;
   if (armyHas(state, a, 'flying')) r += 1;
+  if (armyHas(state, a, 'scout')) r += 2;
   return r;
 }
 

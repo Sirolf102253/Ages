@@ -12,11 +12,13 @@ import { castStrategic, enqueue, enterSeam, foundCity, moveArmy, moveUnits, rese
 import { buildingProblem, settleProblem, unitProblem, itemCost } from '../cities';
 import { cityYields, playerIncome, rushCost } from '../economy';
 import { applyBattleOutcome, type Engagement } from '../engagement';
+import { companionCost, hireCompanion } from '../companions';
+import { GREAT_WORK_SPELL, keystonesHeld } from '../greatwork';
 import { costField, findPath, pathFromField } from '../movement';
 import { autoResolve, estimateOdds } from '../combat/battleAI';
 import { rand } from '../rng';
 import { armiesOf, armyAt, armyMoves, armyUnits, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
-import type { Army, City, GameState, Player } from '../types';
+import type { Army, City, GameState, Player, Site } from '../types';
 import { MAX_STACK, NEUTRAL } from '../types';
 
 /** What the AI generator yields: battles to resolve, and moves to (optionally) animate. */
@@ -61,6 +63,8 @@ function manageEconomy(state: GameState, p: Player): void {
   else if ((net < 2 || p.gold < 40) && maxUnrest < 35 && p.taxRate < 2) setTax(state, p.id, p.taxRate + 1);
   else if (net > 25 && p.gold > 300 && p.taxRate > 1) setTax(state, p.id, p.taxRate - 1);
 
+  if (p.companionOffer && p.gold >= companionCost(state, p.id) + 60) hireCompanion(state, p.id);
+
   if (!p.researching) {
     const opts = researchable(state, p.id);
     if (opts.length) {
@@ -71,6 +75,7 @@ function manageEconomy(state: GameState, p: Player): void {
         if (s.combat?.type === 'damage') v *= 1.4;
         if (s.combat && 'all' in s.combat && s.combat.all) v *= 1.3;
         if (s.thread !== UNIVERSAL_THREAD) v *= 1 + p.threads[s.thread] * 0.15;
+        if (s.id === GREAT_WORK_SPELL) v *= state.turn >= 30 && keystonesHeld(state, p.id) > 0 ? 40 : 0.05;
         return v;
       };
       opts.sort((a, b) => score(b.id) - score(a.id));
@@ -91,7 +96,7 @@ function bestUnitFor(city: City, wantRanged: boolean | null): UnitDef | null {
   return pool[0];
 }
 
-const BUILD_PRIORITY = ['palisade', 'granary', 'shrine', 'archery', 'workshop', 'market', 'library', 'navalyard', 'stables', 'temple', 'academy', 'spire', 'walls', 'wonder'];
+const BUILD_PRIORITY = ['palisade', 'granary', 'shrine', 'archery', 'workshop', 'market', 'station', 'library', 'navalyard', 'stables', 'temple', 'academy', 'spire', 'walls', 'wonder'];
 
 function bestShipFor(city: City): UnitDef | null {
   const ships = buildableUnits(city.race).filter((d) => d.race === 'navy' && unitProblem(city, d) == null);
@@ -140,6 +145,7 @@ function manageCities(state: GameState, p: Player): void {
       if (buildingProblem(city, id) != null) continue;
       if (id === 'granary' && city.pop > y.maxPop - 2) continue;
       if (id === 'walls' && !threatened && cityTier(city.pop) < 3) continue;
+      if (id === 'station' && cities.filter((c) => c.plane === city.plane).length < 2) continue;
       if (id === 'navalyard' && (state.turn < 12 || cities.filter((c) => c.buildings.includes('navalyard')).length >= 1 + Math.floor(cities.length / 4))) continue;
       if (BUILDINGS[id].upkeep > 0 && net < 3 && id !== 'market') continue;
       building = id;
@@ -187,6 +193,11 @@ function enemiesNear(state: GameState, pid: number, plane: PlaneId, tile: number
 function castSpells(state: GameState, p: Player): void {
   if (p.ascendantId == null) return;
   const cities = citiesOf(state, p.id);
+  // The Great Work comes before everything else.
+  if (p.knownSpells.includes(GREAT_WORK_SPELL) && p.greatWork < 0 && !strategicCastProblem(state, p.id, GREAT_WORK_SPELL, {})) {
+    castStrategic(state, p.id, GREAT_WORK_SPELL, {});
+  }
+  if (p.greatWork >= 0) return; // all casting skill goes to the ritual
   for (const id of p.knownSpells) {
     const s = SPELLS[id];
     if (s.kind !== 'strategic' || !s.strategic) continue;
@@ -237,9 +248,12 @@ function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
   const plane = army.plane;
   const explored = p.explored[plane];
   const visible = p.visible[plane];
+  // Anyone working the Great Work must be stopped.
+  const threat = (owner: number) => (owner >= 0 && owner !== p.id && state.players[owner].greatWork >= 0 ? 2.5 : 1);
+  const siteValue = (s: Site) => (s.kind === 'keystone' ? 300 : s.kind === 'ruin' ? (s.looted ? 10 : 45 + s.level * 15) : 60 + s.yield * 6) * threat(s.owner);
   for (const c of Object.values(state.cities)) {
     if (c.plane !== plane || c.owner === p.id || !explored[c.tile]) continue;
-    out.push({ tile: c.tile, value: (c.owner === NEUTRAL ? 90 : 120) + c.pop * 10 + (c.isCapital ? 60 : 0), power: defensePower(state, plane, c.tile), kind: 'city' });
+    out.push({ tile: c.tile, value: ((c.owner === NEUTRAL ? 90 : 120) + c.pop * 10 + (c.isCapital ? 60 : 0)) * threat(c.owner), power: defensePower(state, plane, c.tile), kind: 'city' });
   }
   for (const a of Object.values(state.armies)) {
     if (a.plane !== plane || a.owner === p.id) continue;
@@ -247,7 +261,8 @@ function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
     const site = siteAt(state, plane, a.tile);
     if (site) {
       if (!explored[a.tile]) continue;
-      const v = site.kind === 'ruin' ? (site.looted ? 10 : 45 + site.level * 15) : 60 + site.yield * 6;
+      // An enemy squatting on our own site is worth driving off too.
+      const v = site.owner === p.id ? (site.kind === 'keystone' ? 260 : 60) : siteValue(site);
       out.push({ tile: a.tile, value: v, power: defensePower(state, plane, a.tile), kind: 'site' });
     } else if (visible[a.tile] && !a.guard) {
       out.push({ tile: a.tile, value: 30 + armyPower(state, a) * 0.3 + (state.players[a.owner]?.ascendantId != null && a.units.includes(state.players[a.owner].ascendantId!) ? 80 : 0), power: defensePower(state, plane, a.tile), kind: 'army' });
@@ -255,7 +270,7 @@ function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
   }
   for (const s of Object.values(state.sites)) {
     if (s.plane !== plane || !explored[s.tile] || armyAt(state, plane, s.tile)) continue;
-    if (s.kind === 'ruin' ? !s.looted : s.owner !== p.id) out.push({ tile: s.tile, value: 35 + s.yield * 4, power: 0, kind: 'site' });
+    if (s.kind === 'ruin' ? !s.looted : s.owner !== p.id) out.push({ tile: s.tile, value: s.kind === 'keystone' ? siteValue(s) : 35 + s.yield * 4, power: 0, kind: 'site' });
   }
   return out;
 }

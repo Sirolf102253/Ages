@@ -15,7 +15,7 @@ export interface RacePalette {
 }
 
 export type CityStyle = 'victorian' | 'teutonic' | 'onion' | 'ziggurat' | 'pyramid' | 'eldritch';
-export type Headgear = 'pith' | 'shako' | 'busby' | 'pickelhaube' | 'stahlhelm' | 'papakha' | 'tophat' | 'hood' | 'nemes' | 'crest' | 'none';
+export type Headgear = 'pith' | 'shako' | 'busby' | 'pickelhaube' | 'stahlhelm' | 'papakha' | 'tophat' | 'hood' | 'nemes' | 'crest' | 'deerstalker' | 'goggles' | 'slouch' | 'bandages' | 'tiara' | 'captain' | 'none';
 
 export interface RaceDef {
   id: RaceId;
@@ -95,7 +95,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     palette: { skin: 0xa8bcb4, cloth: 0x3a2a5e, metal: 0xb4d4dc, accent: 0x4ff0d0, wall: 0x5e5274, roof: 0x2ab0a0 },
     style: 'ziggurat',
     luminaryHat: 'crest',
-    buildingNames: { wonder: 'Great Saurian Pens', stables: 'Raptor Pens', shrine: 'Vril Font', temple: 'Temple of the Coming Race', archery: 'Vril Range', palisade: 'Crystal Barrier', walls: 'Vril Rampart' },
+    buildingNames: { wonder: 'Great Saurian Pens', station: 'Vril Tram Terminus', stables: 'Raptor Pens', shrine: 'Vril Font', temple: 'Temple of the Coming Race', archery: 'Vril Range', palisade: 'Crystal Barrier', walls: 'Vril Rampart' },
     cityNames: ['Shamballa', 'Vril-Ara', 'Ithaxa', 'Zelura', 'Kethvarn', 'Omphalos', 'Ulmyra', 'Thessar', 'Aruvael', 'Nyxara'],
     ascendantTitles: ['Keeper of the Coming Race', 'Lord of Shamballa', 'the Vril-Ana'],
   },
@@ -110,7 +110,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     palette: { skin: 0xb08458, cloth: 0xe8dcb4, metal: 0xdcb440, accent: 0x3a7ad0, wall: 0xd8c08c, roof: 0xdcb440 },
     style: 'pyramid',
     luminaryHat: 'nemes',
-    buildingNames: { wonder: 'Hall of the Sphinx', stables: 'Chariot Yards', shrine: 'Shrine of Ra', temple: 'Temple of the Ennead', barracks: 'Embalming House', palisade: 'Mudbrick Wall', walls: 'Pylon Gates' },
+    buildingNames: { wonder: 'Hall of the Sphinx', station: 'Sun-Road Terminus', stables: 'Chariot Yards', shrine: 'Shrine of Ra', temple: 'Temple of the Ennead', barracks: 'Embalming House', palisade: 'Mudbrick Wall', walls: 'Pylon Gates' },
     cityNames: ['Per-Ankh', 'Neb-Duat', 'Iunu Above', 'Waset of Stars', 'Sekhet-Aaru', 'Khepri’s Rest', 'Abdju', 'Ament', 'Djeser', 'Nekhen'],
     ascendantTitles: ['Pharaoh of the Duat', 'the Undying', 'Living Horus'],
   },
@@ -125,7 +125,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     palette: { skin: 0x9aa89a, cloth: 0x1e3030, metal: 0x4a5a52, accent: 0x6aff9a, wall: 0x2a3836, roof: 0x3a2a4a },
     style: 'eldritch',
     luminaryHat: 'hood',
-    buildingNames: { wonder: 'The Black Observatory', stables: 'Gaunt Roost', shrine: 'Shrine of the Sign', temple: 'Temple of the Sunken Star', barracks: 'Spawning Pools', archery: 'Chanting Circle' },
+    buildingNames: { wonder: 'The Black Observatory', station: 'Pilgrim Line Station', stables: 'Gaunt Roost', shrine: 'Shrine of the Sign', temple: 'Temple of the Sunken Star', barracks: 'Spawning Pools', archery: 'Chanting Circle' },
     cityNames: ['Innsmere', 'Dunwold', 'Kadathra', 'Yhe-Vanth', 'Ulthor', 'Nox Abyssal', 'Morrowmouth', 'Gloamreach', 'Saltgrave', 'Carcosin'],
     ascendantTitles: ['Hierophant of the Sign', 'Herald of the Sunken Star', 'Voice of the Outer Dark'],
   },

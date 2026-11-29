@@ -136,6 +136,8 @@ button { font: inherit; color: inherit; }
 .ucard:hover { border-color: var(--line-strong); }
 .ucard.sel { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset, 0 0 12px rgba(230, 194, 122, 0.3); }
 .ucard.off { opacity: 0.45; }
+.ucard.companion { border-color: #e0b860; box-shadow: inset 0 0 0 1px rgba(224, 184, 96, 0.5), 0 0 10px rgba(224, 184, 96, 0.25); }
+.ucard.companion .nm { color: var(--gold-2); }
 .ucard img { width: 100%; aspect-ratio: 1; display: block; border-radius: 5px; background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.12), rgba(0,0,0,.2)); }
 .ucard .nm { font-size: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
 .ucard .bar { margin-top: 3px; height: 4px; }
@@ -229,10 +231,18 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .saveitem { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
 .banner-msg { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); font-family: var(--title); font-size: 34px; color: var(--gold-2); text-shadow: 0 4px 18px rgba(0,0,0,.8); pointer-events: none; animation: bannerIn 2.2s ease-out forwards; white-space: nowrap; }
 @keyframes bannerIn { 0% { opacity: 0; transform: translate(-50%, 10px); } 15% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
-.ai-status { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); padding: 6px 14px; font-size: 12px; color: var(--muted); }
+.ai-status { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); padding: 6px 14px; font-size: 12px; color: var(--muted); }
 
 .in-battle .hud, .in-battle .selpanel, .in-battle .citypanel { display: none !important; }
 
 .loading-veil { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 50%, rgba(30, 22, 44, 0.92), rgba(6, 4, 10, 0.97)); pointer-events: auto; }
 .loading-veil .title { font-size: 26px; letter-spacing: 0.12em; animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.55; } }
+
+/* Great Work progress */
+.work-strip { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+.work-chip { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 999px; background: rgba(40, 18, 10, 0.88); border: 1px solid rgba(255, 210, 122, 0.55); box-shadow: 0 0 18px rgba(255, 190, 90, 0.25); font-size: 12px; animation: workPulse 2.4s ease-in-out infinite; }
+.work-chip .dot { width: 9px; height: 9px; border-radius: 50%; }
+.work-chip .bar { width: 90px; height: 5px; }
+.work-chip .bar > i { background: linear-gradient(90deg, #ffd27a, #ff8a3a); }
+@keyframes workPulse { 50% { box-shadow: 0 0 26px rgba(255, 190, 90, 0.45); } }

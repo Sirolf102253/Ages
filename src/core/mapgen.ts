@@ -14,6 +14,8 @@ import { createArmy, createUnit, gridOf } from './state';
 import type { GameState, PlaneState, Player, Seam, Site, SiteKind } from './types';
 import { NEUTRAL, TIDE_INTERVAL } from './types';
 import { updateAllVision } from './vision';
+import { STATE_VERSION } from './migrate';
+import { placeKeystones } from './greatwork';
 import { playerCastingSkill } from './economy';
 
 export interface PlayerSetup {
@@ -456,12 +458,12 @@ export function createGame(opts: NewGameOptions): GameState {
   const grid = new Grid(width, height);
   const n = grid.size;
   const planes: PlaneState[] = [
-    { id: 0, terrain: genSurface(grid, opts.seed), site: new Array(n).fill(-1) },
-    { id: 1, terrain: genHollowEarth(grid, opts.seed), site: new Array(n).fill(-1) },
-    { id: 2, terrain: genAether(grid, opts.seed), site: new Array(n).fill(-1) },
+    { id: 0, terrain: genSurface(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
+    { id: 1, terrain: genHollowEarth(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
+    { id: 2, terrain: genAether(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
   ];
   const state: GameState = {
-    version: 2,
+    version: STATE_VERSION,
     seed: opts.seed,
     rng,
     width,
@@ -479,6 +481,7 @@ export function createGame(opts: NewGameOptions): GameState {
     nextTide: TIDE_INTERVAL,
     events: [],
     winner: null,
+    companionsHired: [],
     settings: { mapWidth: width, mapHeight: height, difficulty: opts.difficulty ?? 1 },
   };
 
@@ -509,6 +512,8 @@ export function createGame(opts: NewGameOptions): GameState {
       visible: PLANE_IDS.map(() => new Array(n).fill(0)),
       revealed: PLANE_IDS.map(() => []),
       ai: ps.isAI ? { roles: {}, targets: {}, aggression: 0.5 + rand(rng) * 0.5 } : null,
+      companionOffer: null,
+      greatWork: -1,
       income: { gold: 0, mana: 0, lore: 0, upkeepGold: 0, upkeepMana: 0 },
     };
     state.players.push(p);
@@ -559,6 +564,9 @@ export function createGame(opts: NewGameOptions): GameState {
     p.castingSkill = playerCastingSkill(state, p);
     p.castingLeft = p.castingSkill;
   });
+
+  // One Arcanum Keystone per world, far from everyone.
+  placeKeystones(state, rng, (plane, tile, level) => spawnGuards(state, plane, tile, level));
 
   // Each Luminary knows the lands around their capital.
   const g = gridOf(state);

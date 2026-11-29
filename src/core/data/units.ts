@@ -5,7 +5,8 @@ import type { PlaneId } from './terrain';
 export type Ability =
   | 'flying' | 'astral' | 'darksight' | 'firstStrike' | 'charge' | 'regenerate'
   | 'fireImmune' | 'forester' | 'mountaineer' | 'lifesteal' | 'poison' | 'healer'
-  | 'settler' | 'undead' | 'summoned' | 'ascendant' | 'marksman' | 'fear' | 'naval';
+  | 'settler' | 'undead' | 'summoned' | 'ascendant' | 'marksman' | 'fear' | 'naval'
+  | 'leader' | 'scout' | 'elusive' | 'companion';
 
 export const ABILITY_INFO: Record<Ability, { name: string; desc: string }> = {
   flying: { name: 'Flying', desc: 'Crosses water, the open aether and rough ground at cost 2. Ignores battlefield obstacles.' },
@@ -27,13 +28,18 @@ export const ABILITY_INFO: Record<Ability, { name: string; desc: string }> = {
   marksman: { name: 'Marksman', desc: 'No penalty for long-range shots.' },
   fear: { name: 'Terror', desc: 'Adjacent enemies suffer −1 attack.' },
   naval: { name: 'Naval', desc: 'Sails oceans and shallows; cannot go ashore. May bombard adjacent coastal hexes but never captures them.' },
+  leader: { name: 'Leader', desc: 'Every other allied unit in the battle gains +1 attack.' },
+  scout: { name: 'Scout', desc: '+2 sight on the map.' },
+  elusive: { name: 'Elusive', desc: 'Ranged attacks against this unit suffer \u22123 attack.' },
+  companion: { name: 'Companion', desc: 'An extraordinary individual in your service. Unique; gains levels quickly.' },
 };
 
 export type Archetype =
   | 'infantry' | 'rifleman' | 'archer' | 'cavalry' | 'mage' | 'flyer' | 'beast' | 'golem' | 'giant' | 'drake'
   | 'settler' | 'ascendant' | 'spider' | 'skeleton' | 'elemental' | 'wraith'
   | 'gunteam' | 'artillery' | 'landship' | 'airship' | 'ship'
-  | 'sauropod' | 'theropod' | 'mummy' | 'jackal' | 'sphinx' | 'deepone' | 'shoggoth' | 'starspawn' | 'firebird' | 'gaunt';
+  | 'sauropod' | 'theropod' | 'mummy' | 'jackal' | 'sphinx' | 'deepone' | 'shoggoth' | 'starspawn' | 'firebird' | 'gaunt'
+  | 'submarine';
 
 export interface ModelSpec {
   arch: Archetype;
@@ -43,7 +49,7 @@ export interface ModelSpec {
   skin?: number;
   metal?: number;
   glow?: number;
-  weapon?: 'sword' | 'spear' | 'axe' | 'hammer' | 'bow' | 'rifle' | 'staff' | 'lance' | 'none';
+  weapon?: 'sword' | 'spear' | 'axe' | 'hammer' | 'bow' | 'rifle' | 'staff' | 'lance' | 'pistol' | 'cane' | 'none';
   shield?: boolean;
   hat?: Headgear;
   mount?: 'horse' | 'bear' | 'raptor' | 'chariot' | 'gaunt';
@@ -70,7 +76,7 @@ export const ARCANE_KINDS: readonly RangedKind[] = ['magic', 'light', 'lightning
 export interface UnitDef {
   id: string;
   name: string;
-  race: RaceId | 'monster' | 'summon' | 'any' | 'navy';
+  race: RaceId | 'monster' | 'summon' | 'any' | 'navy' | 'companion';
   tier: 1 | 2 | 3 | 4;
   /** Production cost. */
   cost: number;
@@ -180,6 +186,18 @@ add(
 add(
   U({ id: 'navy_monitor', name: 'Ironclad Monitor', race: 'navy', tier: 2, cost: 90, upkeepGold: 2, upkeepMana: 0, hp: 24, attack: 4, defense: 8, damage: 4, resistance: 5, ranged: { attack: 7, damage: 5, range: 5, ammo: 5, kind: 'shell' }, speed: 3, moves: 16, abilities: ['naval'], requires: ['navalyard'], model: { arch: 'ship', scale: 1.1, body: 0x3a3c40, trim: 0x8a2a22, metal: 0x5a5c60, turrets: 1 }, desc: 'A low, armoured steam gunboat with a single heavy turret.' }),
   U({ id: 'navy_dreadnought', name: 'Dreadnought', race: 'navy', tier: 4, cost: 230, upkeepGold: 7, upkeepMana: 0, hp: 52, attack: 5, defense: 11, damage: 5, resistance: 7, ranged: { attack: 10, damage: 8, range: 7, ammo: 5, kind: 'shell' }, speed: 3, moves: 18, abilities: ['naval', 'fear'], requires: ['navalyard', 'academy'], model: { arch: 'ship', scale: 1.5, body: 0x6a6e74, trim: 0x8a2a22, metal: 0x4a4c50, turrets: 3 }, desc: 'An all-big-gun battleship. Shells coastal cities from beyond the horizon.' }),
+);
+
+// ───────────────────────── Companions ─────────────────────────
+// Unique extraordinary individuals who offer their services from time to time.
+add(
+  U({ id: 'comp_detective', name: 'The Consulting Detective', race: 'companion', tier: 3, cost: 0, upkeepGold: 3, upkeepMana: 0, hp: 16, attack: 5, defense: 6, damage: 4, resistance: 9, ranged: { attack: 6, damage: 4, range: 4, ammo: 6, kind: 'bullet' }, speed: 3, moves: 11, abilities: ['companion', 'scout', 'marksman', 'darksight'], requires: [], model: { arch: 'infantry', body: 0x6a5a44, trim: 0x3a3028, skin: 0xe2b996, metal: 0x3a3a3a, weapon: 'pistol', hat: 'deerstalker' }, desc: 'Sees what others merely look at. +2 sight; never misses at range.' }),
+  U({ id: 'comp_invisible', name: 'The Invisible Gentleman', race: 'companion', tier: 3, cost: 0, upkeepGold: 3, upkeepMana: 0, hp: 15, attack: 7, defense: 7, damage: 5, resistance: 8, speed: 4, moves: 11, abilities: ['companion', 'elusive', 'firstStrike'], requires: [], model: { arch: 'infantry', body: 0x2a2a30, trim: 0x1a1a1e, skin: 0xf0ece0, metal: 0x8a8a8a, weapon: 'cane', hat: 'bandages' }, desc: 'A scientist who made himself unseen and cannot make himself seen again. Hard to shoot.' }),
+  U({ id: 'comp_captain', name: 'The Submersible Captain', race: 'companion', tier: 3, cost: 0, upkeepGold: 3, upkeepMana: 0, hp: 34, attack: 5, defense: 9, damage: 5, resistance: 9, ranged: { attack: 9, damage: 7, range: 4, ammo: 5, kind: 'shell' }, speed: 3, moves: 18, abilities: ['companion', 'naval', 'leader', 'elusive'], requires: [], model: { arch: 'submarine', scale: 1.2, body: 0x3a4a4a, trim: 0xc8a050, metal: 0x5a6a6a, glow: 0x9ae8ff }, desc: 'Master of an electric submarine that answers to no flag. Leads any fleet he sails with.' }),
+  U({ id: 'comp_countess', name: 'The Vampire Countess', race: 'companion', tier: 3, cost: 0, upkeepGold: 3, upkeepMana: 0, hp: 20, attack: 8, defense: 6, damage: 6, resistance: 9, speed: 4, moves: 13, abilities: ['companion', 'flying', 'lifesteal', 'regenerate', 'darksight', 'fear'], requires: [], model: { arch: 'mage', body: 0x5a1020, trim: 0x1a0a10, skin: 0xe8e0dc, glow: 0xff3a4a, weapon: 'none', hat: 'tiara', wings: 'bat' }, desc: 'Eight centuries old and newly interested in politics. Feeds as she fights.' }),
+  U({ id: 'comp_huntress', name: 'The Big-Game Huntress', race: 'companion', tier: 3, cost: 0, upkeepGold: 3, upkeepMana: 0, hp: 15, attack: 5, defense: 5, damage: 4, resistance: 6, ranged: { attack: 8, damage: 5, range: 7, ammo: 6, kind: 'bullet' }, speed: 4, moves: 12, abilities: ['companion', 'marksman', 'forester', 'mountaineer'], requires: [], model: { arch: 'rifleman', body: 0xb8a070, trim: 0x5a4a30, skin: 0xd8a880, metal: 0x3a3a3a, weapon: 'rifle', hat: 'slouch' }, desc: 'Has hunted tigers, saurians and once, regrettably, a god. Deadly at any range.' }),
+  U({ id: 'comp_doctor', name: 'The Galvanic Doctor', race: 'companion', tier: 3, cost: 0, upkeepGold: 3, upkeepMana: 0, hp: 14, attack: 4, defense: 5, damage: 3, resistance: 9, ranged: { attack: 7, damage: 5, range: 4, ammo: 5, kind: 'lightning' }, speed: 3, moves: 10, abilities: ['companion', 'healer', 'regenerate'], requires: [], model: { arch: 'mage', body: 0xe8e4d8, trim: 0x3a3a40, skin: 0xe2b996, glow: 0x9ad8ff, weapon: 'staff', hat: 'goggles' }, desc: 'Brings the dead back with a lightning rod. The living fare rather better.' }),
+  U({ id: 'comp_adventurer', name: 'The Gentleman Adventurer', race: 'companion', tier: 3, cost: 0, upkeepGold: 3, upkeepMana: 0, hp: 18, attack: 7, defense: 6, damage: 5, resistance: 7, ranged: { attack: 5, damage: 4, range: 4, ammo: 3, kind: 'bullet' }, speed: 4, moves: 14, abilities: ['companion', 'leader', 'charge'], requires: [], model: { arch: 'infantry', body: 0x8a7a5a, trim: 0x4a3a28, skin: 0xd8a880, metal: 0xc0c0c0, weapon: 'sword', hat: 'slouch' }, desc: 'Has been around the world in a wager and under it on a dare. Inspires everyone near him.' }),
 );
 
 // ───────────────────────── The Luminary ─────────────────────────

@@ -13,6 +13,7 @@ import { buildField, buildTerrainMesh, type TerrainField } from './terrain';
 import { buildWater } from './water';
 import { PropLayer } from './props';
 import { makeWorldUniforms, revealAll, writeFog, type WorldUniforms } from './shaders';
+import { buildRailMesh, railCount } from './rails';
 import { baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing } from './models';
 
 interface Marker {
@@ -34,6 +35,8 @@ interface PlaneScene {
   seams: Map<number, Marker>;
   look: SceneLook;
   clearedTiles: Set<number>;
+  rails: THREE.Mesh | null;
+  railKey: number;
 }
 
 export interface Overlay {
@@ -146,7 +149,7 @@ export class MapView {
     }
     const markers = new THREE.Group();
     scene.add(markers);
-    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set() };
+    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set(), rails: null, railKey: 0 };
   }
 
   private voidBackdrop(field: TerrainField): THREE.Mesh {
@@ -351,12 +354,23 @@ export class MapView {
         ps.markers.remove(m.obj);
         ps.armies.delete(id);
       }
+      // Railways
+      const rk = railCount(s, ps.plane);
+      if (rk !== ps.railKey) {
+        ps.railKey = rk;
+        if (ps.rails) {
+          ps.scene.remove(ps.rails);
+          ps.rails.geometry.dispose();
+        }
+        ps.rails = buildRailMesh(s, ps.field, ps.u);
+        if (ps.rails) ps.scene.add(ps.rails);
+      }
       // Cities
       const seenC = new Set<number>();
       for (const c of Object.values(s.cities)) {
         if (c.plane !== ps.plane || !this.isExplored(c.plane, c.tile)) continue;
         seenC.add(c.id);
-        const key = `${c.owner}|${cityTier(c.pop)}|${c.buildings.includes('walls') ? 2 : c.buildings.includes('palisade') ? 1 : 0}|${c.isCapital}`;
+        const key = `${c.owner}|${cityTier(c.pop)}|${c.buildings.includes('walls') ? 2 : c.buildings.includes('palisade') ? 1 : 0}|${c.isCapital}|${c.buildings.includes('station')}|${c.buildings.includes('navalyard')}`;
         let m = ps.cities.get(c.id);
         if (!m || m.key !== key) {
           if (m) ps.markers.remove(m.obj);

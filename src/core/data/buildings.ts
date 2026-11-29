@@ -43,6 +43,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   market: { id: 'market', name: 'Exchange', tier: 1, cost: 65, upkeep: 0, requires: [], effects: { gold: 2, goldPct: 25 }, desc: 'A bourse and a bank. +2 gold, +25% gold.' },
   library: { id: 'library', name: 'Athenaeum', tier: 1, cost: 60, upkeep: 1, requires: [], effects: { lore: 3 }, desc: 'Reading rooms and a learned society. +3 lore.' },
   stables: { id: 'stables', name: 'Cavalry Depot', tier: 1, cost: 70, upkeep: 1, requires: ['barracks'], effects: {}, desc: 'Trains fast tier-2 units.' },
+  station: { id: 'station', name: 'Railway Station', tier: 1, cost: 70, upkeep: 1, requires: ['workshop'], effects: { gold: 2 }, desc: 'Lays railway to every other station city within 10 hexes on the same world. Moving along rails costs 1. +2 gold.' },
   navalyard: { id: 'navalyard', name: 'Naval Yard', tier: 1, cost: 80, upkeep: 1, requires: [], effects: { gold: 1 }, desc: 'Slipways and a dry dock. Builds ironclads and dreadnoughts. Coastal cities only.' },
   temple: { id: 'temple', name: 'Grand Lodge', tier: 2, cost: 100, upkeep: 1, requires: ['shrine'], replaces: 'shrine', effects: { mana: 4, unrest: -18 }, desc: '+4 aether, −18% unrest. Trains support casters.' },
   academy: { id: 'academy', name: 'Staff College', tier: 2, cost: 110, upkeep: 2, requires: ['barracks'], effects: {}, desc: 'Trains elite tier-3 units.' },
@@ -50,7 +51,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   wonder: { id: 'wonder', name: 'Wonder', tier: 3, cost: 220, upkeep: 3, requires: ['academy'], effects: { unrest: -5 }, desc: 'The faction’s great work of industry or sorcery. Trains its tier-4 unit.' },
 };
 
-export const BUILDING_ORDER = ['palisade', 'walls', 'barracks', 'archery', 'granary', 'shrine', 'temple', 'workshop', 'market', 'library', 'stables', 'navalyard', 'academy', 'spire', 'wonder'];
+export const BUILDING_ORDER = ['palisade', 'walls', 'barracks', 'archery', 'granary', 'shrine', 'temple', 'workshop', 'market', 'library', 'station', 'stables', 'navalyard', 'academy', 'spire', 'wonder'];
 
 export function buildingName(id: string, race: RaceId): string {
   return RACES[race].buildingNames[id] ?? BUILDINGS[id].name;

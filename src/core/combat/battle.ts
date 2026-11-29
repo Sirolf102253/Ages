@@ -302,8 +302,22 @@ function planePenalty(b: Battle, u: BUnit): { attack: number; defense: number; r
   return { attack: 0, defense: 0, range: 0 };
 }
 
+/** +1 attack while another living unit on the same side has Leader. */
+export function leaderBonus(b: Battle, u: BUnit): number {
+  return b.units.some((o) => o.alive && o.side === u.side && o.uid !== u.uid && has(o, 'leader')) ? 1 : 0;
+}
+
+/** Ranged attack value of `a` shooting `d` from `from`, all modifiers included. */
+export function effRangedAttack(b: Battle, a: BUnit, d: BUnit, from = a.pos): number {
+  if (!a.ranged) return 0;
+  let atk = a.ranged.attack + a.buffs.attack + planePenalty(b, a).attack + leaderBonus(b, a);
+  if (bgrid.distance(from, d.pos) > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
+  if (has(d, 'elusive')) atk -= 3;
+  return atk;
+}
+
 export function effAttack(b: Battle, u: BUnit, charging = false): number {
-  let a = u.attack + u.buffs.attack + planePenalty(b, u).attack;
+  let a = u.attack + u.buffs.attack + planePenalty(b, u).attack + leaderBonus(b, u);
   if (charging && has(u, 'charge')) a += 2;
   for (const e of adjacentEnemies(b, u)) if (has(e, 'fear')) {
     a -= 1;
@@ -471,10 +485,7 @@ export function rangedDefenseOf(u: BUnit, b: Battle, kind: string): number {
 export function expectedRanged(b: Battle, a: BUnit, d: BUnit, from = a.pos): number {
   if (!a.ranged) return 0;
   if (a.ranged.kind === 'fire' && has(d, 'fireImmune')) return 0;
-  let atk = a.ranged.attack + a.buffs.attack + planePenalty(b, a).attack;
-  const dist = bgrid.distance(from, d.pos);
-  if (dist > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
-  return Math.min(d.hp, a.ranged.damage * hitChance(atk, rangedDefenseOf(d, b, a.ranged.kind)));
+  return Math.min(d.hp, a.ranged.damage * hitChance(effRangedAttack(b, a, d, from), rangedDefenseOf(d, b, a.ranged.kind)));
 }
 
 // ───────────────────────── actions ─────────────────────────
@@ -549,9 +560,7 @@ export function rangedAttack(b: Battle, uid: number, targetUid: number): boolean
   a.ammo--;
   let hits = 0;
   if (!(a.ranged.kind === 'fire' && has(d, 'fireImmune'))) {
-    let atk = a.ranged.attack + a.buffs.attack + planePenalty(b, a).attack;
-    if (bgrid.distance(a.pos, d.pos) > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
-    hits = roll(b, atk, rangedDefenseOf(d, b, a.ranged.kind), a.ranged.damage);
+    hits = roll(b, effRangedAttack(b, a, d), rangedDefenseOf(d, b, a.ranged.kind), a.ranged.damage);
   }
   const dmg = Math.min(hits, d.hp);
   const killed = damageUnit(b, d, dmg);

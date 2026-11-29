@@ -105,6 +105,7 @@ export function checkVictory(state: GameState): void {
   const alive = state.players.filter((p) => p.alive);
   if (alive.length === 1 && state.winner == null) {
     state.winner = alive[0].id;
+    state.victory = 'conquest';
     pushEvent(state, { to: -1, kind: 'victory', text: `${alive[0].name}, ${alive[0].title}, stands alone as master of the three worlds!` });
   }
 }
@@ -159,7 +160,7 @@ export function visitSite(state: GameState, army: Army): void {
     const prev = site.owner;
     site.owner = army.owner;
     site.level = 0;
-    const what = site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`;
+    const what = site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : site.kind === 'keystone' ? `+${site.yield} aether and lore; enables the Great Work` : `+${site.yield} lore`;
     pushEvent(state, { to: army.owner, kind: 'site', text: `Claimed ${site.name} (${what} per turn).`, plane: site.plane, tile: site.tile });
     if (prev !== NEUTRAL) pushEvent(state, { to: prev, kind: 'site', text: `${site.name} was seized by ${state.players[army.owner].name}.`, plane: site.plane, tile: site.tile });
   }
@@ -194,7 +195,8 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
       } else removeUnit(state, id);
     } else {
       u.hp = hp;
-      u.xp += o.xp[id] ?? 0;
+      const gain = o.xp[id] ?? 0;
+      u.xp += unitDef(u.def).abilities.includes('companion') ? gain * 2 : gain;
     }
   }
   const att = state.armies[e.attackerArmyId];

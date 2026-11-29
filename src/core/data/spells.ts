@@ -31,7 +31,8 @@ export type StrategicEffect =
   | { type: 'summon'; unit: string; count: number }
   | { type: 'threadwalk' }
   | { type: 'reveal'; radius: number }
-  | { type: 'bounty'; growth: number };
+  | { type: 'bounty'; growth: number }
+  | { type: 'greatwork' };
 
 export interface SpellDef {
   id: string;
@@ -46,7 +47,7 @@ export interface SpellDef {
   combat?: CombatEffect;
   /** Strategic targeting. */
   strategic?: StrategicEffect;
-  stTarget?: 'ownArmy' | 'tile' | 'ownCity';
+  stTarget?: 'ownArmy' | 'tile' | 'ownCity' | 'none';
   desc: string;
 }
 
@@ -67,6 +68,7 @@ add(
   S({ id: 'scrying_glass', name: 'Scrying Glass', thread: 'aetherics', tier: 1, research: 35, mana: 12, kind: 'strategic', stTarget: 'tile', strategic: { type: 'reveal', radius: 5 }, desc: 'Reveals every hex within 5 of the target until next turn.' }),
   S({ id: 'transposition', name: 'Transposition', thread: 'aetherics', tier: 2, research: 110, mana: 35, kind: 'strategic', stTarget: 'ownArmy', strategic: { type: 'threadwalk' }, desc: 'Shifts a stack to the same hex in another world, no Rift required.' }),
   S({ id: 'whispers_beyond', name: 'Whispers from Beyond', thread: 'aetherics', tier: 2, research: 100, mana: 22, kind: 'combat', target: 'allEnemies', combat: { type: 'debuff', attack: -1, defense: -1, all: true }, desc: 'Every enemy hears something from the outer dark: −1 attack and defence for the battle.' }),
+  S({ id: 'great_work', name: 'The Great Work', thread: 'aetherics', tier: 4, research: 400, mana: 60, kind: 'strategic', stTarget: 'none', strategic: { type: 'greatwork' }, desc: 'Begin the Magnum Opus. Needs an Arcanum Keystone. Each turn it drinks your casting skill; when complete, you win. More Keystones make it faster.' }),
   S({ id: 'summon_nightgaunt', name: 'Summon Night-Gaunt', thread: 'aetherics', tier: 2, research: 130, mana: 40, kind: 'strategic', stTarget: 'ownCity', strategic: { type: 'summon', unit: 'sum_nightgaunt', count: 1 }, desc: 'Calls a faceless flyer down from the outer dark at one of your cities.' }),
   // Alchemy
   S({ id: 'greek_fire', name: 'Greek Fire', thread: 'alchemy', tier: 1, research: 30, mana: 10, kind: 'combat', target: 'enemy', combat: { type: 'damage', strikes: 8, attack: 7, element: 'fire' }, desc: 'A flask of inextinguishable fire: 8 strikes against one enemy.' }),

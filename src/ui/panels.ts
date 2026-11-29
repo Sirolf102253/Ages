@@ -38,7 +38,7 @@ function unitCard(c: Controller, u: Unit, selected: boolean, onClick: () => void
   const lvl = unitLevel(u);
   const card = h(
     'div',
-    { class: `ucard ${selected ? 'sel' : ''} ${u.moves <= 0 ? 'off' : ''}`, onclick: onClick },
+    { class: `ucard ${selected ? 'sel' : ''} ${u.moves <= 0 ? 'off' : ''} ${d.race === 'companion' ? 'companion' : ''}`, onclick: onClick },
     h('img', { src: portrait(u.def, owner, u.race), draggable: 'false' }),
     lvl ? h('span', { class: 'lvl' }, '★'.repeat(lvl)) : null,
     h('span', { class: 'mv' }, `${u.moves}/${d.moves}`),
@@ -123,7 +123,8 @@ export class ArmyPanel {
     lines.push(h('div', { class: 'hdr' }, h('span', { class: 'nm' }, city ? city.name : site ? site.name : terr.name), h('span', { class: 'muted' }, city ? `${RACES[city.race].name} ${CITY_TIERS[cityTier(city.pop)].name} · ${ownerName(s, city.owner)}` : terr.name)));
     const info: string[] = [];
     info.push(`Move cost ${terr.move ?? '—'} · Defence +${terr.defense} · Food ${terr.food}`);
-    if (site) info.push(site.kind === 'ruin' ? (site.looted ? 'Plundered ruin' : 'Unexplored ruin — treasure within') : `${site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`} per turn · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
+    if (site && site.kind === 'keystone') info.push(`Arcanum Keystone · +${site.yield} aether and lore · lets its holder perform the Great Work · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
+    else if (site) info.push(site.kind === 'ruin' ? (site.looted ? 'Plundered ruin' : 'Unexplored ruin — treasure within') : `${site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`} per turn · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
     if (seam) info.push(`Rift to ${PLANES[seamOtherPlane(seam, it.plane)].name}${seam.anchored ? ' (anchored)' : ''}${seam.closing ? ' — closing soon!' : ''}`);
     lines.push(h('div', { class: 'muted' }, info.join(' · ')));
     if (army && visible) {

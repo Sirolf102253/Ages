@@ -6,6 +6,7 @@ import { armiesOf, citiesOf, gridOf } from '../core/state';
 import type { GameEvent } from '../core/types';
 import { TIDE_INTERVAL } from '../core/types';
 import { turnDate } from '../core/calendar';
+import { greatWorkPct, keystonesHeld } from '../core/greatwork';
 import type { Controller } from '../game/controller';
 import { h, hex, icon, signed, tip, clear } from './dom';
 import { I } from './icons';
@@ -26,13 +27,14 @@ export class Hud {
   private notes = h('div', { class: 'notes' });
   private corner = h('div', { class: 'corner-tl' });
   private status = h('div', { class: 'ai-status panel', style: { display: 'none' } });
+  private work = h('div', { class: 'work-strip', style: { display: 'none' } });
   private bannerHost = h('div');
   onMenu: () => void = () => {};
   onResearch: () => void = () => {};
   onSpellbook: () => void = () => {};
 
   constructor(private c: Controller, host: HTMLElement) {
-    this.root = h('div', { class: 'hud' }, this.top, this.planes, this.mini, this.end, this.notes, this.corner, this.status, this.bannerHost);
+    this.root = h('div', { class: 'hud' }, this.top, this.work, this.planes, this.mini, this.end, this.notes, this.corner, this.status, this.bannerHost);
     host.appendChild(this.root);
     this.mini.appendChild(this.miniCanvas);
     this.miniCanvas.addEventListener('mousedown', (e) => this.miniClick(e));
@@ -84,6 +86,16 @@ export class Hud {
     const tide = h('div', { class: 'res' }, icon(I.seam, 'ic mana'), h('span', { class: turnsToTide <= 2 ? 'warn' : 'muted' }, `Conjunction in ${turnsToTide}`));
     tip(tide, `<div class="tt-title">Aetheric Conjunction</div>Every ${TIDE_INTERVAL} seasons the heavens align: wandering Rifts close and new ones tear open elsewhere. Closing Rifts burn red.`);
     this.top.append(gold, h('div', { class: 'sep' }), mana, castingEl, h('div', { class: 'sep' }), research, h('div', { class: 'sep' }), turn, tide);
+    // Anyone performing the Great Work is shown to everyone.
+    const workers = c.state.players.filter((pl) => pl.alive && pl.greatWork >= 0);
+    clear(this.work);
+    this.work.style.display = workers.length ? '' : 'none';
+    for (const w of workers) {
+      const pct = greatWorkPct(c.state, w);
+      const chip = h('div', { class: 'work-chip' }, h('span', { class: 'dot', style: { background: hex(w.color) } }), h('span', null, w.id === c.human ? 'Your Great Work' : `${w.name}\u2019s Great Work`), h('div', { class: 'bar' }, h('i', { style: { width: `${pct}%` } })), h('b', null, `${Math.floor(pct)}%`));
+      tip(chip, `<div class="tt-title">The Great Work</div>${w.name} holds ${keystonesHeld(c.state, w.id)} Keystone(s). Each turn the ritual drinks their casting skill. Seize their Keystones or unbind their Luminary to halt it.`);
+      this.work.appendChild(chip);
+    }
   }
 
   private renderPlanes() {

@@ -155,6 +155,10 @@ export function playerIncome(state: GameState, p: Player): Income {
     if (s.kind === 'wellspring') mana += s.yield;
     if (s.kind === 'mine') gold += s.yield;
     if (s.kind === 'shrine') lore += s.yield;
+    if (s.kind === 'keystone') {
+      mana += s.yield;
+      lore += s.yield;
+    }
   }
   if (p.ascendantId != null && p.unbound === 0) {
     mana += 3;

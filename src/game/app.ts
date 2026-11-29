@@ -3,6 +3,7 @@
  * ending game sessions, input bindings and the in-game menu.
  */
 import { createGame, PLAYER_COLORS, type NewGameOptions } from '../core/mapgen';
+import { turnDate } from '../core/calendar';
 import { PLANES, type PlaneId } from '../core/data/terrain';
 import type { GameState } from '../core/types';
 import { armyOfUnit } from '../core/state';
@@ -10,7 +11,7 @@ import { Engine, type Quality } from '../render/engine';
 import { MapView } from '../render/mapView';
 import { Hud } from '../ui/hud';
 import { ArmyPanel, CityPanel } from '../ui/panels';
-import { battlePromptModal, battleResultModal, openModal, researchModal, spellbookModal } from '../ui/modals';
+import { battlePromptModal, battleResultModal, companionModal, openModal, researchModal, spellbookModal } from '../ui/modals';
 import { loadModal, mainMenu, settingsModal, type MenuHooks } from '../ui/menu';
 import { h } from '../ui/dom';
 import { Controller } from './controller';
@@ -143,6 +144,7 @@ export class App {
             { width: '460px', onClose: () => resolve(picked) });
         }),
       researchDone: () => researchModal(c.state, c.human, (id) => c.setResearch(id)),
+      companionOffer: () => setTimeout(() => companionModal(c.state, c.human, () => c.hireCompanion()), 400),
     };
     hud.onMenu = () => this.gameMenu();
     hud.onResearch = () => researchModal(c.state, c.human, (id) => c.setResearch(id));
@@ -205,10 +207,20 @@ export class App {
 
   private gameOver(state: GameState, human: number) {
     const won = state.winner === human;
+    const work = state.victory === 'greatwork';
+    const winner = state.winner != null ? state.players[state.winner] : null;
+    const title = won ? (work ? 'The Great Work Is Done' : 'Master of Three Worlds') : work ? 'Remade Without You' : 'Into the Outer Dark';
+    const text = won
+      ? work
+        ? 'The Magnum Opus is complete. The Surface, the Hollow Earth and the Aether fold into one pattern, and the pattern is yours.'
+        : 'Every rival Luminary has fallen. The Surface, the Hollow Earth and the Aether answer to you alone.'
+      : work && winner
+        ? `${winner.name} completed the Great Work. The worlds are being remade in their image, and there is no place in it for you.`
+        : 'Your faction is broken and your Luminary lost. History will be written by another.';
     const body = h('div', { class: 'col', style: { gap: '10px' } },
-      h('div', { class: 'title', style: { fontSize: '28px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? 'Master of Three Worlds' : 'Into the Outer Dark'),
-      h('div', null, won ? 'Every rival Luminary has fallen. The Surface, the Hollow Earth and the Aether answer to you alone.' : 'Your faction is broken and your Luminary lost. History will be written by another.'),
-      h('div', { class: 'muted' }, `Turn ${state.turn}`),
+      h('div', { class: 'title', style: { fontSize: '28px', color: won ? 'var(--good)' : 'var(--bad)' } }, title),
+      h('div', null, text),
+      h('div', { class: 'muted' }, turnDate(state.turn)),
     );
     openModal(won ? 'Victory' : 'Defeat', body, [
       { label: 'Main menu', primary: true, onClick: () => this.showMenu() },

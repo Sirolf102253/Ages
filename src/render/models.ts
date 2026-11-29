@@ -141,6 +141,14 @@ function weapon(c: FigureCtx, x: number, y: number, z: number, s = 1) {
       b.add(G.cyl(0.011 * s, 0.013 * s, 0.54 * s, 5), mat(0x2a2018), x, y + 0.12 * s, z);
       b.add(G.ico(0.04 * s, 0), c.glow ?? c.trim, x, y + 0.41 * s, z);
       break;
+    case 'pistol':
+      b.add(G.box(0.018 * s, 0.03 * s, 0.07 * s), mat(IRON, { metal: 0.6, rough: 0.3 }), x, y + 0.06 * s, z + 0.05 * s, -0.3);
+      b.add(G.box(0.016 * s, 0.04 * s, 0.02 * s), mat(WOOD), x, y + 0.03 * s, z + 0.025 * s, 0.3);
+      break;
+    case 'cane':
+      b.add(G.cyl(0.007 * s, 0.007 * s, 0.26 * s, 5), mat(0x141418), x, y - 0.02 * s, z + 0.02 * s, 0.1);
+      b.add(G.sph(0.016 * s, 6, 4), mat(BRASS, { metal: 0.8, rough: 0.3 }), x, y + 0.11 * s, z + 0.03 * s);
+      break;
   }
 }
 
@@ -192,6 +200,35 @@ function headgear(c: FigureCtx, kind: Headgear | undefined, headY: number, s: nu
       b.add(G.dome(0.06 * s), c.metal, 0, headY + 0.012 * s, 0, 0, 0, 0, 1, 1.2, 1.15);
       b.add(G.box(0.012 * s, 0.09 * s, 0.11 * s), c.glow ?? c.trim, 0, headY + 0.08 * s, -0.01 * s);
       break;
+    case 'deerstalker':
+      b.add(G.dome(0.058 * s), mat(0x8a7454, { rough: 1 }), 0, headY + 0.012 * s, 0, 0, 0, 0, 1, 0.9, 1.05);
+      for (const z of [-1, 1]) b.add(G.box(0.05 * s, 0.006 * s, 0.03 * s), mat(0x8a7454, { rough: 1 }), 0, headY + 0.015 * s, z * 0.06 * s, z * -0.25);
+      break;
+    case 'goggles':
+      b.add(G.cyl(0.052 * s, 0.052 * s, 0.014 * s, 10), mat(0x3a2a1a), 0, headY + 0.03 * s, 0);
+      for (const x of [-0.022, 0.022]) b.add(G.cyl(0.017 * s, 0.017 * s, 0.014 * s, 8), mat(BRASS, { metal: 0.8, rough: 0.3 }), x * s, headY + 0.04 * s, 0.045 * s, Math.PI / 2);
+      for (const x of [-0.022, 0.022]) b.add(G.cyl(0.012 * s, 0.012 * s, 0.016 * s, 8), glowMat(c.spec.glow ?? 0x9ad8ff, 1.4), x * s, headY + 0.04 * s, 0.047 * s, Math.PI / 2);
+      break;
+    case 'slouch':
+      b.add(G.cyl(0.085 * s, 0.085 * s, 0.008 * s, 12), mat(0x6a5236, { rough: 1 }), 0, headY + 0.028 * s, 0, 0.12);
+      b.add(G.cyl(0.04 * s, 0.05 * s, 0.05 * s, 9), mat(0x6a5236, { rough: 1 }), 0, headY + 0.055 * s, 0);
+      b.add(G.cyl(0.051 * s, 0.051 * s, 0.012 * s, 9), mat(0x2a1e14), 0, headY + 0.038 * s, 0);
+      break;
+    case 'bandages':
+      b.add(G.sph(0.054 * s, 8, 6), mat(0xf0ece0, { rough: 1 }), 0, headY, 0);
+      for (const x of [-0.02, 0.02]) b.add(G.cyl(0.013 * s, 0.013 * s, 0.01 * s, 8), mat(0x0a0a0c, { rough: 0.2 }), x * s, headY + 0.005 * s, 0.05 * s, Math.PI / 2);
+      b.add(G.cyl(0.042 * s, 0.045 * s, 0.1 * s, 10), mat(0x141418, { rough: 0.35 }), 0, headY + 0.08 * s, 0);
+      b.add(G.cyl(0.075 * s, 0.075 * s, 0.008 * s, 12), mat(0x141418, { rough: 0.35 }), 0, headY + 0.032 * s, 0);
+      break;
+    case 'tiara':
+      b.add(G.tor(0.04 * s, 0.006 * s), mat(BRASS, { metal: 0.9, rough: 0.2 }), 0, headY + 0.035 * s, 0, Math.PI / 2);
+      b.add(G.oct(0.012 * s), glowMat(c.spec.glow ?? 0xff3a4a, 1.6), 0, headY + 0.05 * s, 0.035 * s);
+      b.add(G.cone(0.05 * s, 0.12 * s, 7), mat(0x1a0a10), 0, headY - 0.02 * s, -0.035 * s, -0.35);
+      break;
+    case 'captain':
+      b.add(G.cyl(0.055 * s, 0.05 * s, 0.03 * s, 10), mat(0x1a1e2a), 0, headY + 0.04 * s, 0);
+      b.add(G.box(0.06 * s, 0.006 * s, 0.03 * s), mat(0x0a0a0a), 0, headY + 0.028 * s, 0.05 * s);
+      break;
     default:
       break;
   }
@@ -224,6 +261,13 @@ function humanoid(c: FigureCtx, s = 1, opts: { robe?: boolean; noWeapon?: boolea
   headgear(c, opts.hat ?? spec.hat, headY, s);
   if (spec.horns) for (const side of [-1, 1]) b.add(G.cone(0.015 * s, 0.07 * s, 4), mat(0x2a2020), side * 0.04 * s, headY + 0.05 * s, 0, 0, 0, side * -0.6);
   if (spec.shield) b.add(G.cyl(0.07 * s, 0.07 * s, 0.016 * s, 8), c.ownerMat, -0.11 * s, torsoY - 0.02 * s, 0.04 * s, Math.PI / 2, 0, 0.1);
+  if (spec.wings === 'bat') {
+    const wm = mat(0x1a0a10, { rough: 0.5 });
+    for (const side of [-1, 1]) {
+      b.add(G.box(0.24 * s, 0.14 * s, 0.006 * s), wm, side * 0.15 * s, torsoY + 0.06 * s, -0.06 * s, 0, side * 0.5, side * 0.35);
+      b.add(G.cone(0.01 * s, 0.05 * s, 3), wm, side * 0.26 * s, torsoY + 0.15 * s, -0.12 * s, 0, 0, side * -0.4);
+    }
+  }
   if (!opts.noWeapon) weapon(c, 0.11 * s, torsoY - 0.08 * s, 0.05 * s, s);
 }
 
@@ -496,6 +540,19 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       }
       break;
     }
+    case 'submarine': {
+      const hull = mat(spec.body, { metal: 0.5, rough: 0.35 });
+      const brass = mat(spec.trim, { metal: 0.85, rough: 0.25 });
+      b.add(G.sph(0.11, 12, 8), hull, 0, 0.02, 0, 0, 0, 0, 0.9, 0.55, 3.2);
+      b.add(G.box(0.05, 0.09, 0.14), hull, 0, 0.1, -0.02);
+      b.add(G.cyl(0.035, 0.035, 0.02, 10), brass, 0, 0.155, -0.02);
+      b.add(G.box(0.006, 0.08, 0.06), brass, 0, 0.04, -0.33);
+      b.add(G.box(0.12, 0.006, 0.04), brass, 0, 0.02, -0.32);
+      b.add(G.box(0.011, 0.03, 0.18), brass, 0, 0.075, 0.2, 0.25);
+      if (c.glow) for (let i = 0; i < 5; i++) for (const x of [-0.1, 0.1]) b.add(G.cyl(0.012, 0.012, 0.01, 8), c.glow, x * 0.95, 0.03, 0.18 - i * 0.08, 0, 0, Math.PI / 2);
+      b.add(G.box(0.052, 0.025, 0.08), c.ownerMat, 0, 0.17, -0.02);
+      break;
+    }
     case 'sauropod': {
       const bm = c.body;
       b.add(G.sph(0.14, 10, 7), bm, 0, 0.26, -0.02, 0, 0, 0, 1, 0.85, 1.45);
@@ -587,7 +644,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     }
     case 'gaunt': {
       const gm = mat(spec.body, { rough: 0.35 });
-      humanoid({ ...c, skin: gm, body: gm, trim: gm }, 1, { noWeapon: true, hat: 'none' });
+      humanoid({ ...c, skin: gm, body: gm, trim: gm, spec: { ...spec, wings: 'none' } }, 1, { noWeapon: true, hat: 'none' });
       for (const side of [-1, 1]) b.add(G.box(0.34, 0.008, 0.2), gm, side * 0.22, 0.32, -0.06, 0, 0, side * 0.3);
       break;
     }
@@ -846,6 +903,15 @@ export function cityModel(city: City): THREE.Group {
       }
     }
   }
+  if (city.buildings.includes('station')) {
+    // A small station hall with a platform canopy and a waiting locomotive.
+    const st = RACES[race].palette;
+    b.add(G.box(0.24, 0.08, 0.1), mat(st.wall), -0.5, 0.04, 0.5, 0, 0.5);
+    b.add(G.box(0.28, 0.015, 0.14), mat(st.roof), -0.5, 0.09, 0.5, 0, 0.5);
+    b.add(G.box(0.07, 0.06, 0.18), mat(0x1a1a1e, { metal: 0.5, rough: 0.4 }), -0.42, 0.05, 0.62, 0, 0.5);
+    b.add(G.cyl(0.018, 0.018, 0.05, 6), mat(0x1a1a1e), -0.4, 0.1, 0.68);
+    b.add(G.box(0.071, 0.012, 0.03), glowMat(LAMP, 2), -0.42, 0.05, 0.72, 0, 0.5);
+  }
   if (city.buildings.includes('navalyard') && city.coastal) {
     b.add(G.box(0.08, 0.3, 0.08), mat(0x6a6a6a), 0.62, 0.15, 0.42);
     b.add(G.box(0.3, 0.03, 0.03), mat(0x6a6a6a), 0.5, 0.3, 0.42);
@@ -897,6 +963,23 @@ export function siteModel(site: Site): THREE.Group {
       b.add(G.box(0.12, 0.06, 0.08), ruinMat, 0.1, 0.03, 0.12, 0, 0.6, 0);
       b.add(G.box(0.1, 0.05, 0.09), ruinMat, -0.15, 0.025, 0.05, 0, 1.2, 0.2);
       if (!site.looted) b.add(G.box(0.1, 0.07, 0.07), mat(0xc8a040, { metal: 0.7, rough: 0.3, emissive: 0x403010 }), 0, 0.035, 0);
+      break;
+    }
+    case 'keystone': {
+      // A rune-cut monolith hovering over a stepped dais, orbited by rings.
+      const st = mat(0x3a3646, { rough: 0.5 });
+      b.add(G.cyl(0.42, 0.46, 0.06, 8), st, 0, 0.03, 0);
+      b.add(G.cyl(0.32, 0.36, 0.06, 8), st, 0, 0.09, 0);
+      b.add(G.box(0.12, 0.62, 0.12).rotateY(Math.PI / 4), st, 0, 0.58, 0);
+      b.add(G.cone(0.085, 0.14, 4), st, 0, 0.96, 0, 0, Math.PI / 4);
+      for (const y of [0.4, 0.55, 0.7]) b.add(G.box(0.124, 0.015, 0.124).rotateY(Math.PI / 4), glowMat(0xffd27a, 2.6), 0, y, 0);
+      b.add(G.tor(0.3, 0.012, Math.PI * 2), glowMat(0xffd27a, 1.8), 0, 0.62, 0, Math.PI / 2 + 0.3, 0, 0.2);
+      b.add(G.tor(0.36, 0.008, Math.PI * 2), glowMat(0x4affc8, 1.6), 0, 0.5, 0, Math.PI / 2 - 0.35, 0, -0.3);
+      for (let i = 0; i < 4; i++) {
+        const a = i * (Math.PI / 2) + Math.PI / 4;
+        b.add(G.box(0.05, 0.22, 0.05), st, Math.cos(a) * 0.36, 0.17, Math.sin(a) * 0.36);
+        b.add(G.oct(0.025), glowMat(0xffd27a, 2), Math.cos(a) * 0.36, 0.31, Math.sin(a) * 0.36);
+      }
       break;
     }
     case 'shrine': {

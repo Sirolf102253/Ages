@@ -43,6 +43,21 @@ export function armyTerrainCost(state: GameState, army: Army, plane: PlaneId, ti
   return defsTerrainCost(armyDefs(state, army), TERRAIN[state.planes[plane].terrain[tile]]);
 }
 
+/** Moving along a railway from one rail hex to the next costs 1. */
+export const RAIL_COST = 1;
+
+export function onRail(state: GameState, plane: PlaneId, from: number, to: number): boolean {
+  const rail = state.planes[plane].rail;
+  return from >= 0 && rail[from] === 1 && rail[to] === 1;
+}
+
+/** Cost for this army to step from `from` to the neighbouring `to`. */
+export function armyStepCost(state: GameState, army: Army, plane: PlaneId, from: number, to: number): number | null {
+  const c = armyTerrainCost(state, army, plane, to);
+  if (c == null) return null;
+  return onRail(state, plane, from, to) ? Math.min(c, RAIL_COST) : c;
+}
+
 export type TileOccupancy = 'free' | 'own' | 'ownFull' | 'enemy';
 
 /** Precomputed occupancy for one plane from the perspective of `owner`. */
@@ -78,7 +93,7 @@ export function occupancy(state: GameState, plane: PlaneId, owner: number): Occu
   return { army, owner: own, count, hostile };
 }
 
-class MinHeap {
+export class MinHeap {
   private keys: number[] = [];
   private vals: number[] = [];
   get size() {
@@ -151,12 +166,18 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
   };
   const size = army.units.length;
   const fleet = isFleet(defs);
+  const rail = state.planes[plane].rail;
+  const tcostFrom = (tile: number, from: number) => {
+    const c = tcost(tile);
+    if (c == null) return c;
+    return from >= 0 && rail[from] === 1 && rail[tile] === 1 ? Math.min(c, RAIL_COST) : c;
+  };
   return {
     occ,
     /** cost for passing through (not final) */
-    through(tile: number): number | null {
+    through(tile: number, from = -1): number | null {
       if (opts.explored && !opts.explored[tile]) return null;
-      const c = tcost(tile);
+      const c = tcostFrom(tile, from);
       if (c == null) return null;
       if (occ) {
         if (occ.hostile[tile]) return null;
@@ -166,9 +187,9 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
       return c;
     },
     /** cost if this is the final tile */
-    final(tile: number): number | null {
+    final(tile: number, from = -1): number | null {
       if (opts.explored && !opts.explored[tile]) return null;
-      const c = tcost(tile);
+      const c = tcostFrom(tile, from);
       if (c == null) {
         // A fleet may bombard a hostile hex on the shore.
         if (fleet && occ && occ.hostile[tile] && occ.army[tile] >= 0 && opts.allowAttack !== false) return 2;
@@ -202,7 +223,7 @@ export function findPath(state: GameState, army: Army, target: number, opts: Pat
   const closed = new Uint8Array(n);
   const heap = new MinHeap();
   g[army.tile] = 0;
-  heap.push(army.tile, grid.distance(army.tile, target) * 2);
+  heap.push(army.tile, grid.distance(army.tile, target) * RAIL_COST);
   while (heap.size) {
     const cur = heap.pop();
     if (closed[cur]) continue;
@@ -212,13 +233,13 @@ export function findPath(state: GameState, army: Army, target: number, opts: Pat
     for (let d = 0; d < 6; d++) {
       const nb = grid.neighbor(cur, d);
       if (nb < 0 || closed[nb]) continue;
-      const c = nb === target ? step.final(nb) : step.through(nb);
+      const c = nb === target ? step.final(nb, cur) : step.through(nb, cur);
       if (c == null) continue;
       const ng = g[cur] + c;
       if (ng < g[nb]) {
         g[nb] = ng;
         prev[nb] = cur;
-        heap.push(nb, ng + grid.distance(nb, target) * 2);
+        heap.push(nb, ng + grid.distance(nb, target) * RAIL_COST);
       }
     }
   }
@@ -236,8 +257,10 @@ export function simulateTurns(state: GameState, army: Army, path: number[]): num
   let left = armyMoves(state, army);
   let turn = 0;
   const out: number[] = [];
+  let from = army.tile;
   for (const t of path) {
-    const c = armyTerrainCost(state, army, army.plane, t) ?? 99;
+    const c = armyStepCost(state, army, army.plane, from, t) ?? 99;
+    from = t;
     if (left <= 0) {
       turn++;
       left = max;
@@ -271,8 +294,8 @@ export function costField(state: GameState, army: Army, opts: PathOptions = {}):
     for (let d = 0; d < 6; d++) {
       const nb = grid.neighbor(cur, d);
       if (nb < 0 || closed[nb]) continue;
-      let c = step.through(nb);
-      if (c == null) c = step.final(nb);
+      let c = step.through(nb, cur);
+      if (c == null) c = step.final(nb, cur);
       if (c == null) continue;
       const ng = cost[cur] + c;
       if (ng < cost[nb]) {
@@ -315,8 +338,8 @@ export function reachableThisTurn(state: GameState, army: Army): Map<number, num
     for (let d = 0; d < 6; d++) {
       const nb = grid.neighbor(cur, d);
       if (nb < 0) continue;
-      let c = step.through(nb);
-      if (c == null) c = step.final(nb);
+      let c = step.through(nb, cur);
+      if (c == null) c = step.final(nb, cur);
       if (c == null) continue;
       const nr = Math.max(0, rem - c);
       if (nr > best[nb]) {
