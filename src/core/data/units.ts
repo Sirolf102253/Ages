@@ -6,7 +6,7 @@ export type Ability =
   | 'flying' | 'astral' | 'darksight' | 'firstStrike' | 'charge' | 'regenerate'
   | 'fireImmune' | 'forester' | 'mountaineer' | 'lifesteal' | 'poison' | 'healer'
   | 'settler' | 'undead' | 'summoned' | 'ascendant' | 'marksman' | 'fear' | 'naval'
-  | 'leader' | 'scout' | 'elusive' | 'companion';
+  | 'leader' | 'scout' | 'elusive' | 'companion' | 'transport';
 
 export const ABILITY_INFO: Record<Ability, { name: string; desc: string }> = {
   flying: { name: 'Flying', desc: 'Crosses water, the open aether and rough ground at cost 2. Ignores battlefield obstacles.' },
@@ -32,6 +32,7 @@ export const ABILITY_INFO: Record<Ability, { name: string; desc: string }> = {
   scout: { name: 'Scout', desc: '+2 sight on the map.' },
   elusive: { name: 'Elusive', desc: 'Ranged attacks against this unit suffer \u22123 attack.' },
   companion: { name: 'Companion', desc: 'An extraordinary individual in your service. Unique; gains levels quickly.' },
+  transport: { name: 'Transport', desc: 'Carries up to 4 land units across water. Troops board by moving onto it (ending their turn) and go ashore onto an adjacent hex. If the ship is sunk, those aboard are lost.' },
 };
 
 export type Archetype =
@@ -184,6 +185,7 @@ add(
 
 // ───────────────────────── Shared navy ─────────────────────────
 add(
+  U({ id: 'navy_troopship', name: 'Troopship', race: 'navy', tier: 1, cost: 50, upkeepGold: 1, upkeepMana: 0, hp: 16, attack: 1, defense: 4, damage: 2, resistance: 4, speed: 2, moves: 14, abilities: ['naval', 'transport'], requires: ['navalyard'], model: { arch: 'ship', scale: 1.0, body: 0x2a2a30, trim: 0xb8a070, metal: 0x8a6a4a, turrets: 0 }, desc: 'A requisitioned steamer that carries four companies of troops across the water. Barely armed.' }),
   U({ id: 'navy_monitor', name: 'Ironclad Monitor', race: 'navy', tier: 2, cost: 90, upkeepGold: 2, upkeepMana: 0, hp: 24, attack: 4, defense: 8, damage: 4, resistance: 5, ranged: { attack: 7, damage: 5, range: 5, ammo: 5, kind: 'shell' }, speed: 3, moves: 16, abilities: ['naval'], requires: ['navalyard'], model: { arch: 'ship', scale: 1.1, body: 0x3a3c40, trim: 0x8a2a22, metal: 0x5a5c60, turrets: 1 }, desc: 'A low, armoured steam gunboat with a single heavy turret.' }),
   U({ id: 'navy_dreadnought', name: 'Dreadnought', race: 'navy', tier: 4, cost: 230, upkeepGold: 7, upkeepMana: 0, hp: 52, attack: 5, defense: 11, damage: 5, resistance: 7, ranged: { attack: 10, damage: 8, range: 7, ammo: 5, kind: 'shell' }, speed: 3, moves: 18, abilities: ['naval', 'fear'], requires: ['navalyard', 'academy'], model: { arch: 'ship', scale: 1.5, body: 0x6a6e74, trim: 0x8a2a22, metal: 0x4a4c50, turrets: 3 }, desc: 'An all-big-gun battleship. Shells coastal cities from beyond the horizon.' }),
 );
@@ -257,6 +259,34 @@ export function hasAbility(def: UnitDef, a: Ability): boolean {
 }
 
 /** A dedicated ranged unit (as opposed to infantry carrying a short volley). */
+// ───────────────────────── troop transport ─────────────────────────
+
+/** Land units each Transport can carry. */
+export const TRANSPORT_CAPACITY = 4;
+
+/** A unit that needs a ship to cross water. */
+export function isCargo(def: UnitDef): boolean {
+  return !hasAbility(def, 'naval') && !hasAbility(def, 'flying');
+}
+
+export function transportCapacity(defs: readonly UnitDef[]): number {
+  let n = 0;
+  for (const d of defs) if (hasAbility(d, 'transport')) n += TRANSPORT_CAPACITY;
+  return n;
+}
+
+export function cargoCount(defs: readonly UnitDef[]): number {
+  let n = 0;
+  for (const d of defs) if (isCargo(d)) n++;
+  return n;
+}
+
+/** A stack with land troops aboard ships that have room for all of them. */
+export function canCarry(defs: readonly UnitDef[]): boolean {
+  const n = cargoCount(defs);
+  return n > 0 && n <= transportCapacity(defs);
+}
+
 export function isShooter(def: UnitDef): boolean {
   return !!def.ranged && def.ranged.ammo >= 3 && def.ranged.range >= 4;
 }

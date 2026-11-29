@@ -3,7 +3,7 @@
  * markers for armies, cities, sites and Rifts. Reads GameState; never writes.
  */
 import * as THREE from 'three';
-import { PLANE_IDS, type PlaneId } from '../core/data/terrain';
+import { PLANE_IDS, TERRAIN, type PlaneId } from '../core/data/terrain';
 import { unitDef, unitPower } from '../core/data/units';
 import { cityTier } from '../core/data/buildings';
 import { armyUnits, gridOf } from '../core/state';
@@ -314,7 +314,8 @@ export class MapView {
   }
 
   private armyKey(a: Army): string {
-    return `${a.owner}|${armyUnits(this.state, a).map((u) => u.def).join(',')}`;
+    const afloat = !!TERRAIN[this.state.planes[a.plane].terrain[a.tile]]?.water;
+    return `${a.owner}|${afloat}|${armyUnits(this.state, a).map((u) => u.def).join(',')}`;
   }
 
   private buildArmy(a: Army): THREE.Object3D {
@@ -323,8 +324,20 @@ export class MapView {
     const units = armyUnits(this.state, a)
       .slice()
       .sort((x, y) => (x.def === 'ascendant' ? -1 : y.def === 'ascendant' ? 1 : unitPower(unitDef(y.def)) - unitPower(unitDef(x.def))));
-    const shown = units.slice(0, 3);
-    const fleet = units.length > 0 && units.every((u) => unitDef(u.def).abilities.includes('naval'));
+    const naval = (u: (typeof units)[number]) => unitDef(u.def).abilities.includes('naval');
+    // A convoy at sea shows its ships, with the leading company standing on deck.
+    const convoy = units.some(naval) && !units.every(naval) && !!TERRAIN[this.state.planes[a.plane].terrain[a.tile]]?.water;
+    const shown = convoy ? units.filter(naval).slice(0, 2) : units.slice(0, 3);
+    const fleet = convoy || (units.length > 0 && units.every(naval));
+    if (convoy) {
+      const troop = units.find((u) => !naval(u))!;
+      const fig = unitFigure(troop.def, color, troop.race);
+      fig.scale.multiplyScalar(0.8);
+      const deck = shown.length === 1 ? [0, 0] : [-0.2, 0.1];
+      fig.position.set(deck[0] - 0.02, 0.07, deck[1] - 0.06);
+      fig.rotation.y = 0.5;
+      g.add(fig);
+    }
     const slots = fleet
       ? shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.2, 0.1], [0.22, -0.12]] : [[0, 0.05], [-0.34, -0.2], [0.34, 0.25]]
       : shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.22, 0.05], [0.22, 0.05]] : [[0, -0.18], [-0.3, 0.16], [0.3, 0.16]];

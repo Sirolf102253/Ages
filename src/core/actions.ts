@@ -6,11 +6,11 @@ import { BUILDINGS } from './data/buildings';
 import type { PlaneId } from './data/terrain';
 import { PLANE_IDS } from './data/terrain';
 import { SPELLS, THREAD_INFO, UNIVERSAL_THREAD, threadRequirement, type SpellDef } from './data/spells';
-import { hasAbility, unitDef } from './data/units';
+import { hasAbility, isCargo, unitDef } from './data/units';
 import { buildingProblem, createCity, itemCost, settleProblem, unitProblem } from './cities';
 import { inDomain, rushCost } from './economy';
 import { applyBattleOutcome, makeEngagement, resolveSharedTile, visitSite, type Engagement } from './engagement';
-import { armyStepCost, canUnitStand, findPath, isFleet } from './movement';
+import { armyStepCost, canEmbark, canLandOn, findPath, isFleet, stackCanStand } from './movement';
 import { armyDefs, armyAt, armyMoves, armyOfUnit, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, seamAt, seamOtherPlane, terrainAt } from './state';
 import type { Army, GameState, QueueItem } from './types';
 import { MAX_STACK } from './types';
@@ -63,8 +63,19 @@ function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: nu
     if (cost == null) {
       // Ships can't go ashore, but may bombard defenders on an adjacent shore hex.
       const bombard = hostile && isFleet(armyDefs(state, army)) && !!armyAt(state, army.plane, tile);
-      if (!bombard) return { steps, stop: 'blocked', armyId };
-      return { steps, stop: 'engage', engagement: makeEngagement(state, army, army.plane, tile), armyId };
+      if (bombard) return { steps, stop: 'engage', engagement: makeEngagement(state, army, army.plane, tile), armyId };
+      if (canLandOn(state, army, tile)) return goAshore(state, army, tile, hostile, steps);
+      const host = armyAt(state, army.plane, tile);
+      if (host && canEmbark(state, army, host)) {
+        // Boarding takes the rest of the troops' turn.
+        for (const uid of army.units) state.units[uid].moves = 0;
+        host.units.push(...army.units);
+        host.sleeping = false;
+        delete state.armies[army.id];
+        if (owner) updateVision(state, owner);
+        return { steps: steps + 1, stop: 'merged', armyId: host.id };
+      }
+      return { steps, stop: 'blocked', armyId };
     }
 
     if (hostile) {
@@ -101,6 +112,45 @@ function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: nu
   }
   if (army.dest === army.tile) army.dest = null;
   return { steps, stop: 'arrived', armyId };
+}
+
+/**
+ * Put a convoy's troops ashore on the adjacent `tile`: they leave the ships as
+ * a new army, spending the rest of their turn. Onto a hostile hex this is an
+ * amphibious assault fought by the troops alone. Troops that boarded this
+ * turn (no movement left) must wait until the next.
+ */
+function goAshore(state: GameState, convoy: Army, tile: number, hostile: boolean, steps: number): MoveResult {
+  const cargo = convoy.units.filter((uid) => isCargo(unitDef(state.units[uid].def)));
+  if (cargo.some((uid) => state.units[uid].moves <= 0)) return { steps, stop: 'noMoves', armyId: convoy.id };
+  const owner = state.players[convoy.owner];
+  convoy.units = convoy.units.filter((uid) => !cargo.includes(uid));
+  convoy.dest = null;
+  const party = createArmy(state, convoy.owner, convoy.plane, convoy.tile, cargo);
+  party.crossedTurn = convoy.crossedTurn;
+  if (hostile) {
+    const city = cityAt(state, convoy.plane, tile);
+    const eng = makeEngagement(state, party, convoy.plane, tile);
+    eng.trail = [convoy.tile];
+    if (!armyAt(state, convoy.plane, tile) && city) {
+      for (const uid of cargo) state.units[uid].moves = 0;
+      applyEmptyCapture(state, eng);
+      return { steps: steps + 1, stop: 'captured', armyId: party.id, engagement: eng };
+    }
+    return { steps, stop: 'engage', engagement: eng, armyId: party.id };
+  }
+  for (const uid of cargo) state.units[uid].moves = 0;
+  const friend = armyAt(state, convoy.plane, tile);
+  if (friend) {
+    friend.units.push(...cargo);
+    delete state.armies[party.id];
+    if (owner) updateVision(state, owner);
+    return { steps: steps + 1, stop: 'merged', armyId: friend.id };
+  }
+  party.tile = tile;
+  visitSite(state, party);
+  if (owner) updateVision(state, owner);
+  return { steps: steps + 1, stop: 'arrived', armyId: party.id };
 }
 
 /** Walking into an undefended enemy city takes it without a battle. */
@@ -160,7 +210,7 @@ export function enterSeam(state: GameState, armyId: number): MoveResult | Action
 
 function shiftPlane(state: GameState, army: Army, to: PlaneId, cost: number): MoveResult | ActionResult {
   const t = terrainAt(state, to, army.tile);
-  for (const uid of army.units) if (!canUnitStand(unitDef(state.units[uid].def), t)) return fail(`Some units cannot stand on ${t.name}`);
+  if (!stackCanStand(state, army.units, t)) return fail(`Some units cannot stand on ${t.name}`);
   if (isHostile(state, army.owner, to, army.tile)) {
     const defender = armyAt(state, to, army.tile);
     const eng = makeEngagement(state, army, to, army.tile);
@@ -310,7 +360,7 @@ export function strategicCastProblem(state: GameState, pid: number, spellId: str
     if (s.strategic?.type === 'threadwalk') {
       if (target.plane == null || target.plane === a.plane) return 'Choose a destination plane';
       const t = terrainAt(state, target.plane, a.tile);
-      for (const uid of a.units) if (!canUnitStand(unitDef(state.units[uid].def), t)) return `Some units cannot stand on ${t.name} there`;
+      if (!stackCanStand(state, a.units, t)) return `Some units cannot stand on ${t.name} there`;
       const other = armyAt(state, target.plane, a.tile);
       if (other && other.owner !== pid) return 'The destination is occupied by an enemy';
       if (other && other.units.length + a.units.length > MAX_STACK) return 'The destination army is too large';

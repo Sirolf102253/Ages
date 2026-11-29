@@ -529,10 +529,15 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       b.add(G.box(0.17, 0.008, len - 0.02), mat(0x8a7a60), 0, 0.054, 0);
       b.add(G.box(0.1, 0.09, 0.14), mat(spec.metal ?? 0x5a5c60), 0, 0.1, -0.02);
       b.add(G.box(0.06, 0.06, 0.06), mat(spec.metal ?? 0x5a5c60), 0, 0.17, 0.0);
-      for (let i = 0; i < (turrets > 1 ? 2 : 1); i++) b.add(G.cyl(0.022, 0.026, 0.12, 8), mat(0x2a2a2a), 0, 0.17, -0.1 - i * 0.07);
+      for (let i = 0; i < (turrets !== 1 ? 2 : 1); i++) b.add(G.cyl(0.022, 0.026, 0.12, 8), mat(turrets === 0 ? 0xb8a070 : 0x2a2a2a), 0, 0.17, -0.1 - i * 0.07);
+      if (turrets === 0) {
+        // A merchant steamer: crates and a derrick in the well decks instead of guns.
+        for (const [x, z] of [[-0.04, 0.17], [0.04, 0.2], [0, -0.21]]) b.add(G.box(0.06, 0.045, 0.05), mat(0x8a6a4a), x, 0.08, z);
+        b.add(G.cyl(0.005, 0.005, 0.16, 3), mat(IRON), 0.03, 0.14, 0.12, 0.4, 0, 0);
+      }
       b.add(G.cyl(0.004, 0.004, 0.22, 3), mat(IRON), 0, 0.28, 0.03);
       b.add(G.box(0.06, 0.035, 0.002), c.ownerMat, 0.03, 0.36, 0.03);
-      const tz = turrets === 1 ? [len / 2 - 0.09] : turrets === 2 ? [len / 2 - 0.09, -len / 2 + 0.09] : [len / 2 - 0.09, len / 2 - 0.2, -len / 2 + 0.09];
+      const tz = turrets === 0 ? [] : turrets === 1 ? [len / 2 - 0.09] : turrets === 2 ? [len / 2 - 0.09, -len / 2 + 0.09] : [len / 2 - 0.09, len / 2 - 0.2, -len / 2 + 0.09];
       for (const z of tz) {
         const fwd = z > 0 ? 1 : -1;
         b.add(G.cyl(0.04, 0.045, 0.04, 8), mat(spec.metal ?? 0x5a5c60, { metal: 0.4 }), 0, 0.075, z);

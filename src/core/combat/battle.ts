@@ -6,7 +6,7 @@
 import { Grid } from '../hex';
 import { makeRng, rand, randInt, shuffle, type RngState } from '../rng';
 import { EMBERDEEP, SKEIN, TERRAIN, type BattleCover, type PlaneId, type TerrainId } from '../data/terrain';
-import { ARCANE_KINDS, hasAbility, isShooter, unitDef, type Ability, type RangedDef } from '../data/units';
+import { ARCANE_KINDS, hasAbility, isCargo, isShooter, unitDef, type Ability, type RangedDef } from '../data/units';
 import { SPELLS, type CombatEffect } from '../data/spells';
 import { cityYields } from '../economy';
 import { isFleet } from '../movement';
@@ -223,6 +223,16 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   const city = e.cityId != null ? state.cities[e.cityId] : undefined;
   const terrain = state.planes[e.plane].terrain[e.tile];
 
+  // Troops carried aboard ship sit out a sea battle (and drown if their ships are sunk).
+  // A landing party fights ashore, so this keys on where the battle is, not where the army stands.
+  const seaBattle = !!TERRAIN[terrain].water;
+  const fighters = (army: typeof attackerArmy | undefined): number[] => {
+    if (!army) return [];
+    if (!seaBattle) return army.units;
+    return army.units.filter((id) => !isCargo(unitDef(state.units[id].def)));
+  };
+  const attUnits = fighters(attackerArmy);
+  const defUnits = fighters(defArmy);
   const sideFor = (owner: number, armyUnits: number[], defenseBonus: number): BattleSide => {
     const p = owner === NEUTRAL ? undefined : state.players[owner];
     const asc = p?.ascendantId != null && armyUnits.includes(p.ascendantId) ? p.ascendantId : null;
@@ -246,7 +256,7 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   const b: Battle = {
     tiles: makeField(rng, terrain, !!city, TERRAIN[terrain].water ? 'sea' : isFleet(attackerArmy.units.map((id) => unitDef(state.units[id].def))) ? 'shore' : 'land'),
     units: [],
-    sides: [sideFor(e.attacker, attackerArmy.units, 0), sideFor(e.defender, defArmy?.units ?? [], terrDef + cityDef)],
+    sides: [sideFor(e.attacker, attUnits, 0), sideFor(e.defender, defUnits, terrDef + cityDef)],
     round: 1,
     active: 0,
     rng,
@@ -259,8 +269,8 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
     cityName: city?.name ?? null,
     engagement: e,
   };
-  for (const uid of attackerArmy.units) b.units.push(toBUnit(state, uid, 0));
-  for (const uid of defArmy?.units ?? []) b.units.push(toBUnit(state, uid, 1));
+  for (const uid of attUnits) b.units.push(toBUnit(state, uid, 0));
+  for (const uid of defUnits) b.units.push(toBUnit(state, uid, 1));
   deploy(b, 0);
   deploy(b, 1);
   startSideTurn(b, 0);

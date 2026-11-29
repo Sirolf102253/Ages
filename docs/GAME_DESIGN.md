@@ -80,8 +80,11 @@ are fictional great powers, not real nations.
 Victory:
 - **Conquest** *(v1)* — every rival Luminary is permanently destroyed (a
   Luminary is destroyed when slain while their faction holds no cities).
-- **The Great Work** *(later)* — research and perform the multi-turn ultimate
-  ritual. Its cost drops for each **Arcanum Keystone** (one per world) you hold.
+- **The Great Work** *(v1)* — research the Magnum Opus (Aetherics, tier 4) and
+  channel it over many turns while holding at least one **Arcanum Keystone**
+  (one per world). It needs 480 aether, 120 less for each further Keystone,
+  and drinks your casting skill every turn. It pauses while you hold no
+  Keystone or your Luminary is unbound. Rivals see it coming and turn on you.
 
 ---
 
@@ -138,7 +141,7 @@ the Hollow Earth. Pointy-top hexes, offset rows. Default 44 × 30.
 | Ruin (lost tomb, drowned observatory, cyclopean vault…) | One-time treasure: gold, aether, lore, or a regiment |
 | Standing Stones / Ancient Library | +lore per turn |
 | Independent city | Neutral garrisoned city; can be conquered |
-| Arcanum Keystone *(later)* | Great Work victory site, one per world |
+| Arcanum Keystone *(v1)* | One per world, far from every capital, held by the strongest guardians. +aether and +lore; required for the Great Work |
 
 ---
 
@@ -198,7 +201,8 @@ the city declares independence.
 | Exchange | 1 | +gold |
 | Athenaeum | 1 | +lore |
 | Cavalry Depot | 1 | Mobile tier-2 units |
-| Naval Yard | 1 | Coastal cities only; ironclads and dreadnoughts |
+| Railway Station | 1 | +gold; joins the city to the railway network |
+| Naval Yard | 1 | Coastal cities only; troopships, ironclads and dreadnoughts |
 | Staff College | 2 | Elite tier-3 units |
 | Occult Observatory | 2 | +aether, +lore, +sphere of influence, +casting |
 | Faction wonder | 3 | Tier-4 unit (Dreadnought Yards, Krupp-Halle Foundry…) |
@@ -210,6 +214,13 @@ Conquered cities are **occupied** or **razed**.
 ### 6.6 Sphere of influence *(v1)*
 Each city projects influence (radius 3, +1 for an Occult Observatory, +1 for
 the capital). Strategic rituals must target your sphere or your Luminary's hex.
+
+### 6.7 Railways *(v1)*
+Cities with a **Railway Station** lay track to each other station city
+within 10 hexes, routed around mountains and guarded sites. Moving from one
+rail hex to the next costs 1 move, so a connected empire can shift regiments
+across its heartland in a single season. Rails are drawn on the map as
+ballast, sleepers and twin rails.
 
 ---
 
@@ -232,7 +243,12 @@ Recruit → Veteran → Elite → Champion (+attack/defence/HP, regeneration).
 Your Luminary fights as a unit and works combat rituals when present in a
 battle. If slain they are **unbound** and re-coalesce at the capital after 4
 turns; if your faction holds no cities when they fall, you are out.
-**Companions** — hired extraordinary heroes with items — are planned *(later)*.
+**Companions** *(v1)* — extraordinary individuals offer their services from
+time to time (up to three in your employ): the Consulting Detective, the
+Invisible Gentleman, the Submersible Captain, the Vampire Countess, the
+Big-Game Huntress, the Galvanic Doctor and the Gentleman Adventurer. Each
+costs more than the last, draws 3 gold a turn, and gains experience twice as
+fast as ordinary troops. Items are planned *(later)*.
 
 ### 7.5 Navies *(v1)*
 - **Ships** sail Ocean and Shallows only. They are built at a **Naval Yard**
@@ -242,12 +258,20 @@ turns; if your faction holds no cities when they fall, you are out.
   battle is fought with the fleet holding the water edge of the field. If it
   wins, the defenders are destroyed but the fleet cannot land — a city is only
   taken when troops march in.
-- Troop transport *(later)*.
+- **Troop transport** *(v1)*: a **Troopship** carries up to 4 land units.
+  Troops board by moving onto a friendly ship with room aboard, which ends
+  their turn. At sea the convoy moves at the ships' pace. Troops go ashore onto
+  an adjacent hex from the following turn, again ending their move. Landing on
+  a hostile hex is an **amphibious assault** fought by the troops alone; if it
+  is repelled, the survivors climb back aboard.
+- Troops aboard sit out sea battles. If their ships are sunk, they go down
+  with them.
 
 ### 7.6 Abilities *(v1 subset)*
 `Flying`, `Aetheric`, `Darksight`, `Naval`, `First Strike` (bayonet wall),
 `Charge`, `Regeneration`, `Fire-proof`, `Forester`, `Mountaineer`,
-`Life Drain`, `Venom`, `Healer`, `Colonist`, `Undead`, `Marksman`, `Terror`.
+`Life Drain`, `Venom`, `Healer`, `Colonist`, `Undead`, `Marksman`, `Terror`,
+`Leader`, `Scout`, `Elusive`, `Companion`, `Transport`.
 
 ---
 
@@ -328,11 +352,19 @@ per-unit utility scoring.
 - Cities follow their faction's architecture: brick and clock towers, steep
   roofs and smokestacks, onion domes, vril ziggurats, pyramids, and spires that
   lean at wrong angles.
+- Unexplored land lies under a drifting cloud deck (coal-smoke cumulus,
+  sulphur vapour or nebula, per world). A per-world colour grade, cloud
+  shadows, rock strata on steep slopes and fine ground detail finish the look.
+- Particles: chimney and hearth smoke over cities, glowing vents, motes around
+  Rifts and drifting gold dust in the Aether. In battle there are muzzle
+  flashes and powder smoke, shell bursts with debris, a light flash and camera
+  shake, spell trails and impact bursts, and dust or spray under moving units.
+  Banners wave.
 - UI: brass, walnut and period typography over a dark glass panel style.
+  Multi-turn routes show where each turn ends.
 
 ---
 
 ## 12. Out of scope for v1 (planned)
-Troop transport by sea · companions & items · diplomacy · Arcanum Keystones
-and the Great Work · siege walls in battle · railways · hot-seat and online
-multiplayer · audio · campaign · editor · mods.
+Items for companions · diplomacy · AI seaborne invasions · siege walls in
+battle · hot-seat and online multiplayer · audio · campaign · editor · mods.

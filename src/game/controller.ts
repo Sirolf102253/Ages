@@ -3,7 +3,7 @@
  * core actions, drives AI turns and battles, and notifies the UI.
  */
 import type { PlaneId } from '../core/data/terrain';
-import { PLANE_IDS } from '../core/data/terrain';
+import { PLANE_IDS, TERRAIN } from '../core/data/terrain';
 import { SPELLS } from '../core/data/spells';
 import { hasAbility, unitDef } from '../core/data/units';
 import * as A from '../core/actions';
@@ -549,7 +549,8 @@ export class Controller {
 
   canFound(): boolean {
     const a = this.selectedArmy();
-    return !!a && a.units.some((u) => hasAbility(unitDef(this.state.units[u].def), 'settler'));
+    if (!a || !TERRAIN[this.state.planes[a.plane].terrain[a.tile]].settle) return false;
+    return a.units.some((u) => hasAbility(unitDef(this.state.units[u].def), 'settler'));
   }
 
   onSeam(): boolean {

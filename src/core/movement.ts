@@ -7,7 +7,7 @@
  */
 import type { PlaneId, TerrainDef } from './data/terrain';
 import { TERRAIN } from './data/terrain';
-import { hasAbility, unitDef, type UnitDef } from './data/units';
+import { canCarry, hasAbility, isCargo, unitDef, type UnitDef } from './data/units';
 import { armyDefs, armyMoves, armyMaxMoves, gridOf, siteAt } from './state';
 import type { Army, GameState } from './types';
 import { MAX_STACK } from './types';
@@ -25,8 +25,11 @@ export function unitTerrainCost(def: UnitDef, t: TerrainDef): number | null {
 
 export function defsTerrainCost(defs: UnitDef[], t: TerrainDef): number | null {
   if (defs.length === 0) return null;
+  // Troops aboard a convoy don't touch the water; only the ships (and any flyers) count.
+  const carried = t.water && canCarry(defs);
   let worst = 0;
   for (const d of defs) {
+    if (carried && isCargo(d)) continue;
     const c = unitTerrainCost(d, t);
     if (c == null) return null;
     if (c > worst) worst = c;
@@ -148,6 +151,28 @@ export interface PathOptions {
   ignoreUnits?: boolean;
 }
 
+/** Pathfinding cost of boarding a ship or going ashore; the move itself ends the troops' turn. */
+export const EMBARK_COST = 2;
+
+/** Can `army` board the friendly stack `host` (on water) from an adjacent hex? */
+export function canEmbark(state: GameState, army: Army, host: Army): boolean {
+  if (host.owner !== army.owner || host.id === army.id || host.plane !== army.plane) return false;
+  if (!TERRAIN[state.planes[host.plane].terrain[host.tile]].water) return false;
+  if (host.units.length + army.units.length > MAX_STACK) return false;
+  const defs = [...armyDefs(state, host), ...armyDefs(state, army)];
+  return canCarry(defs);
+}
+
+/** Can this convoy put its troops ashore on `tile` (terrain only)? */
+export function canLandOn(state: GameState, army: Army, tile: number): boolean {
+  const here = TERRAIN[state.planes[army.plane].terrain[army.tile]];
+  const there = TERRAIN[state.planes[army.plane].terrain[tile]];
+  if (!here.water || there.water) return false;
+  const defs = armyDefs(state, army);
+  if (!canCarry(defs)) return false;
+  return defsTerrainCost(defs.filter(isCargo), there) != null;
+}
+
 /** Cost to enter `tile` for this army, or null if blocked (for passing through). */
 function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
   const plane = army.plane;
@@ -166,6 +191,7 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
   };
   const size = army.units.length;
   const fleet = isFleet(defs);
+  const cargoDefs = canCarry(defs) ? defs.filter(isCargo) : null;
   const rail = state.planes[plane].rail;
   const tcostFrom = (tile: number, from: number) => {
     const c = tcost(tile);
@@ -193,6 +219,17 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
       if (c == null) {
         // A fleet may bombard a hostile hex on the shore.
         if (fleet && occ && occ.hostile[tile] && occ.army[tile] >= 0 && opts.allowAttack !== false) return 2;
+        // A convoy may put its troops ashore (or storm the beach) from an adjacent sea hex.
+        if (cargoDefs && from >= 0 && TERRAIN[terr[from]].water && defsTerrainCost(cargoDefs, TERRAIN[terr[tile]]) != null) {
+          if (occ?.hostile[tile]) return opts.allowAttack === false ? null : EMBARK_COST;
+          if (occ && occ.army[tile] >= 0 && occ.count[tile] + cargoDefs.length > MAX_STACK) return null;
+          return EMBARK_COST;
+        }
+        // Land troops may board a friendly ship with room aboard.
+        if (occ && occ.army[tile] >= 0 && occ.owner[tile] === army.owner) {
+          const host = state.armies[occ.army[tile]];
+          if (host && canEmbark(state, army, host)) return EMBARK_COST;
+        }
         return null;
       }
       if (occ) {
@@ -349,6 +386,11 @@ export function reachableThisTurn(state: GameState, army: Army): Map<number, num
     }
   }
   return out;
+}
+
+/** Can this whole stack stand on `t`? Convoys may carry land troops over water. */
+export function stackCanStand(state: GameState, unitIds: readonly number[], t: TerrainDef): boolean {
+  return defsTerrainCost(unitIds.map((id) => unitDef(state.units[id].def)), t) != null;
 }
 
 export function canUnitStand(def: UnitDef, t: TerrainDef): boolean {

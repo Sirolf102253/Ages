@@ -2,7 +2,7 @@
 import { BUILDINGS, CITY_TIERS, buildingName, cityTier } from '../core/data/buildings';
 import { RACES } from '../core/data/races';
 import { PLANES, TERRAIN } from '../core/data/terrain';
-import { ABILITY_INFO, unitDef, unitPower } from '../core/data/units';
+import { ABILITY_INFO, canCarry, cargoCount, transportCapacity, unitDef, unitPower } from '../core/data/units';
 import { availableBuildings, cityUnitOptions, itemCost, itemName } from '../core/cities';
 import { cityYields, rushCost, turnsToBuild } from '../core/economy';
 import { armyPower } from '../core/ai/strategic';
@@ -70,12 +70,15 @@ export class ArmyPanel {
     const seam = seamAt(c.state, a.plane, a.tile);
     const asc = c.me.ascendantId != null && a.units.includes(c.me.ascendantId);
     const path = c.pathPreview();
+    const defs = units.map((u) => unitDef(u.def));
+    const convoy = terr.water && canCarry(defs);
     this.el.append(
       h(
         'div',
         { class: 'hdr' },
-        h('span', { class: 'nm' }, asc ? `${c.me.name}\u2019s Retinue` : `${isFleet(units.map((u) => unitDef(u.def))) ? 'Fleet' : 'Army'} · ${units.length} unit${units.length > 1 ? 's' : ''}`),
+        h('span', { class: 'nm' }, asc ? `${c.me.name}\u2019s Retinue` : `${convoy ? 'Convoy' : isFleet(defs) ? 'Fleet' : 'Army'} · ${units.length} unit${units.length > 1 ? 's' : ''}`),
         h('span', { class: 'muted' }, `${terr.name} · ${PLANES[a.plane].name}`),
+        convoy || transportCapacity(defs) ? h('span', { class: 'tag' }, `${cargoCount(defs)}/${transportCapacity(defs)} aboard`) : null,
         h('span', { class: 'spacer' }),
         h('span', { class: 'row muted' }, icon(I.boot), `${armyMoves(c.state, a)} moves`),
         path ? h('span', { class: 'tag' }, path.attack ? '⚔ Attack' : path.turns[path.turns.length - 1] === 0 ? 'Arrives this turn' : `${path.turns[path.turns.length - 1] + 1} turns`) : null,

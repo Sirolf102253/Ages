@@ -5,7 +5,7 @@
 import { Grid } from './hex';
 import type { PlaneId } from './data/terrain';
 import { TERRAIN } from './data/terrain';
-import { unitDef, hasAbility, type UnitDef } from './data/units';
+import { canCarry, hasAbility, isCargo, unitDef, type UnitDef } from './data/units';
 import type { Army, City, GameEvent, GameState, Player, Unit } from './types';
 import { NEUTRAL } from './types';
 
@@ -87,15 +87,28 @@ export function armyAll(state: GameState, army: Army, ability: Parameters<typeof
 }
 
 /** Movement left for the army as a whole (its slowest unit). */
+/** True when the army is afloat with its land troops carried aboard ships. */
+export function isConvoyAtSea(state: GameState, army: Army): boolean {
+  if (!TERRAIN[state.planes[army.plane].terrain[army.tile]]?.water) return false;
+  return canCarry(armyDefs(state, army));
+}
+
+/** Units whose movement paces the army: troops aboard ship don't. */
+function pacers(state: GameState, army: Army): Unit[] {
+  const units = armyUnits(state, army);
+  if (!isConvoyAtSea(state, army)) return units;
+  return units.filter((u) => !isCargo(unitDef(u.def)));
+}
+
 export function armyMoves(state: GameState, army: Army): number {
   let m = Infinity;
-  for (const u of armyUnits(state, army)) m = Math.min(m, u.moves);
+  for (const u of pacers(state, army)) m = Math.min(m, u.moves);
   return m === Infinity ? 0 : m;
 }
 
 export function armyMaxMoves(state: GameState, army: Army): number {
   let m = Infinity;
-  for (const u of armyUnits(state, army)) m = Math.min(m, unitMaxMoves(state, u));
+  for (const u of pacers(state, army)) m = Math.min(m, unitMaxMoves(state, u));
   return m === Infinity ? 0 : m;
 }
 

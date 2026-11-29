@@ -3,14 +3,14 @@
  * battle's outcome is written back into the game state.
  */
 import type { PlaneId } from './data/terrain';
-import { raceUnits, unitDef } from './data/units';
+import { isCargo, raceUnits, transportCapacity, unitDef } from './data/units';
 import { destroyCity, transferCity } from './cities';
 import { pick, randInt } from './rng';
 import { armiesAt, armyAt, cityAt, citiesOf, createArmy, createUnit, gridOf, pushEvent, removeUnit, siteAt, terrainAt } from './state';
 import type { Army, GameState, Site } from './types';
 import { MAX_STACK, NEUTRAL, UNBOUND_TURNS } from './types';
 import { updateVision } from './vision';
-import { canUnitStand } from './movement';
+import { canUnitStand, stackCanStand } from './movement';
 
 export interface Engagement {
   attackerArmyId: number;
@@ -199,6 +199,9 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
       u.xp += unitDef(u.def).abilities.includes('companion') ? gain * 2 : gain;
     }
   }
+  // Troops at sea whose ships went down are lost with them.
+  for (const a of armiesAt(state, e.plane, e.tile)) drownStranded(state, a);
+  if (terrainAt(state, e.plane, e.tile).water && state.armies[e.attackerArmyId]) drownStranded(state, state.armies[e.attackerArmyId]);
   const att = state.armies[e.attackerArmyId];
   if (att) for (const uid of att.units) state.units[uid].moves = 0;
 
@@ -254,6 +257,28 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
   return res;
 }
 
+/** Land troops left at sea without enough ships to carry them are lost. */
+export function drownStranded(state: GameState, army: Army): void {
+  if (!state.armies[army.id] || !terrainAt(state, army.plane, army.tile).water) return;
+  let room = transportCapacity(army.units.map((uid) => unitDef(state.units[uid].def)));
+  const lost: string[] = [];
+  for (const uid of [...army.units]) {
+    const d = unitDef(state.units[uid].def);
+    if (!isCargo(d)) continue;
+    if (room > 0) {
+      room--;
+      continue;
+    }
+    lost.push(d.name);
+    if (d.abilities.includes('ascendant')) unbindAscendant(state, uid);
+    else removeUnit(state, uid);
+  }
+  if (lost.length && army.owner !== NEUTRAL) {
+    const who = lost.length === 1 ? `${lost[0]} was` : `${lost.length} units were`;
+    pushEvent(state, { to: army.owner, kind: 'battle', text: `${who} lost with the sinking ships.`, plane: army.plane, tile: army.tile });
+  }
+}
+
 /**
  * Armies may pass through friendly stacks mid-move. If one ends up stopped on
  * a hex shared with another friendly army, merge them or step aside.
@@ -286,7 +311,7 @@ export function resolveSharedTile(state: GameState, army: Army, trail: number[] 
   for (const n of grid.neighbors(army.tile)) {
     if (armyAt(state, army.plane, n) || cityAt(state, army.plane, n)) continue;
     const t = terrainAt(state, army.plane, n);
-    if (army.units.every((uid) => canUnitStand(unitDef(state.units[uid].def), t))) {
+    if (stackCanStand(state, army.units, t)) {
       army.tile = n;
       return army;
     }
@@ -300,7 +325,7 @@ function pushBack(state: GameState, army: Army): void {
   for (const n of grid.neighbors(army.tile)) {
     if (armyAt(state, army.plane, n) || cityAt(state, army.plane, n)) continue;
     const t = terrainAt(state, army.plane, n);
-    if (army.units.every((uid) => canUnitStand(unitDef(state.units[uid].def), t))) {
+    if (stackCanStand(state, army.units, t)) {
       army.tile = n;
       return;
     }

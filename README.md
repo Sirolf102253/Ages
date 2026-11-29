@@ -29,8 +29,16 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Wisdom** — plus monsters (werewolves, tyrant lizards, night-gaunts, an elder
   wyrm) and summoned things.
 - **Navies**: Naval Yards build Ironclad Monitors and Dreadnoughts that fight
-  fleets at sea and bombard the shore (but never capture it — send troops).
-- **City management**: growth, production queues, 15 buildings from Drill
+  fleets at sea and bombard the shore (but never capture it — send troops),
+  and **Troopships** that carry four regiments across the water for landings
+  and amphibious assaults. Lose the ship and you lose the troops aboard.
+- **Railways**: Railway Stations lay track between nearby cities; rail hexes
+  cost a single move.
+- **Companions**: hire extraordinary heroes such as the Consulting Detective,
+  the Invisible Gentleman and the Submersible Captain.
+- **Two roads to victory**: conquest, or seize the **Arcanum Keystones** and
+  complete **the Great Work**.
+- **City management**: growth, production queues, 16 buildings from Drill
   Halls to Occult Observatories, taxes, unrest and revolution, colonists,
   hurry-buying, spheres of influence.
 - **Army management**: stacks of 8, splitting and merging, rifle volleys then
@@ -48,7 +56,10 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 - **Modern rendering**: continuous blended terrain with hex grid and fog of
   war, PBR lighting, soft shadows, bloom, animated water, instanced scenery,
   red-lit caverns, floating islands over a teal aether, procedural miniatures
-  and six city architectures.
+  and six city architectures. A cloud deck hides unexplored land, each world
+  has its own colour grade, and particles bring chimney smoke, Rift motes,
+  muzzle flashes, shell bursts and spell trails, with camera shake and
+  waving banners.
 - Period typography, save/load (browser slots + file export), three quality
   presets.
 

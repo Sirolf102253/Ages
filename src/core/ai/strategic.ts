@@ -99,7 +99,7 @@ function bestUnitFor(city: City, wantRanged: boolean | null): UnitDef | null {
 const BUILD_PRIORITY = ['palisade', 'granary', 'shrine', 'archery', 'workshop', 'market', 'station', 'library', 'navalyard', 'stables', 'temple', 'academy', 'spire', 'walls', 'wonder'];
 
 function bestShipFor(city: City): UnitDef | null {
-  const ships = buildableUnits(city.race).filter((d) => d.race === 'navy' && unitProblem(city, d) == null);
+  const ships = buildableUnits(city.race).filter((d) => d.race === 'navy' && !hasAbility(d, 'transport') && unitProblem(city, d) == null);
   ships.sort((a, b) => b.tier - a.tier);
   return ships[0] ?? null;
 }

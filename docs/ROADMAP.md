@@ -8,7 +8,7 @@ Milestones are vertical: each ends with something playable.
 
 ## M1 — The World (strategic rules) ✅
 - [x] Hex math, seeded RNG, simplex noise
-- [x] Data: 20 terrains, 6 factions, 64 units, 15 buildings, 26 rituals
+- [x] Data: 20 terrains, 6 factions, 73 units (incl. monsters, summons, navies and companions), 16 buildings, 27 rituals
 - [x] Three-world map generation (continent, connected caverns, floating islands) with Rifts, sites, guardians and independent cities
 - [x] Pathfinding with terrain costs, abilities and planar rules; reachable range and turn estimates
 - [x] Vision and fog of war (Hollow Earth darkness)
@@ -50,6 +50,15 @@ Milestones are vertical: each ends with something playable.
 - [x] Procedural period models (rifles, helmets, Maxim guns, howitzers, landships, airships, ships, saurians, mummies, eldritch horrors) and six city architectures
 - [x] Period typography and brass-and-walnut UI
 
+## M9 — Empire & spectacle ✅
+- [x] Railways: stations, automatic track between nearby station cities, 1-move rail hexes
+- [x] Companions: seven hireable extraordinary heroes
+- [x] Arcanum Keystones and the Great Work victory
+- [x] Troop transport: troopships, boarding, convoys, landings and amphibious assaults; troops drown with sunk ships
+- [x] Cloud deck over unexplored land, per-world colour grading, cloud shadows, terrain micro-detail
+- [x] Particle effects (smoke, vents, Rift motes, aether dust; muzzle flashes, shell bursts, spell trails), camera shake, waving banners
+- [x] Turn markers along multi-turn routes
+
 ## M7 — Shipping shape (in progress)
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper (`desktop/`) — scaffolded; build on a machine with Electron access
@@ -59,10 +68,8 @@ Milestones are vertical: each ends with something playable.
 - [ ] Move AI turns and world generation into a Web Worker to keep the UI responsive on large maps
 
 ## Next
-- **Arcanum Keystones & the Great Work** — the planned magical victory condition (one keystone per world)
-- **Troop transport** — embark regiments on ships, amphibious landings
-- **Companions & items** — hire extraordinary heroes (the detective, the invisible man, the submariner…), level them, equip artefacts from ruins
-- **Railways** — fast strategic movement between connected cities
+- **AI seaborne invasions** — teach the AI to build troopships and land armies across water
+- **Items** — artefacts from ruins for the Luminary and companions
 - **Diplomacy** — war/peace/alliances, race relation events
 - **Sea monsters** and naval sites
 - **Sieges** — wall geometry and gates on city battlefields

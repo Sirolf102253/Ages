@@ -1,5 +1,5 @@
 /** Invariant checks for game state — used by tests and debug builds. */
-import { unitDef } from './data/units';
+import { canCarry, isCargo, unitDef } from './data/units';
 import { canUnitStand } from './movement';
 import { terrainAt } from './state';
 import type { GameState } from './types';
@@ -16,6 +16,7 @@ export function validateState(state: GameState): string[] {
     if (tiles.has(key)) errs.push(`two armies at ${key}`);
     tiles.add(key);
     const t = terrainAt(state, a.plane, a.tile);
+    const carried = t.water && canCarry(a.units.filter((uid) => state.units[uid]).map((uid) => unitDef(state.units[uid].def)));
     for (const uid of a.units) {
       const u = state.units[uid];
       if (!u) {
@@ -26,7 +27,7 @@ export function validateState(state: GameState): string[] {
       unitArmy.set(uid, a.id);
       if (u.owner !== a.owner) errs.push(`unit ${uid} owner ${u.owner} != army owner ${a.owner}`);
       if (u.hp <= 0) errs.push(`unit ${uid} has ${u.hp} hp`);
-      if (!canUnitStand(unitDef(u.def), t)) errs.push(`unit ${uid} (${u.def}) stands on impassable ${t.id}`);
+      if (!canUnitStand(unitDef(u.def), t) && !(carried && isCargo(unitDef(u.def)))) errs.push(`unit ${uid} (${u.def}) stands on impassable ${t.id}`);
     }
   }
   for (const u of Object.values(state.units)) if (!unitArmy.has(u.id)) errs.push(`unit ${u.id} (${u.def}) not in any army`);
