@@ -15,6 +15,8 @@ import { PropGeo } from './props';
 import { Particles } from './particles';
 import { unitDef } from '../core/data/units';
 import { audio } from '../audio/audio';
+import { groundTextures } from './textures';
+import { SURFACE } from './terrain';
 
 const FIG_SCALE = 2.1;
 // Chalk, blood and bruise: muted tactical markings.
@@ -84,7 +86,7 @@ export class BattleView {
     if (plane !== 2) this.scene.add(ground);
 
     // hex tiles
-    const hexGeo = new THREE.CylinderGeometry(0.97, 1.0, 0.4, 6, 1);
+    const hexGeo = new THREE.CylinderGeometry(0.998, 1.0, 0.4, 6, 1);
     hexGeo.rotateY(Math.PI / 6);
     hexGeo.translate(0, -0.2, 0);
     const tileMat = new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true });
@@ -110,7 +112,17 @@ export class BattleView {
     tileMat.emissive = new THREE.Color(hazard ? 0xffffff : 0);
     // Trampled, muddy ground rather than clean board tiles.
     const mudCol = [0x2e261c, 0x140e0c, 0x2a2a34][plane];
+    // Photographic ground on the tile tops, weighted by the battlefield's terrain.
+    const gt = groundTextures();
+    const [veg, rock] = SURFACE[b.terrain];
+    const photo = engine.quality === 'low' ? 0 : 1;
     tileMat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, {
+        tGroundC: { value: gt.ground.color }, tGroundN: { value: gt.ground.normal },
+        tDirtC: { value: gt.dirt.color }, tDirtN: { value: gt.dirt.normal },
+        tRockC: { value: gt.rock.color }, tRockN: { value: gt.rock.normal },
+        mGround: { value: gt.ground.mean }, mDirt: { value: gt.dirt.mean }, mRock: { value: gt.rock.mean },
+      });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTileP;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTileP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
@@ -119,6 +131,10 @@ export class BattleView {
           '#include <common>',
           `#include <common>
 varying vec3 vTileP;
+uniform sampler2D tGroundC, tGroundN, tDirtC, tDirtN, tRockC, tRockN;
+uniform vec3 mGround, mDirt, mRock;
+vec3 gW;
+vec2 gUv;
 float tH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(tH(i), tH(i + vec2(1, 0)), f.x), mix(tH(i + vec2(0, 1)), tH(i + vec2(1, 1)), f.x), f.y); }`,
         )
@@ -132,6 +148,25 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${new THREE.Color(mudCol).toArray().map((x) => x.toFixed(3)).join(', ')}) * (0.8 + 0.4 * n3), mudM);
   float side = step(vTileP.y, -0.06);
   diffuseColor.rgb *= 1.0 - 0.35 * side;
+  gW = vec3(0.0);
+  if (${photo.toFixed(1)} > 0.5 && side < 0.5) {
+    gUv = vec2(vTileP.x, -vTileP.z) * 0.21;
+    float rockW = ${rock.toFixed(2)};
+    float groundW = ${veg.toFixed(2)} * (1.0 - rockW) * (1.0 - mudM);
+    gW = vec3(groundW, max(0.0, 1.0 - rockW - groundW), rockW);
+    vec3 ph = texture2D(tGroundC, gUv).rgb / mGround * gW.x + texture2D(tDirtC, gUv * 1.13).rgb / mDirt * gW.y + texture2D(tRockC, gUv * 1.3).rgb / mRock * gW.z;
+    diffuseColor.rgb *= clamp(ph, 0.0, 2.2);
+  }
+}`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+if (gW.x + gW.y + gW.z > 0.0) {
+  vec2 nn = (texture2D(tGroundN, gUv).xy * gW.x + texture2D(tDirtN, gUv * 1.13).xy * gW.y + texture2D(tRockN, gUv * 1.3).xy * gW.z) * 2.0 - (gW.x + gW.y + gW.z);
+  vec3 wn = (vec4(normal, 0.0) * viewMatrix).xyz;
+  wn = normalize(wn + vec3(nn.x, 0.0, -nn.y) * 0.8);
+  normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
 }`,
         )
         .replace(
@@ -139,7 +174,7 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
           hazard ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(0.0); if (vColor.r > 0.9 && vColor.g < 0.5) totalEmissiveRadiance = vColor.rgb * 1.4;' : '#include <emissivemap_fragment>',
         );
     };
-    tileMat.customProgramCacheKey = () => `battle-tile-${plane}-${hazard}`;
+    tileMat.customProgramCacheKey = () => `battle-tile-${plane}-${hazard}-${b.terrain}-${photo}`;
 
     // obstacles
     this.buildObstacles();
