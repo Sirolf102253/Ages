@@ -17,6 +17,7 @@ import { h } from '../ui/dom';
 import { Controller } from './controller';
 import { BattleController } from './battleController';
 import { exportSave, saveGame } from './saves';
+import { audio } from '../audio/audio';
 
 function storedQuality(): Quality | null {
   try {
@@ -148,6 +149,8 @@ export class App {
       ],
     });
     const view = new MapView(this.engine, demo, 0, this.labels);
+    view.scoreFollowsWorld = false;
+    audio.setMusic('menu');
     view.revealMap = true;
     view.updateFog();
     view.sync();

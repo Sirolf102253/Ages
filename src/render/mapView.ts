@@ -18,6 +18,7 @@ import { CloudLayer } from './clouds';
 import { NOISE_TEX_GLSL, noiseTexture } from './noise';
 import { FLAG_TIME, baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing, type Emitter } from './models';
 import { Particles } from './particles';
+import { audio } from '../audio/audio';
 
 interface Marker {
   obj: THREE.Object3D;
@@ -234,8 +235,13 @@ export class MapView {
     return this.planes[this.current].field;
   }
 
+  /** In a game the score follows the visible world; the main menu keeps its own. */
+  scoreFollowsWorld = true;
+
   showPlane(plane: PlaneId) {
     this.current = plane;
+    audio.setWorld(plane);
+    if (this.scoreFollowsWorld) audio.setMusic(`world${plane}` as 'world0' | 'world1' | 'world2');
     const ps = this.planes[plane];
     this.engine.setScene(ps.scene, ps.look);
     this.engine.rig.heightAt = (x, z) => ps.field.standAt(x, z);

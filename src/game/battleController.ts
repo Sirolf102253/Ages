@@ -11,6 +11,7 @@ import type { BattleOutcome, Engagement } from '../core/engagement';
 import type { GameState } from '../core/types';
 import type { Engine, SceneLook } from '../render/engine';
 import { BattleView } from '../render/battleView';
+import { audio } from '../audio/audio';
 import { portrait } from '../render/portraits';
 import { clear, h, hex, icon, tip } from '../ui/dom';
 import { I } from '../ui/icons';
@@ -27,8 +28,12 @@ export class BattleController implements BattleRunner {
     const b = B.createBattle(state, e, humanSides);
     const session = new BattleSession(this.engine, this.uiHost, this.labels, state, b);
     this.active = session;
+    audio.setBattle(true);
+    audio.setMusic('battle');
     return session.play().then((o) => {
       this.active = null;
+      audio.stinger(humanSides.includes(e.attacker) === o.attackerWon);
+      audio.setBattle(false);
       session.dispose();
       this.restore();
       return o;

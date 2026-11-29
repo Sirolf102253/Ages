@@ -257,3 +257,5 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .update-status { font-size: 13px; line-height: 1.55; }
 .update-status code { font-size: 12px; }
 .update-log { max-height: 260px; min-height: 80px; overflow: auto; margin: 0; padding: 8px; background: rgba(0, 0, 0, 0.45); border-radius: 6px; font: 11px/1.45 ui-monospace, monospace; color: #b8ae96; white-space: pre-wrap; word-break: break-all; }
+.vol-row { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; font-size: 13px; }
+.vol-row input[type='range'] { width: 100%; accent-color: var(--gold-2); }

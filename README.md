@@ -60,6 +60,14 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   has its own colour grade, and particles bring chimney smoke, Rift motes,
   muzzle flashes, shell bursts and spell trails, with camera shake and
   waving banners.
+- **Sound**, all synthesised live with the Web Audio API (no audio files):
+  - battle: rifle volleys, Maxim bursts, artillery and shell bursts, clashing
+    steel, a sound for each school of sorcery, footsteps and hooves
+  - an ambience for each world: wind, distant guns and crows on the Surface;
+    rumble, drips and groans in the Hollow Earth; a cold choir in the Aether
+  - a slow generative score in dark modes, with a driving battle variant
+  - a bell for each turn, chimes and paper sounds in the interface
+  - volume sliders in Settings; **M** mutes
 - Period typography, save/load (browser slots + file export), three quality
   presets.
 

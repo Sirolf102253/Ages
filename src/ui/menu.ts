@@ -10,6 +10,7 @@ import type { GameState } from '../core/types';
 import { clear, h, hex, icon } from './dom';
 import { I } from './icons';
 import { openModal, type ModalHandle } from './modals';
+import { audio } from '../audio/audio';
 
 export interface MenuHooks {
   newGame(opts: NewGameOptions): void;
@@ -41,13 +42,24 @@ export function settingsModal(hooks: MenuHooks) {
       h('label', { class: 'toggle-row' }, h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); render(); } }), h('span', null, label), h('span', { class: 'muted' }, note));
     body.appendChild(toggle('Dynamic resolution', hooks.dynamicResolution(), hooks.setDynamicResolution, 'lowers the render resolution when the frame rate drops'));
     body.appendChild(toggle('Show frame rate (F3)', hooks.showFps(), hooks.setShowFps, 'fps, resolution and graphics driver'));
+    body.appendChild(h('div', { class: 'sect-title' }, 'Sound'));
+    const vol = audio.volumes;
+    const slider = (label: string, key: 'master' | 'music' | 'sfx' | 'ambience') =>
+      h('label', { class: 'vol-row' }, h('span', null, label), h('input', { type: 'range', min: '0', max: '100', value: String(Math.round(vol[key] * 100)), oninput: (e: Event) => audio.setVolumes({ [key]: Number((e.target as HTMLInputElement).value) / 100 }) }));
+    body.appendChild(slider('Master', 'master'));
+    body.appendChild(slider('Music', 'music'));
+    body.appendChild(slider('Effects', 'sfx'));
+    body.appendChild(slider('Ambience', 'ambience'));
+    body.appendChild(toggle('Mute (M)', vol.muted, (v) => audio.setVolumes({ muted: v }), 'silence everything'));
+    body.appendChild(h('div', { class: 'sect-title' }, 'Display'));
     const g = hooks.gpu();
     body.appendChild(h('div', { class: `gpu-line ${g.software ? 'warn' : 'muted'}` }, `Graphics driver: ${g.renderer}${g.software ? ' — software rendering, no GPU acceleration' : ''}`));
     body.appendChild(h('div', { class: 'sect-title' }, 'Controls'));
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.7' }, html: `
       <b>Left click</b> select · <b>Right click</b> move / attack · <b>Drag</b> or <b>WASD</b> pan · <b>Wheel</b> zoom<br>
       <b>1 2 3</b> switch world · <b>Tab</b> next army · <b>Enter</b> end turn · <b>F</b> found city · <b>Z</b> sleep<br>
-      <b>R</b> research · <b>B</b> grimoire · <b>Space</b> center on selection · <b>Esc</b> menu / cancel` }));
+      <b>R</b> research · <b>B</b> grimoire · <b>Space</b> center on selection · <b>Esc</b> menu / cancel<br>
+      <b>M</b> mute · <b>F3</b> frame rate · <b>F11</b> full screen (desktop)` }));
   };
   render();
   openModal('Settings', body, [{ label: 'Close', primary: true }], { width: '520px' });

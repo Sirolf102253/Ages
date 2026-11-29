@@ -14,6 +14,7 @@ import { LOOKS as WORLD_LOOKS } from './mapView';
 import { PropGeo } from './props';
 import { Particles } from './particles';
 import { unitDef } from '../core/data/units';
+import { audio } from '../audio/audio';
 
 const FIG_SCALE = 2.1;
 // Chalk, blood and bruise: muted tactical markings.
@@ -332,6 +333,22 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 
   // ───────────────────────── effects ─────────────────────────
 
+  /** Stereo position of a point on screen, -1 (left) … 1 (right). */
+  private pan(at: THREE.Vector3): number {
+    const p = this.engine.project(at);
+    return (p.x / Math.max(1, window.innerWidth)) * 2 - 1;
+  }
+
+  private archOf(uid: number): string {
+    const u = this.b.units.find((x) => x.uid === uid);
+    return u ? unitDef(u.def).model.arch : '';
+  }
+
+  private weaponOf(uid: number): string {
+    const u = this.b.units.find((x) => x.uid === uid);
+    return u ? unitDef(u.def).model.weapon ?? 'none' : 'none';
+  }
+
   private dust(at: THREE.Vector3, n = 4, color = 0x9a8a70) {
     const wet = this.isWater(at);
     this.smokeFx.emit({ pos: at.clone().setY(at.y + 0.05), count: n, spread: 0.18, velSpread: 0.5, upBias: 0.4, vel: new THREE.Vector3(0, 0.25, 0), life: [0.5, 0.9], size: [0.18, 0.5], color: wet ? 0xdfeaf0 : color, alpha: wet ? 0.7 : 0.45, drag: 3 });
@@ -385,8 +402,10 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const bu = this.b.units.find((x) => x.uid === uid);
     const arch = bu ? unitDef(bu.def).model.arch : null;
     const at = o.root.position.clone().setY(o.root.position.y + 0.3);
-    if (arch && ['landship', 'airship', 'ship', 'submarine', 'artillery', 'gunteam'].includes(arch)) this.explode(at, arch !== 'gunteam');
+    const machine = !!arch && ['landship', 'airship', 'ship', 'submarine', 'artillery', 'gunteam'].includes(arch);
+    if (machine) this.explode(at, arch !== 'gunteam');
     else this.dust(o.root.position, 6, 0x6a6058);
+    audio.fall(this.pan(at), machine);
     const y0 = o.root.position.y;
     await this.tween(0.5, (k) => {
       o.root.position.y = y0 - k * 0.6;
@@ -416,6 +435,7 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
               o.root.position.y = o.fig.userData.naval ? -0.12 : Math.sin(k * Math.PI) * 0.12;
             });
             if (!flying) this.dust(to, o.fig.userData.naval ? 3 : 2);
+            if (!flying && !o.fig.userData.naval) audio.steps(this.pan(to), ['cavalry', 'beast', 'drake', 'sauropod', 'theropod', 'jackal'].includes(this.archOf(fx.uid)), 1);
             prev = to;
           }
           const u = this.b.units.find((x) => x.uid === fx.uid)!;
@@ -434,6 +454,9 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
           this.flash(fx.target, 0xff5030);
           const hitAt = from.clone().addScaledVector(dir, 0.62).setY(0.55);
           if (fx.dmg) this.sparks(hitAt, 0xffe0a0, 9);
+          const steel = ['sword', 'spear', 'axe', 'hammer', 'lance', 'rifle', 'cane'].includes(this.weaponOf(fx.uid));
+          if (steel) audio.clash(this.pan(hitAt), this.weaponOf(fx.uid) === 'hammer' || this.weaponOf(fx.uid) === 'axe');
+          else audio.thud(this.pan(hitAt));
           this.dust(to, 3);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.38 * (1 - k)));
@@ -450,6 +473,17 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
           const gun = fx.kind === 'bullet' || fx.kind === 'shell' || fx.kind === 'grenade';
           const arcaneKind = ['magic', 'light', 'lightning', 'vril', 'eldritch', 'fire'].includes(fx.kind);
           if (gun) this.muzzle(from, to, fx.kind === 'shell');
+          const pf = this.pan(from);
+          if (fx.kind === 'shell') audio.cannon(pf, true);
+          else if (fx.kind === 'grenade') audio.rifle(pf, 0.2);
+          else if (fx.kind === 'bullet') {
+            const arch = this.archOf(fx.uid);
+            const w = this.weaponOf(fx.uid);
+            if (arch === 'gunteam') audio.maxim(pf);
+            else if (w === 'pistol') audio.rifle(pf, 0.1);
+            else audio.volley(pf, 5);
+          } else if (arcaneKind) audio.magic(fx.kind, pf);
+          else audio.thud(pf);
           const proj = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.14 : 0.07, 8, 6), glow ? new THREE.MeshBasicMaterial({ color }) : mat(color));
           if (glow) (proj.material as THREE.MeshBasicMaterial).color.multiplyScalar(3);
           if (fx.kind === 'bullet') proj.scale.setScalar(0.45);
@@ -468,6 +502,10 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
             }
           });
           this.scene.remove(proj);
+          const pt = this.pan(to);
+          if (fx.kind === 'shell') audio.explosion(pt, true);
+          else if (fx.kind === 'grenade') audio.explosion(pt, false);
+          else if (arcaneKind) audio.magic(fx.kind, pt, true);
           if (fx.kind === 'shell') this.explode(to.clone().setY(0.3), true);
           else if (fx.kind === 'grenade') this.explode(to.clone().setY(0.3), false);
           else if (arcaneKind) this.arcane(to, color, fx.kind === 'fire' ? 20 : 14);
@@ -483,6 +521,7 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         case 'spell': {
           const s = SPELLS[fx.spell];
           const color = THREAD_INFO[s.thread].color;
+          audio.magic(s.thread, fx.caster != null ? this.pan(this.unitPos(fx.caster)) : 0);
           if (fx.caster != null) {
             this.flash(fx.caster, color);
             this.glowFx.emit({ pos: this.unitPos(fx.caster).setY(0.2), count: 24, spread: 0.45, vel: new THREE.Vector3(0, 1.4, 0), velSpread: 0.3, life: [0.5, 0.9], size: [0.14, 0.02], color, intensity: 2.5 });
@@ -505,6 +544,7 @@ float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         case 'regen': {
           const target = fx.t === 'heal' ? fx.target : fx.uid;
           this.flash(target, 0x8aff7a);
+          audio.heal(this.pan(this.unitPos(target)));
           this.glowFx.emit({ pos: this.unitPos(target).setY(0.1), count: 10, spread: 0.3, vel: new THREE.Vector3(0, 1, 0), velSpread: 0.2, life: [0.6, 1.0], size: [0.1, 0.02], color: 0x8aff7a, intensity: 2 });
           this.floatText(this.unitPos(target).setY(1.6), `+${fx.amount}`, 'heal');
           if (fx.t === 'heal') await this.wait(0.25 * sp);

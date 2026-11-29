@@ -1,4 +1,5 @@
 /** Modal dialogs: research, spellbook, battle prompt & result, game menu. */
+import { audio } from '../audio/audio';
 import { SPELLS, THREAD_INFO, UNIVERSAL_THREAD, threadRequirement, type SpellDef } from '../core/data/spells';
 import { PLANES } from '../core/data/terrain';
 import { unitDef } from '../core/data/units';
@@ -22,6 +23,7 @@ export interface ModalHandle {
 }
 
 export function openModal(title: string, body: HTMLElement | string, buttons: { label: string; primary?: boolean; danger?: boolean; onClick?: () => void | boolean }[] = [], opts: { width?: string; onClose?: () => void; closable?: boolean } = {}): ModalHandle {
+  audio.paper();
   const back = h('div', { class: 'modal-back' });
   const close = () => {
     back.remove();

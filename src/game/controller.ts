@@ -2,6 +2,7 @@
  * Game controller: owns the GameState for a session, translates input into
  * core actions, drives AI turns and battles, and notifies the UI.
  */
+import { audio } from '../audio/audio';
 import type { PlaneId } from '../core/data/terrain';
 import { PLANE_IDS, TERRAIN } from '../core/data/terrain';
 import { SPELLS } from '../core/data/spells';
@@ -89,7 +90,11 @@ export class Controller {
     if (this.seenEvents > evs.length) this.seenEvents = 0;
     for (let i = this.seenEvents; i < evs.length; i++) {
       const e = evs[i];
-      if (e.to === -1 || e.to === this.human) this.prompter?.notify(e);
+      if (e.to === -1 || e.to === this.human) {
+        this.prompter?.notify(e);
+        if (e.kind === 'city-captured' || e.kind === 'city-lost') audio.bell(e.kind === 'city-lost' ? 41 : 50, 0.4);
+        else if (e.kind === 'greatwork' || e.kind === 'companion') audio.chime();
+      }
     }
     this.seenEvents = evs.length;
   }
@@ -280,6 +285,7 @@ export class Controller {
     // animate the walk (steps actually taken)
     const walked = path.path.slice(0, res.steps);
     this.view.sync();
+    if (walked.length) audio.steps(0, this.state.armies[res.armyId]?.units.some((u) => unitDef(this.state.units[u].def).model.arch === 'cavalry') ?? false, Math.min(6, walked.length + 1));
     if (res.stop !== 'merged' && res.stop !== 'captured') await this.view.animateMove(res.armyId, a.plane, walked.filter((_, i) => i < walked.length));
     this.busy = false;
     if (res.engagement && res.stop === 'engage') {
@@ -443,7 +449,11 @@ export class Controller {
       const choice = await this.prompter.battlePrompt(this.state, e, humanAtt);
       if (choice === 'cancel') return;
       if (choice === 'fight') outcome = await this.battles.run(this.state, e, [this.human]);
-      else outcome = autoResolve(this.state, e);
+      else {
+        outcome = autoResolve(this.state, e);
+        audio.volley(0, 8);
+        audio.stinger(humanAtt === outcome.attackerWon);
+      }
       const { raze } = await this.prompter.battleResult(this.state, e, outcome, this.human);
       applyBattleOutcome(this.state, e, outcome, { raze });
     } else {
@@ -462,6 +472,7 @@ export class Controller {
     this.cast = null;
     this.path = null;
     endTurn(this.state);
+    audio.bell(45, 0.55);
     await this.runAIs();
   }
 
