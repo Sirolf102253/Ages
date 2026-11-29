@@ -203,8 +203,12 @@ function quadruped(c: FigureCtx, s: number, kind: 'horse' | 'stag' | 'hound' | '
     const wingMat = kind === 'drake' ? accent : mat(0xd8c8a0);
     for (const side of [-1, 1]) b.add(G.box(0.32 * s, 0.01 * s, 0.16 * s), wingMat, side * 0.2 * s, legH + 0.16 * s, -0.02 * s, 0, 0, side * 0.45);
   }
-  if (c.glow && (kind === 'hound' || kind === 'beast' || kind === 'drake')) {
+  if (c.glow && (kind === 'hound' || kind === 'beast')) {
     b.add(G.box(0.124 * s, 0.02 * s, 0.24 * s * long), c.glow, 0, legH + 0.1 * s, 0);
+  }
+  if (c.glow && kind === 'drake') {
+    for (const x of [-0.02, 0.02]) b.add(G.sph(0.012 * s, 4, 3), c.glow, x, legH + 0.28 * s, neckZ + 0.18 * s);
+    b.add(G.box(0.04 * s, 0.03 * s, 0.2 * s), c.glow, 0, legH + 0.115 * s, 0);
   }
 }
 

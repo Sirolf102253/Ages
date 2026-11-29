@@ -95,7 +95,7 @@ export class Hud {
         'button',
         { class: `plane-tab ${c.view.current === pl ? 'active' : ''}`, onclick: () => c.switchPlane(pl) },
         h('span', { class: 'swatch', style: { background: PLANE_SWATCH[pl] } }),
-        h('span', { class: 'col', style: { gap: '1px' } }, h('span', { class: 'nm' }, def.name.replace('The ', '')), h('span', { class: 'sub' }, armies || cities ? `${cities} cities · ${armies} armies` : def.epithet)),
+        h('span', { class: 'col', style: { gap: '1px' } }, h('span', { class: 'nm' }, def.name.replace('The ', '')), h('span', { class: 'sub' }, armies || cities ? `${cities} cit${cities === 1 ? 'y' : 'ies'} · ${armies} arm${armies === 1 ? 'y' : 'ies'}` : def.epithet)),
         h('span', { class: 'key' }, String(pl + 1)),
       );
       tip(btn, `<div class="tt-title">${def.name}</div>${def.description}`);
@@ -108,7 +108,7 @@ export class Hud {
     clear(this.end);
     const idle = c.idleArmies();
     if (c.myTurn && idle > 0) {
-      this.end.appendChild(h('button', { class: 'btn hint panel', onclick: () => c.nextArmy() }, icon(I.next), `${idle} army${idle > 1 ? ' groups' : ''} awaiting orders (Tab)`));
+      this.end.appendChild(h('button', { class: 'btn hint panel', onclick: () => c.nextArmy() }, icon(I.next), `${idle} arm${idle > 1 ? 'ies' : 'y'} awaiting orders (Tab)`));
     }
     const btn = h(
       'button',

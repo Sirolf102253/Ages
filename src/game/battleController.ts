@@ -284,7 +284,7 @@ class BattleSession {
     const s0 = b.sides[0];
     const s1 = b.sides[1];
     clear(this.top);
-    const side = (s: B.BattleSide, i: number) => h('span', { class: 'side', style: { opacity: b.active === i ? '1' : '0.55' } }, h('span', { class: 'dot', style: { background: hex(s.color) } }), s.name, h('span', { class: 'muted', style: { fontFamily: 'var(--font)', fontSize: '12px' } }, `${B.liveUnits(b, i as 0 | 1).length} units`));
+    const side = (s: B.BattleSide, i: number) => h('span', { class: 'side', style: { opacity: b.active === i ? '1' : '0.55' } }, h('span', { class: 'dot', style: { background: hex(s.color) } }), s.name, h('span', { class: 'muted', style: { fontFamily: 'var(--font)', fontSize: '12px' } }, `${B.liveUnits(b, i as 0 | 1).length} unit${B.liveUnits(b, i as 0 | 1).length === 1 ? '' : 's'}`));
     this.top.append(side(s0, 0), h('span', { class: 'vs' }, `Round ${b.round} · ${TERRAIN[b.terrain].name}, ${PLANES[b.plane].name}${b.cityName ? ' · ' + b.cityName : ''}`), side(s1, 1));
 
     clear(this.bottom);

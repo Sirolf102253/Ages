@@ -163,7 +163,7 @@ export class BattleView {
 
   private buildScenery(plane: PlaneId) {
     const geo = plane === 0 ? PropGeo.pine() : plane === 1 ? PropGeo.stalagmite() : PropGeo.spire();
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, color: plane === 2 ? 0x7a70b0 : 0xffffff });
     const count = 70;
     const inst = new THREE.InstancedMesh(geo, material, count);
     const m = new THREE.Matrix4();

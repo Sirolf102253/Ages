@@ -149,11 +149,12 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   diffuseColor.rgb *= 1.0 - line * gridAlpha * landMask * step(0.25, vFog);
   // movement range (r), attackable (b), domain tint (a)
   float band = 1.0 - smoothstep(0.0, 0.12, edge);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.78, 1.0), ov.r * (0.18 + 0.55 * band));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.45, 1.0), ov.r * (0.2 + 0.6 * band));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.25, 0.18), ov.b * (0.25 + 0.6 * band));
   // path (g = 1 this turn, 0.5 later)
-  float pathDot = 1.0 - smoothstep(0.12, 0.2, length(hi.yz));
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.0, 0.75, 0.25), vec3(1.0, 0.95, 0.6), step(0.75, ov.g)), step(0.1, ov.g) * max(pathDot, band * 0.5));
+  float pathDot = 1.0 - smoothstep(0.17, 0.24, length(hi.yz));
+  vec3 pathCol = mix(vec3(0.85, 0.32, 0.12), vec3(1.0, 0.66, 0.08), step(0.75, ov.g));
+  diffuseColor.rgb = mix(diffuseColor.rgb, pathCol, step(0.1, ov.g) * max(pathDot, band * 0.35));
   // hover/selected (a > 0.5 selected, 0.25 hover)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.55), step(0.1, ov.a) * band * (0.5 + 0.5 * step(0.5, ov.a)));
 }`,

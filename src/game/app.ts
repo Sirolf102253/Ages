@@ -3,7 +3,7 @@
  * ending game sessions, input bindings and the in-game menu.
  */
 import { createGame, PLAYER_COLORS, type NewGameOptions } from '../core/mapgen';
-import type { PlaneId } from '../core/data/terrain';
+import { PLANES, type PlaneId } from '../core/data/terrain';
 import type { GameState } from '../core/types';
 import { armyOfUnit } from '../core/state';
 import { Engine, type Quality } from '../render/engine';
@@ -123,6 +123,14 @@ export class App {
       banner: (t) => hud.banner(t),
       aiStatus: (t) => hud.aiStatus(t),
       gameOver: (s, hm) => this.gameOver(s, hm),
+      choosePlane: (opts) =>
+        new Promise((resolve) => {
+          let picked: PlaneId | null = null;
+          openModal('Threadwalk — choose a plane', h('div', { class: 'muted' }, 'Where should the army be pulled through the Loom?'),
+            opts.map((p) => ({ label: PLANES[p].name, primary: true, onClick: () => { picked = p; } })),
+            { width: '460px', onClose: () => resolve(picked) });
+        }),
+      researchDone: () => researchModal(c.state, c.human, (id) => c.setResearch(id)),
     };
     hud.onMenu = () => this.gameMenu();
     hud.onResearch = () => researchModal(c.state, c.human, (id) => c.setResearch(id));
@@ -223,7 +231,7 @@ export class App {
         }
         return;
       }
-      c.setHover(c.view.pickTile(e.clientX, e.clientY));
+      c.setHover(e.target === canvas ? c.view.pickTile(e.clientX, e.clientY) : -1);
     };
     const onUp = (e: MouseEvent) => {
       if (inBattle() || !down) return;

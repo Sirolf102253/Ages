@@ -40,6 +40,8 @@ export interface Prompter {
   banner(text: string): void;
   gameOver(state: GameState, human: number): void;
   aiStatus(text: string | null): void;
+  choosePlane(options: PlaneId[]): Promise<PlaneId | null>;
+  researchDone(): void;
 }
 
 export class Controller {
@@ -174,7 +176,7 @@ export class Controller {
   inspectTile: { plane: PlaneId; tile: number } | null = null;
 
   setHover(tile: number) {
-    if (tile === this.hoverTile) return;
+    if (tile === this.hoverTile && (this.path || this.sel.armyId == null)) return;
     this.hoverTile = tile;
     this.path = null;
     const a = this.selectedArmy();
@@ -372,7 +374,7 @@ export class Controller {
     this.changed();
   }
 
-  castAtTile(plane: PlaneId, tile: number, targetPlane?: PlaneId) {
+  async castAtTile(plane: PlaneId, tile: number, targetPlane?: PlaneId) {
     if (!this.cast) return;
     const s = SPELLS[this.cast.spellId];
     const target: A.StrategicTarget = { plane, tile };
@@ -380,7 +382,13 @@ export class Controller {
       const a = armyAt(this.state, plane, tile);
       target.armyId = a?.id;
       if (s.strategic?.type === 'threadwalk') {
-        target.plane = targetPlane ?? (PLANE_IDS.find((p) => p !== plane && A.strategicCastProblem(this.state, this.human, s.id, { armyId: a?.id, plane: p }) == null) ?? (plane === 0 ? 1 : 0));
+        const valid = PLANE_IDS.filter((p) => p !== plane && A.strategicCastProblem(this.state, this.human, s.id, { armyId: a?.id, plane: p }) == null);
+        if (targetPlane == null && valid.length > 1 && this.prompter.choosePlane) {
+          const pick = await this.prompter.choosePlane(valid);
+          if (pick == null) return;
+          targetPlane = pick;
+        }
+        target.plane = targetPlane ?? valid[0] ?? (plane === 0 ? 1 : 0);
       }
     } else if (s.stTarget === 'ownCity') {
       target.cityId = cityAt(this.state, plane, tile)?.id;
@@ -462,6 +470,8 @@ export class Controller {
     // Continue multi-turn moves for the human.
     await this.continueOrders();
     this.changed();
+    const researched = this.state.events.some((e) => e.turn === this.state.turn && e.kind === 'research' && e.to === this.human);
+    if (researched && !this.me.researching) this.prompter.researchDone();
   }
 
   private async playAI(pid: number) {

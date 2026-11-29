@@ -30,6 +30,7 @@ function append(el: HTMLElement, children: Child[]) {
 }
 
 export function clear(el: HTMLElement): HTMLElement {
+  if (tipEl && tipEl.style.display !== 'none' && el.contains(tipOwner)) hideTip();
   while (el.firstChild) el.removeChild(el.firstChild);
   return el;
 }
@@ -56,8 +57,10 @@ export function signed(n: number, digits = 0): string {
 
 /** Simple floating tooltip bound to elements via data-tip or tip(). */
 let tipEl: HTMLDivElement | null = null;
+let tipOwner: Node | null = null;
 export function tip(el: HTMLElement, content: string | (() => string)) {
   el.addEventListener('mouseenter', (e) => {
+    tipOwner = el;
     if (!tipEl) {
       tipEl = h('div', { class: 'tooltip' });
       document.body.appendChild(tipEl);
