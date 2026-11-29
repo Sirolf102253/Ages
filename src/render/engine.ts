@@ -1,0 +1,232 @@
+/**
+ * Renderer, camera rig and post-processing. One Engine renders whichever
+ * scene is active (strategic plane or tactical battle).
+ */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+
+export type Quality = 'low' | 'medium' | 'high';
+
+export interface SceneLook {
+  exposure: number;
+  bloomStrength: number;
+  bloomRadius: number;
+  bloomThreshold: number;
+}
+
+export class CameraRig {
+  target = new THREE.Vector3();
+  goal = new THREE.Vector3();
+  distance = 22;
+  goalDistance = 22;
+  yaw = 0;
+  goalYaw = 0;
+  minDistance = 6;
+  maxDistance = 48;
+  bounds = new THREE.Box2(new THREE.Vector2(-1e9, -1e9), new THREE.Vector2(1e9, 1e9));
+  /** Pitch interpolates between these as you zoom (radians from horizontal). */
+  pitchNear = 0.78;
+  pitchFar = 1.12;
+  heightAt: (x: number, z: number) => number = () => 0;
+
+  constructor(readonly camera: THREE.PerspectiveCamera) {}
+
+  pitch(): number {
+    const t = (this.distance - this.minDistance) / (this.maxDistance - this.minDistance);
+    return this.pitchNear + (this.pitchFar - this.pitchNear) * Math.max(0, Math.min(1, t));
+  }
+
+  jumpTo(x: number, z: number) {
+    this.goal.set(x, 0, z);
+    this.clamp();
+    this.target.copy(this.goal);
+  }
+
+  panTo(x: number, z: number) {
+    this.goal.set(x, 0, z);
+    this.clamp();
+  }
+
+  panBy(dx: number, dz: number) {
+    // Move relative to camera yaw.
+    const c = Math.cos(this.goalYaw);
+    const s = Math.sin(this.goalYaw);
+    this.goal.x += dx * c - dz * s;
+    this.goal.z += dx * s + dz * c;
+    this.clamp();
+  }
+
+  zoomBy(f: number) {
+    this.goalDistance = Math.max(this.minDistance, Math.min(this.maxDistance, this.goalDistance * f));
+  }
+
+  clamp() {
+    this.goal.x = Math.max(this.bounds.min.x, Math.min(this.bounds.max.x, this.goal.x));
+    this.goal.z = Math.max(this.bounds.min.y, Math.min(this.bounds.max.y, this.goal.z));
+  }
+
+  update(dt: number) {
+    const k = 1 - Math.exp(-dt * 9);
+    this.target.lerp(this.goal, k);
+    this.distance += (this.goalDistance - this.distance) * k;
+    this.yaw += (this.goalYaw - this.yaw) * k;
+    const ground = Math.max(0, this.heightAt(this.target.x, this.target.z));
+    this.target.y += (ground - this.target.y) * k;
+    const p = this.pitch();
+    const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.distance);
+    this.camera.position.copy(this.target).add(off);
+    this.camera.lookAt(this.target);
+  }
+}
+
+export class Engine {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly rig: CameraRig;
+  scene: THREE.Scene = new THREE.Scene();
+  private composer!: EffectComposer;
+  private renderPass!: RenderPass;
+  private bloom!: UnrealBloomPass;
+  private gtao: GTAOPass | null = null;
+  private smaa: SMAAPass | null = null;
+  private output!: OutputPass;
+  private clock = new THREE.Clock();
+  private frameHooks: ((dt: number, t: number) => void)[] = [];
+  quality: Quality;
+  look: SceneLook = { exposure: 1, bloomStrength: 0.4, bloomRadius: 0.5, bloomThreshold: 0.85 };
+  running = false;
+  elapsed = 0;
+
+  constructor(readonly canvas: HTMLCanvasElement, quality: Quality = 'medium') {
+    this.quality = quality;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = quality !== 'low';
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
+    this.rig = new CameraRig(this.camera);
+    this.buildComposer();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  private buildComposer() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 0 });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.composer.addPass(this.renderPass);
+    if (this.quality === 'high') {
+      this.gtao = new GTAOPass(this.scene, this.camera, size.x, size.y);
+      this.gtao.blendIntensity = 0.75;
+      this.composer.addPass(this.gtao);
+    }
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), this.look.bloomStrength, this.look.bloomRadius, this.look.bloomThreshold);
+    this.composer.addPass(this.bloom);
+    this.output = new OutputPass();
+    this.composer.addPass(this.output);
+    if (this.quality !== 'low') {
+      this.smaa = new SMAAPass();
+      this.composer.addPass(this.smaa);
+    }
+  }
+
+  setQuality(q: Quality) {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.renderer.shadowMap.enabled = q !== 'low';
+    this.composer.dispose();
+    this.gtao = null;
+    this.smaa = null;
+    this.buildComposer();
+    this.setScene(this.scene, this.look);
+    this.resize();
+  }
+
+  setScene(scene: THREE.Scene, look: Partial<SceneLook> = {}) {
+    this.scene = scene;
+    this.look = { ...this.look, ...look };
+    this.renderPass.scene = scene;
+    if (this.gtao) this.gtao.scene = scene;
+    this.renderer.toneMappingExposure = this.look.exposure;
+    this.bloom.strength = this.look.bloomStrength;
+    this.bloom.radius = this.look.bloomRadius;
+    this.bloom.threshold = this.look.bloomThreshold;
+  }
+
+  onFrame(fn: (dt: number, t: number) => void): () => void {
+    this.frameHooks.push(fn);
+    return () => {
+      this.frameHooks = this.frameHooks.filter((f) => f !== fn);
+    };
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'medium' ? 1.5 : 1);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  renderOnce(dt = 0.016) {
+    this.elapsed += dt;
+    for (const f of this.frameHooks) f(dt, this.elapsed);
+    this.rig.update(dt);
+    this.composer.render(dt);
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.clock.start();
+    const loop = () => {
+      if (!this.running) return;
+      const dt = Math.min(0.1, this.clock.getDelta());
+      this.renderOnce(dt);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  /** Screen → normalised device coordinates. */
+  ndc(clientX: number, clientY: number): THREE.Vector2 {
+    const r = this.canvas.getBoundingClientRect();
+    return new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  }
+
+  /** Intersect a screen ray with a height field (iterative refinement). */
+  pickGround(clientX: number, clientY: number, heightAt: (x: number, z: number) => number): THREE.Vector3 | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    if (Math.abs(d.y) < 1e-4) return null;
+    let y = 0;
+    let p = new THREE.Vector3();
+    for (let i = 0; i < 6; i++) {
+      const t = (y - o.y) / d.y;
+      if (t < 0) return null;
+      p = o.clone().addScaledVector(d, t);
+      y = Math.max(0, heightAt(p.x, p.z));
+    }
+    return p;
+  }
+
+  /** World → CSS pixel coordinates (for HTML labels). */
+  project(v: THREE.Vector3): { x: number; y: number; visible: boolean } {
+    const p = v.clone().project(this.camera);
+    const r = this.canvas.getBoundingClientRect();
+    return { x: ((p.x + 1) / 2) * r.width + r.left, y: ((1 - p.y) / 2) * r.height + r.top, visible: p.z < 1 && p.z > -1 && Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2 };
+  }
+}

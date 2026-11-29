@@ -1,0 +1,339 @@
+/**
+ * Instanced scenery: trees, rocks, crystals, fungi, spires, clouds and the
+ * rocky undersides of floating islands. Geometry is procedural low-poly.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { hash2 } from '../core/rng';
+import type { TerrainId } from '../core/data/terrain';
+import type { GameState } from '../core/types';
+import type { TerrainField } from './terrain';
+import { patchWorldMaterial, type WorldUniforms } from './shaders';
+
+function colored(geo: THREE.BufferGeometry, color: number, jitter = 0): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const n = g.getAttribute('position').count;
+  const c = new THREE.Color(color);
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = 1 + (jitter ? (hash2(i, 3, color) - 0.5) * jitter : 0);
+    arr[i * 3] = c.r * v;
+    arr[i * 3 + 1] = c.g * v;
+    arr[i * 3 + 2] = c.b * v;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  if (g.getAttribute('uv')) g.deleteAttribute('uv');
+  return g;
+}
+
+function jitterGeo(geo: THREE.BufferGeometry, amount: number, seed = 1): THREE.BufferGeometry {
+  const p = geo.getAttribute('position') as THREE.BufferAttribute;
+  // jitter by quantised position so shared vertices move together
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = Math.round(x * 100) * 7 + Math.round(y * 100) * 13 + Math.round(z * 100) * 29;
+    p.setXYZ(i, x + (hash2(k, 1, seed) - 0.5) * amount, y + (hash2(k, 2, seed) - 0.5) * amount, z + (hash2(k, 3, seed) - 0.5) * amount);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const T = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
+
+export const PropGeo = {
+  pine(): THREE.BufferGeometry {
+    return mergeGeometries([
+      colored(T(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 5), 0, 0.11, 0), 0x5a3f2a),
+      colored(T(new THREE.ConeGeometry(0.22, 0.42, 7), 0, 0.38, 0), 0x2f5a2a, 0.15),
+      colored(T(new THREE.ConeGeometry(0.16, 0.34, 7), 0, 0.6, 0), 0x3a6a30, 0.15),
+    ])!;
+  },
+  broadleaf(): THREE.BufferGeometry {
+    return mergeGeometries([
+      colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.26, 5), 0, 0.13, 0), 0x5a3f2a),
+      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.24, 0), 0, 0.42, 0), 0.08, 4), 0x4f7f34, 0.2),
+      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.16, 0), 0.12, 0.52, 0.05), 0.05, 5), 0x5d8f3a, 0.2),
+    ])!;
+  },
+  rock(): THREE.BufferGeometry {
+    return colored(jitterGeo(new THREE.DodecahedronGeometry(0.16, 0), 0.08, 9).scale(1, 0.7, 1), 0xffffff, 0.25);
+  },
+  boulder(): THREE.BufferGeometry {
+    return colored(jitterGeo(new THREE.DodecahedronGeometry(0.34, 1), 0.14, 11).scale(1, 0.85, 1), 0xffffff, 0.2);
+  },
+  mushroom(): THREE.BufferGeometry {
+    return mergeGeometries([
+      colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.34, 6), 0, 0.17, 0), 0xd8d0c0),
+      colored(T(new THREE.SphereGeometry(0.2, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1), 0, 0.32, 0), 0xffffff),
+    ])!;
+  },
+  crystal(): THREE.BufferGeometry {
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.OctahedronGeometry(0.1, 0).scale(0.7, 2.6 - i * 0.4, 0.7);
+      g.rotateZ((hash2(i, 1) - 0.5) * 0.7);
+      g.rotateX((hash2(i, 2) - 0.5) * 0.7);
+      parts.push(colored(T(g, (hash2(i, 3) - 0.5) * 0.25, 0.2, (hash2(i, 4) - 0.5) * 0.25), 0xffffff));
+    }
+    return mergeGeometries(parts)!;
+  },
+  spire(): THREE.BufferGeometry {
+    return colored(jitterGeo(T(new THREE.ConeGeometry(0.16, 1.1, 5), 0, 0.5, 0), 0.06, 7), 0xffffff, 0.2);
+  },
+  reed(): THREE.BufferGeometry {
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 5; i++) {
+      const g = new THREE.ConeGeometry(0.018, 0.3 + hash2(i, 9) * 0.15, 3);
+      g.rotateZ((hash2(i, 1) - 0.5) * 0.4);
+      parts.push(colored(T(g, (hash2(i, 3) - 0.5) * 0.18, 0.15, (hash2(i, 4) - 0.5) * 0.18), 0x7a8a4a));
+    }
+    return mergeGeometries(parts)!;
+  },
+  cloud(): THREE.BufferGeometry {
+    return mergeGeometries([
+      colored(jitterGeo(new THREE.IcosahedronGeometry(0.22, 1), 0.05, 2), 0xffffff),
+      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.16, 1), 0.2, -0.03, 0.05), 0.05, 3), 0xffffff),
+      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.14, 1), -0.18, -0.04, -0.06), 0.05, 4), 0xffffff),
+    ])!.scale(1, 0.6, 1);
+  },
+  underside(): THREE.BufferGeometry {
+    // Inverted cone: flat top at y = 0, apex at y = -1. Jitter only below the rim.
+    const g = new THREE.ConeGeometry(1.05, 1, 7, 4).rotateX(Math.PI).translate(0, -0.5, 0);
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (y > -0.05) continue;
+      const k = Math.round(x * 100) * 7 + Math.round(y * 100) * 13 + Math.round(z * 100) * 29;
+      const j = 0.25 * Math.min(1, -y * 2);
+      p.setXYZ(i, x + (hash2(k, 1, 13) - 0.5) * j, y + (hash2(k, 2, 13) - 0.5) * j * 0.5, z + (hash2(k, 3, 13) - 0.5) * j);
+    }
+    const ng = g.toNonIndexed();
+    if (ng.getAttribute('uv')) ng.deleteAttribute('uv');
+    const pp = ng.getAttribute('position');
+    const carr = new Float32Array(pp.count * 3);
+    const top = new THREE.Color(0x5a5070);
+    const bot = new THREE.Color(0x1a1428);
+    const c = new THREE.Color();
+    for (let i = 0; i < pp.count; i++) {
+      c.copy(top).lerp(bot, Math.min(1, -pp.getY(i)));
+      carr[i * 3] = c.r;
+      carr[i * 3 + 1] = c.g;
+      carr[i * 3 + 2] = c.b;
+    }
+    ng.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+    ng.computeVertexNormals();
+    return ng;
+  },
+  stalagmite(): THREE.BufferGeometry {
+    return colored(jitterGeo(T(new THREE.ConeGeometry(0.22, 0.9, 6, 2), 0, 0.45, 0), 0.08, 17), 0x3a302a, 0.2);
+  },
+  aethertree(): THREE.BufferGeometry {
+    return mergeGeometries([
+      colored(T(new THREE.CylinderGeometry(0.03, 0.05, 0.4, 5), 0, 0.2, 0), 0x3a3050),
+      colored(T(new THREE.OctahedronGeometry(0.2, 0).scale(1, 1.4, 1), 0, 0.55, 0), 0xffffff),
+    ])!;
+  },
+};
+
+interface PropSpec {
+  geo: () => THREE.BufferGeometry;
+  material: 'std' | 'glow';
+  perTile: [number, number];
+  scale: [number, number];
+  tint: number[];
+  emissive?: number;
+  clear?: number;
+  yOffset?: number;
+  castShadow?: boolean;
+}
+
+const SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
+  forest: [
+    { geo: PropGeo.pine, material: 'std', perTile: [3, 5], scale: [0.85, 1.35], tint: [0xffffff, 0xe0f0d0, 0xd0e0b0], castShadow: true },
+    { geo: PropGeo.broadleaf, material: 'std', perTile: [2, 4], scale: [0.8, 1.3], tint: [0xffffff, 0xf0e8c0, 0xd8f0c8], castShadow: true },
+  ],
+  grass: [{ geo: PropGeo.broadleaf, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xffffff], castShadow: true }],
+  plains: [{ geo: PropGeo.rock, material: 'std', perTile: [0, 1], scale: [0.6, 1], tint: [0x9a9080] }],
+  hills: [
+    { geo: PropGeo.rock, material: 'std', perTile: [1, 3], scale: [0.8, 1.5], tint: [0x8a8470, 0x7a7466] },
+    { geo: PropGeo.pine, material: 'std', perTile: [0, 2], scale: [0.7, 1], tint: [0xffffff], castShadow: true },
+  ],
+  mountain: [{ geo: PropGeo.boulder, material: 'std', perTile: [1, 2], scale: [0.7, 1.2], tint: [0x8a857c, 0x7a756e], castShadow: true }],
+  tundra: [
+    { geo: PropGeo.pine, material: 'std', perTile: [0, 2], scale: [0.7, 1.1], tint: [0xc8d8d0, 0xb0c4c0], castShadow: true },
+    { geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1], tint: [0xd0d8dc] },
+  ],
+  swamp: [
+    { geo: PropGeo.reed, material: 'std', perTile: [3, 5], scale: [0.8, 1.2], tint: [0xffffff, 0xd0d8a0] },
+    { geo: PropGeo.broadleaf, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0x9aa070], castShadow: true },
+  ],
+  desert: [{ geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1.1], tint: [0xd0b080, 0xc0a070] }],
+  cavern: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.6, 1.2], tint: [0x6a5a50, 0x5a4c44] }],
+  fungal: [
+    { geo: PropGeo.mushroom, material: 'glow', perTile: [1, 3], scale: [0.8, 1.8], tint: [0xb070ff, 0x60d0ff, 0xff70c0], emissive: 0.45, castShadow: true },
+  ],
+  crystal: [{ geo: PropGeo.crystal, material: 'glow', perTile: [2, 4], scale: [0.8, 1.5], tint: [0x60c0ff, 0x80e0ff, 0xa080ff], emissive: 0.9 }],
+  bedrock: [{ geo: PropGeo.stalagmite, material: 'std', perTile: [1, 3], scale: [0.8, 1.6], tint: [0xffffff, 0xd0c0b0], castShadow: true }],
+  magma: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.5, 0.9], tint: [0x2a1a16] }],
+  starglass: [{ geo: PropGeo.crystal, material: 'glow', perTile: [0, 1], scale: [0.4, 0.7], tint: [0xc0d8ff], emissive: 0.6 }],
+  aethergrove: [{ geo: PropGeo.aethertree, material: 'glow', perTile: [3, 5], scale: [0.8, 1.4], tint: [0x70f0e0, 0x9ab0ff, 0xd090ff], emissive: 0.45, castShadow: true }],
+  cloudmoor: [{ geo: PropGeo.cloud, material: 'std', perTile: [1, 3], scale: [0.7, 1.3], tint: [0xffffff, 0xf0e8ff], yOffset: 0.12 }],
+  shardspire: [{ geo: PropGeo.spire, material: 'glow', perTile: [2, 4], scale: [0.7, 1.3], tint: [0x8a80c0, 0x7070b0], emissive: 0.25, castShadow: true }],
+};
+
+export class PropLayer {
+  readonly group = new THREE.Group();
+  private meshes: { mesh: THREE.InstancedMesh; tiles: Int32Array }[] = [];
+
+  constructor(state: GameState, field: TerrainField, u: WorldUniforms) {
+    const { grid, terrain } = field;
+    const stdMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+    patchWorldMaterial(stdMat, u, { instanced: true, discardUnexplored: true });
+    const occupied = new Set<number>();
+    for (const c of Object.values(state.cities)) if (c.plane === field.plane) occupied.add(c.tile);
+    for (const s of Object.values(state.sites)) if (s.plane === field.plane) occupied.add(s.tile);
+    for (const s of state.seams) if (s.planes.includes(field.plane)) occupied.add(s.tile);
+
+    const byKey = new Map<string, { spec: PropSpec; mats: THREE.Matrix4[]; tiles: number[]; colors: THREE.Color[] }>();
+    const tmpM = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    for (let t = 0; t < grid.size; t++) {
+      const specs = SPECS[terrain[t]];
+      if (!specs) continue;
+      const c = grid.center(t);
+      const occ = occupied.has(t);
+      specs.forEach((spec, si) => {
+        const key = `${terrain[t]}:${si}`;
+        let bucket = byKey.get(key);
+        if (!bucket) {
+          bucket = { spec, mats: [], tiles: [], colors: [] };
+          byKey.set(key, bucket);
+        }
+        const n = spec.perTile[0] + Math.floor(hash2(t, si, 77) * (spec.perTile[1] - spec.perTile[0] + 1));
+        for (let k = 0; k < n; k++) {
+          const ang = hash2(t, k * 3 + si, 1) * Math.PI * 2;
+          const rad = Math.sqrt(hash2(t, k * 3 + si, 2)) * 0.78;
+          if (occ && rad < 0.55) continue;
+          const x = c.x + Math.cos(ang) * rad;
+          const z = c.z + Math.sin(ang) * rad;
+          const y = field.heightAt(x, z);
+          if (field.waterLevel != null && y < 0.03) continue;
+          if (field.plane === 2 && y < -0.3) continue;
+          const s = spec.scale[0] + hash2(t, k, 5) * (spec.scale[1] - spec.scale[0]);
+          e.set((hash2(t, k, 6) - 0.5) * 0.15, hash2(t, k, 7) * Math.PI * 2, (hash2(t, k, 8) - 0.5) * 0.15);
+          q.setFromEuler(e);
+          tmpM.compose(new THREE.Vector3(x, y + (spec.yOffset ?? 0) - 0.02, z), q, new THREE.Vector3(s, s, s));
+          bucket.mats.push(tmpM.clone());
+          bucket.tiles.push(t);
+          bucket.colors.push(new THREE.Color(spec.tint[Math.floor(hash2(t, k, 9) * spec.tint.length)]));
+        }
+      });
+    }
+
+    for (const [, b] of byKey) {
+      if (b.mats.length === 0) continue;
+      let mat: THREE.MeshStandardMaterial = stdMat;
+      if (b.spec.material === 'glow') {
+        mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1, flatShading: true, emissive: new THREE.Color(0xffffff), emissiveIntensity: b.spec.emissive ?? 1 });
+        // instance colour drives emissive tint too
+        patchWorldMaterial(mat, u, { instanced: true, discardUnexplored: true });
+        const prev = mat.onBeforeCompile;
+        mat.onBeforeCompile = (sh, r) => {
+          prev(sh, r);
+          sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;');
+        };
+        mat.customProgramCacheKey = () => 'prop-glow';
+      }
+      this.addInstanced(b.spec.geo(), mat, b.mats, b.tiles, b.colors, !!b.spec.castShadow);
+    }
+
+    if (field.plane === 2) this.buildUndersides(field, stdMat);
+  }
+
+  private addInstanced(geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[], tiles: number[], colors: THREE.Color[], cast: boolean) {
+    const mesh = new THREE.InstancedMesh(geo, mat, mats.length);
+    const hex = new Float32Array(mats.length);
+    mats.forEach((m, i) => {
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, colors[i]);
+      hex[i] = tiles[i];
+    });
+    geo.setAttribute('instHex', new THREE.InstancedBufferAttribute(hex, 1));
+    mesh.castShadow = cast;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    this.meshes.push({ mesh, tiles: Int32Array.from(tiles) });
+  }
+
+  private buildUndersides(field: TerrainField, mat: THREE.Material) {
+    const { grid, terrain } = field;
+    const mats: THREE.Matrix4[] = [];
+    const tiles: number[] = [];
+    const colors: THREE.Color[] = [];
+    const crystalM: THREE.Matrix4[] = [];
+    const crystalT: number[] = [];
+    const crystalC: THREE.Color[] = [];
+    // depth from island edge
+    const depth = new Map<number, number>();
+    for (let t = 0; t < grid.size; t++) {
+      if (terrain[t] === 'void') continue;
+      let d = 0;
+      for (let r = 1; r <= 3; r++) {
+        if (grid.ring(t, r).every((n) => terrain[n] !== 'void')) d = r;
+        else break;
+      }
+      depth.set(t, d);
+    }
+    for (const [t, d] of depth) {
+      const c = grid.center(t);
+      const top = Math.min(-0.25, field.heightAt(c.x, c.z) - 0.3);
+      const h = 1.2 + d * 1.3 + hash2(t, 1, 3) * 0.8;
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(c.x + (hash2(t, 2, 3) - 0.5) * 0.2, top, c.z + (hash2(t, 3, 3) - 0.5) * 0.2),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, hash2(t, 4, 3) * 6, 0)),
+        new THREE.Vector3(1, h, 1),
+      );
+      mats.push(m);
+      tiles.push(t);
+      colors.push(new THREE.Color(0xffffff));
+      if (hash2(t, 5, 3) < 0.35) {
+        const cm = new THREE.Matrix4().compose(
+          new THREE.Vector3(c.x + (hash2(t, 6, 3) - 0.5) * 0.8, top - h * 0.55, c.z + (hash2(t, 7, 3) - 0.5) * 0.8),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)),
+          new THREE.Vector3(1.4, 1.6, 1.4),
+        );
+        crystalM.push(cm);
+        crystalT.push(t);
+        crystalC.push(new THREE.Color(hash2(t, 8, 3) < 0.5 ? 0x70e0ff : 0xc080ff));
+      }
+    }
+    this.addInstanced(PropGeo.underside(), mat, mats, tiles, colors, false);
+    if (crystalM.length) {
+      const glow = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.3, flatShading: true });
+      const u = (mat as THREE.MeshStandardMaterial).onBeforeCompile;
+      glow.onBeforeCompile = (sh, r) => {
+        u.call(mat, sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;');
+      };
+      glow.customProgramCacheKey = () => 'underside-glow';
+      this.addInstanced(PropGeo.crystal(), glow, crystalM, crystalT, crystalC, false);
+    }
+  }
+
+  /** Hide scenery on a tile (e.g. a city was founded there). */
+  clearTile(tile: number) {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const { mesh, tiles } of this.meshes) {
+      let changed = false;
+      for (let i = 0; i < tiles.length; i++) if (tiles[i] === tile) {
+        mesh.setMatrixAt(i, zero);
+        changed = true;
+      }
+      if (changed) mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}

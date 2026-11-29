@@ -84,7 +84,7 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   hills: T({ id: 'hills', name: 'Hills', plane: 0, move: 3, flyable: true, food: 1, prod: 0.8, mana: 0, gold: 0.3, defense: 1, settle: true, height: 0.55, color: 0x7f8a4a, color2: 0x8f8456, cover: 'rocks', kind: 'peak' }),
   mountain: T({ id: 'mountain', name: 'Mountains', plane: 0, move: 6, flyable: true, food: 0, prod: 1.2, mana: 0.2, gold: 0.5, defense: 2, settle: false, height: 1.25, color: 0x7d776f, color2: 0x9a948a, cover: 'rocks', kind: 'peak' }),
   desert: T({ id: 'desert', name: 'Desert', plane: 0, move: 2, flyable: true, food: 0.5, prod: 0.2, mana: 0, gold: 0.4, defense: 0, settle: true, height: 0.1, color: 0xd6bd7c, color2: 0xe2c98a, cover: 'dunes' }),
-  tundra: T({ id: 'tundra', name: 'Tundra', plane: 0, move: 3, flyable: true, food: 1, prod: 0.3, mana: 0, gold: 0, defense: 0, settle: true, height: 0.16, color: 0xbfc8c4, color2: 0xe7eef0, cover: 'rocks' }),
+  tundra: T({ id: 'tundra', name: 'Tundra', plane: 0, move: 3, flyable: true, food: 1, prod: 0.3, mana: 0, gold: 0, defense: 0, settle: true, height: 0.16, color: 0xa9b4b0, color2: 0xcdd6d8, cover: 'rocks' }),
   swamp: T({ id: 'swamp', name: 'Swamp', plane: 0, move: 4, flyable: true, food: 1.5, prod: 0.2, mana: 0.3, gold: 0, defense: 0, settle: true, height: 0.04, color: 0x4d5a38, color2: 0x3f5a4a, cover: 'reeds' }),
 
   cavern: T({ id: 'cavern', name: 'Cavern Floor', plane: 1, move: 2, flyable: true, food: 1.2, prod: 0.4, mana: 0, gold: 0.2, defense: 0, settle: true, height: 0.1, color: 0x5a4c44, color2: 0x6b5a4c, cover: 'rocks' }),
@@ -93,9 +93,9 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   magma: T({ id: 'magma', name: 'Magma Flow', plane: 1, move: 6, flyable: true, food: 0, prod: 1, mana: 0.5, gold: 0, defense: 0, settle: false, height: -0.18, color: 0x2a1410, color2: 0x3a1a10, cover: 'magma' }),
   bedrock: T({ id: 'bedrock', name: 'Bedrock', plane: 1, move: null, flyable: false, food: 0, prod: 0, mana: 0, gold: 0, defense: 0, settle: false, height: 2.2, color: 0x2c2522, color2: 0x3a302a, cover: 'rocks' }),
 
-  starglass: T({ id: 'starglass', name: 'Starglass Plain', plane: 2, move: 2, flyable: true, food: 1.8, prod: 0.3, mana: 0.3, gold: 0, defense: 0, settle: true, height: 0.14, color: 0x8fa6c8, color2: 0xb2c4e0, cover: 'none' }),
+  starglass: T({ id: 'starglass', name: 'Starglass Plain', plane: 2, move: 2, flyable: true, food: 1.8, prod: 0.3, mana: 0.3, gold: 0, defense: 0, settle: true, height: 0.14, color: 0x7486b4, color2: 0x9aa8d4, cover: 'none' }),
   aethergrove: T({ id: 'aethergrove', name: 'Aether Grove', plane: 2, move: 3, flyable: true, food: 2.5, prod: 0.4, mana: 0.8, gold: 0, defense: 1, settle: true, height: 0.2, color: 0x4f6f8f, color2: 0x6a5fa0, cover: 'trees', kind: 'wood' }),
-  cloudmoor: T({ id: 'cloudmoor', name: 'Cloudmoor', plane: 2, move: 3, flyable: true, food: 2, prod: 0.2, mana: 0.3, gold: 0, defense: 0, settle: true, height: 0.12, color: 0xc9c4dc, color2: 0xe4def0, cover: 'reeds' }),
+  cloudmoor: T({ id: 'cloudmoor', name: 'Cloudmoor', plane: 2, move: 3, flyable: true, food: 2, prod: 0.2, mana: 0.3, gold: 0, defense: 0, settle: true, height: 0.12, color: 0xb4aad0, color2: 0xcfc6e6, cover: 'reeds' }),
   shardspire: T({ id: 'shardspire', name: 'Shard Spires', plane: 2, move: 5, flyable: true, food: 0.3, prod: 1, mana: 0.6, gold: 0.5, defense: 2, settle: false, height: 0.9, color: 0x6d6a8f, color2: 0x8f8ab0, cover: 'spires', kind: 'peak' }),
   void: T({ id: 'void', name: 'The Void', plane: 2, move: null, flyable: true, food: 0, prod: 0, mana: 0, gold: 0, defense: 0, settle: false, height: -3, color: 0x120c24, color2: 0x1c1036, cover: 'none' }),
 };

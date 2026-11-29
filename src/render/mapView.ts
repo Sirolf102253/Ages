@@ -1,0 +1,495 @@
+/**
+ * The strategic map: one scene per plane with terrain, water, scenery and
+ * markers for armies, cities, sites and Seams. Reads GameState; never writes.
+ */
+import * as THREE from 'three';
+import { PLANE_IDS, type PlaneId } from '../core/data/terrain';
+import { unitDef, unitPower } from '../core/data/units';
+import { cityTier } from '../core/data/buildings';
+import { armyUnits, gridOf } from '../core/state';
+import type { Army, GameState } from '../core/types';
+import type { Engine, SceneLook } from './engine';
+import { buildField, buildTerrainMesh, type TerrainField } from './terrain';
+import { buildWater } from './water';
+import { PropLayer } from './props';
+import { makeWorldUniforms, revealAll, writeFog, type WorldUniforms } from './shaders';
+import { baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure } from './models';
+
+interface Marker {
+  obj: THREE.Object3D;
+  key: string;
+}
+
+interface PlaneScene {
+  plane: PlaneId;
+  scene: THREE.Scene;
+  field: TerrainField;
+  u: WorldUniforms;
+  props: PropLayer;
+  sun: THREE.DirectionalLight;
+  markers: THREE.Group;
+  armies: Map<number, Marker>;
+  cities: Map<number, Marker>;
+  sites: Map<number, Marker>;
+  seams: Map<number, Marker>;
+  look: SceneLook;
+  clearedTiles: Set<number>;
+}
+
+export interface Overlay {
+  range?: Iterable<number>;
+  attack?: Iterable<number>;
+  path?: { tiles: number[]; turns: number[] };
+  hover?: number;
+  selected?: number;
+}
+
+interface MoveAnim {
+  armyId: number;
+  points: THREE.Vector3[];
+  t: number;
+  resolve: () => void;
+}
+
+const LOOKS: Record<PlaneId, SceneLook> = {
+  0: { exposure: 1.0, bloomStrength: 0.25, bloomRadius: 0.4, bloomThreshold: 0.9 },
+  1: { exposure: 1.3, bloomStrength: 0.6, bloomRadius: 0.5, bloomThreshold: 0.7 },
+  2: { exposure: 1.1, bloomStrength: 0.65, bloomRadius: 0.6, bloomThreshold: 0.7 },
+};
+
+export class MapView {
+  readonly planes: PlaneScene[] = [];
+  current: PlaneId = 0;
+  viewer: number;
+  revealMap = false;
+  private anims: MoveAnim[] = [];
+  private labelLayer: HTMLElement;
+  private labels = new Map<string, HTMLElement>();
+  private state: GameState;
+  private bob = 0;
+
+  constructor(private engine: Engine, state: GameState, viewer: number, labelLayer: HTMLElement) {
+    this.state = state;
+    this.viewer = viewer;
+    this.labelLayer = labelLayer;
+    for (const p of PLANE_IDS) this.planes.push(this.buildPlane(state, p));
+    engine.onFrame((dt, t) => this.frame(dt, t));
+  }
+
+  private buildPlane(state: GameState, plane: PlaneId): PlaneScene {
+    const scene = new THREE.Scene();
+    const field = buildField(state, plane);
+    const unexplored = [0x0b1220, 0x050303, 0x07051a][plane];
+    const glow = [0x000000, 0xff5a10, 0x9a7aff][plane];
+    const u = makeWorldUniforms(state.width, state.height, unexplored, glow);
+    const terrain = buildTerrainMesh(field, u);
+    scene.add(terrain);
+    if (plane === 0) scene.add(buildWater(field, u));
+    const props = new PropLayer(state, field, u);
+    scene.add(props.group);
+
+    const sun = new THREE.DirectionalLight(0xffffff, 1);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -28;
+    sc.right = 28;
+    sc.top = 28;
+    sc.bottom = -28;
+    sc.near = 1;
+    sc.far = 90;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.02;
+    scene.add(sun, sun.target);
+
+    if (plane === 0) {
+      scene.background = new THREE.Color(0x9cbad6);
+      scene.fog = new THREE.Fog(0x9cbad6, 45, 120);
+      sun.color.set(0xfff0d8);
+      sun.intensity = 3.1;
+      scene.add(new THREE.HemisphereLight(0xc4dcff, 0x4a5a30, 1.15));
+    } else if (plane === 1) {
+      scene.background = new THREE.Color(0x0a0605);
+      scene.fog = new THREE.Fog(0x0a0605, 30, 85);
+      sun.color.set(0xffb890);
+      sun.intensity = 1.3;
+      scene.add(new THREE.HemisphereLight(0x8a6ab0, 0x4a2a14, 1.4));
+      scene.add(this.embers(field));
+    } else {
+      scene.background = new THREE.Color(0x0b0720);
+      scene.fog = new THREE.Fog(0x140c30, 45, 140);
+      sun.color.set(0xe8ecff);
+      sun.intensity = 2.0;
+      scene.add(new THREE.HemisphereLight(0xa898ff, 0x302060, 1.0));
+      scene.add(this.voidBackdrop(field));
+    }
+    const markers = new THREE.Group();
+    scene.add(markers);
+    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set() };
+  }
+
+  private voidBackdrop(field: TerrainField): THREE.Mesh {
+    const w = field.maxX - field.minX + 200;
+    const h = field.maxZ - field.minZ + 200;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { time: { value: 0 } },
+      depthWrite: false,
+      fog: false,
+      vertexShader: `varying vec2 vP; void main(){ vP = (modelMatrix * vec4(position,1.0)).xz; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform float time; varying vec2 vP;
+        float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
+        float fbm(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<5;i++){ s+=a*vn(p); p*=2.02; a*=0.5; } return s; }
+        void main(){
+          vec2 p = vP * 0.025;
+          float n = fbm(p + vec2(time*0.01, time*0.006));
+          float m = fbm(p*1.7 - vec2(time*0.008, 0.0) + n);
+          vec3 c = mix(vec3(0.03,0.02,0.09), vec3(0.22,0.08,0.38), smoothstep(0.35,0.8,n));
+          c = mix(c, vec3(0.1,0.55,0.62), smoothstep(0.55,0.9,m)*0.55);
+          vec2 cell = floor(vP * 1.7);
+          vec2 fr = fract(vP * 1.7) - 0.5;
+          float st = step(0.985, h21(cell)) * smoothstep(0.09, 0.0, length(fr));
+          c += st * vec3(0.95,0.92,1.0) * (0.6+0.4*sin(time*2.0+h21(cell)*30.0)) * 1.6;
+          gl_FragColor = vec4(c*1.25, 1.0);
+        }`,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set((field.minX + field.maxX) / 2, -16, (field.minZ + field.maxZ) / 2);
+    mesh.renderOrder = -1;
+    mesh.userData.time = mat.uniforms.time;
+    return mesh;
+  }
+
+  private embers(field: TerrainField): THREE.Points {
+    const n = 700;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = field.minX + Math.random() * (field.maxX - field.minX);
+      pos[i * 3 + 1] = Math.random() * 4;
+      pos[i * 3 + 2] = field.minZ + Math.random() * (field.maxZ - field.minZ);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffa050, size: 0.06, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    p.userData.embers = true;
+    return p;
+  }
+
+  // ───────────────────────── public API ─────────────────────────
+
+  get field(): TerrainField {
+    return this.planes[this.current].field;
+  }
+
+  showPlane(plane: PlaneId) {
+    this.current = plane;
+    const ps = this.planes[plane];
+    this.engine.setScene(ps.scene, ps.look);
+    this.engine.rig.heightAt = (x, z) => ps.field.standAt(x, z);
+    const f = ps.field;
+    this.engine.rig.bounds.min.set(f.minX + 4, f.minZ + 2);
+    this.engine.rig.bounds.max.set(f.maxX - 4, f.maxZ + 4);
+    for (const el of this.labels.values()) el.style.display = 'none';
+  }
+
+  tileWorld(plane: PlaneId, tile: number): THREE.Vector3 {
+    const c = gridOf(this.state).center(tile);
+    return new THREE.Vector3(c.x, this.planes[plane].field.standAt(c.x, c.z), c.z);
+  }
+
+  centerOn(plane: PlaneId, tile: number, instant = false) {
+    if (plane !== this.current) this.showPlane(plane);
+    const w = this.tileWorld(plane, tile);
+    if (instant) this.engine.rig.jumpTo(w.x, w.z + 2.5);
+    else this.engine.rig.panTo(w.x, w.z + 2.5);
+  }
+
+  pickTile(clientX: number, clientY: number): number {
+    const f = this.field;
+    const p = this.engine.pickGround(clientX, clientY, (x, z) => f.standAt(x, z));
+    if (!p) return -1;
+    return f.grid.fromWorld(p.x, p.z);
+  }
+
+  setState(state: GameState) {
+    this.state = state;
+  }
+
+  updateFog() {
+    const p = this.state.players[this.viewer];
+    for (const ps of this.planes) {
+      if (this.revealMap || !p) revealAll(ps.u.fogTex.value);
+      else writeFog(ps.u.fogTex.value, p.explored[ps.plane], p.visible[ps.plane]);
+    }
+  }
+
+  setOverlay(o: Overlay) {
+    const ps = this.planes[this.current];
+    const tex = ps.u.overlayTex.value;
+    const d = tex.image.data as Uint8Array;
+    d.fill(0);
+    if (o.range) for (const t of o.range) d[t * 4] = 255;
+    if (o.attack) for (const t of o.attack) d[t * 4 + 2] = 255;
+    if (o.path) o.path.tiles.forEach((t, i) => (d[t * 4 + 1] = o.path!.turns[i] === 0 ? 255 : 128));
+    if (o.hover != null && o.hover >= 0) d[o.hover * 4 + 3] = Math.max(d[o.hover * 4 + 3], 64);
+    if (o.selected != null && o.selected >= 0) d[o.selected * 4 + 3] = 255;
+    tex.needsUpdate = true;
+    for (const other of this.planes) if (other !== ps) {
+      const od = other.u.overlayTex.value.image.data as Uint8Array;
+      if (od.some((v) => v)) {
+        od.fill(0);
+        other.u.overlayTex.value.needsUpdate = true;
+      }
+    }
+  }
+
+  private isVisible(plane: PlaneId, tile: number): boolean {
+    if (this.revealMap) return true;
+    const p = this.state.players[this.viewer];
+    return !!p && p.visible[plane][tile] === 1;
+  }
+
+  private isExplored(plane: PlaneId, tile: number): boolean {
+    if (this.revealMap) return true;
+    const p = this.state.players[this.viewer];
+    return !!p && p.explored[plane][tile] === 1;
+  }
+
+  private armyKey(a: Army): string {
+    return `${a.owner}|${armyUnits(this.state, a).map((u) => u.def).join(',')}`;
+  }
+
+  private buildArmy(a: Army): THREE.Object3D {
+    const g = new THREE.Group();
+    const color = a.owner === -1 ? 0x9a9a9a : this.state.players[a.owner].color;
+    const units = armyUnits(this.state, a)
+      .slice()
+      .sort((x, y) => (x.def === 'ascendant' ? -1 : y.def === 'ascendant' ? 1 : unitPower(unitDef(y.def)) - unitPower(unitDef(x.def))));
+    const shown = units.slice(0, 3);
+    const slots = shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.22, 0.05], [0.22, 0.05]] : [[0, -0.18], [-0.3, 0.16], [0.3, 0.16]];
+    shown.forEach((u, i) => {
+      const fig = unitFigure(u.def, color, u.race);
+      const big = (unitDef(u.def).model.scale ?? 1) > 1.25;
+      const s = (i === 0 ? 1.15 : 0.95) * 1.45;
+      fig.scale.multiplyScalar(big ? s * 0.8 : s);
+      fig.position.set(slots[i][0], 0.04, slots[i][1]);
+      const base = baseDisc(color, big ? 0.32 : 0.23);
+      base.position.copy(fig.position).setY(0);
+      g.add(base, fig);
+    });
+    if (units.length > 3 || a.owner !== -1) {
+      const pole = bannerPole(color, 0.95);
+      pole.position.set(0.42, 0, -0.3);
+      g.add(pole);
+    }
+    g.userData.count = units.length;
+    return g;
+  }
+
+  /** Bring markers in line with the game state. */
+  sync() {
+    const s = this.state;
+    const grid = gridOf(s);
+    for (const ps of this.planes) {
+      // Armies
+      const seen = new Set<number>();
+      for (const a of Object.values(s.armies)) {
+        if (a.plane !== ps.plane) continue;
+        const own = a.owner === this.viewer;
+        if (!own && !this.isVisible(a.plane, a.tile)) continue;
+        seen.add(a.id);
+        const key = this.armyKey(a);
+        let m = ps.armies.get(a.id);
+        if (!m || m.key !== key) {
+          if (m) ps.markers.remove(m.obj);
+          m = { obj: this.buildArmy(a), key };
+          ps.armies.set(a.id, m);
+          ps.markers.add(m.obj);
+        }
+        if (!this.anims.some((an) => an.armyId === a.id)) {
+          const w = this.tileWorld(ps.plane, a.tile);
+          m.obj.position.copy(w);
+        }
+        m.obj.userData.tile = a.tile;
+        m.obj.userData.owner = a.owner;
+      }
+      for (const [id, m] of ps.armies) if (!seen.has(id)) {
+        ps.markers.remove(m.obj);
+        ps.armies.delete(id);
+      }
+      // Cities
+      const seenC = new Set<number>();
+      for (const c of Object.values(s.cities)) {
+        if (c.plane !== ps.plane || !this.isExplored(c.plane, c.tile)) continue;
+        seenC.add(c.id);
+        const key = `${c.owner}|${cityTier(c.pop)}|${c.buildings.includes('walls') ? 2 : c.buildings.includes('palisade') ? 1 : 0}|${c.isCapital}`;
+        let m = ps.cities.get(c.id);
+        if (!m || m.key !== key) {
+          if (m) ps.markers.remove(m.obj);
+          m = { obj: cityModel(c), key };
+          m.obj.position.copy(this.tileWorld(ps.plane, c.tile));
+          ps.cities.set(c.id, m);
+          ps.markers.add(m.obj);
+          if (!ps.clearedTiles.has(c.tile)) {
+            ps.props.clearTile(c.tile);
+            ps.clearedTiles.add(c.tile);
+          }
+        }
+      }
+      for (const [id, m] of ps.cities) if (!seenC.has(id)) {
+        ps.markers.remove(m.obj);
+        ps.cities.delete(id);
+      }
+      // Sites
+      for (const site of Object.values(s.sites)) {
+        if (site.plane !== ps.plane || !this.isExplored(site.plane, site.tile)) continue;
+        const key = `${site.looted}|${site.owner}`;
+        let m = ps.sites.get(site.id);
+        if (!m || m.key !== key) {
+          if (m) ps.markers.remove(m.obj);
+          const obj = siteModel(site);
+          if (site.owner >= 0) {
+            const flag = bannerPole(s.players[site.owner].color, 0.5);
+            flag.position.set(0.3, 0, 0.2);
+            obj.add(flag);
+          }
+          obj.position.copy(this.tileWorld(ps.plane, site.tile));
+          m = { obj, key };
+          ps.sites.set(site.id, m);
+          ps.markers.add(obj);
+        }
+      }
+      // Seams
+      const seenS = new Set<number>();
+      for (const seam of s.seams) {
+        if (!seam.planes.includes(ps.plane) || !this.isExplored(ps.plane, seam.tile)) continue;
+        seenS.add(seam.id);
+        const key = `${seam.closing}`;
+        let m = ps.seams.get(seam.id);
+        if (!m || m.key !== key) {
+          if (m) ps.markers.remove(m.obj);
+          const obj = seamModel(seam.closing);
+          obj.position.copy(this.tileWorld(ps.plane, seam.tile));
+          m = { obj, key };
+          ps.seams.set(seam.id, m);
+          ps.markers.add(obj);
+        }
+      }
+      for (const [id, m] of ps.seams) if (!seenS.has(id)) {
+        ps.markers.remove(m.obj);
+        ps.seams.delete(id);
+      }
+    }
+    void grid;
+  }
+
+  /** Animate an army walking a path; resolves when done. */
+  animateMove(armyId: number, plane: PlaneId, tiles: number[]): Promise<void> {
+    const ps = this.planes[plane];
+    const m = ps.armies.get(armyId);
+    if (!m || tiles.length === 0 || plane !== this.current) return Promise.resolve();
+    const pts = [m.obj.position.clone(), ...tiles.map((t) => this.tileWorld(plane, t))];
+    return new Promise((resolve) => {
+      this.anims = this.anims.filter((a) => a.armyId !== armyId);
+      this.anims.push({ armyId, points: pts, t: 0, resolve });
+    });
+  }
+
+  isAnimating(): boolean {
+    return this.anims.length > 0;
+  }
+
+  private frame(dt: number, t: number) {
+    const ps = this.planes[this.current];
+    ps.u.time.value = t;
+    // shadow follows the camera target
+    const tgt = this.engine.rig.target;
+    ps.sun.position.set(tgt.x - 22, 34, tgt.z + 16);
+    ps.sun.target.position.set(tgt.x, 0, tgt.z);
+    this.bob += dt;
+    for (const m of ps.seams.values()) {
+      const sw = m.obj.userData.swirl as THREE.ShaderMaterial;
+      sw.uniforms.time.value = t;
+      (m.obj.userData.ring as THREE.Mesh).rotation.z = t * 0.6;
+      (m.obj.userData.disc as THREE.Mesh).lookAt(this.engine.camera.position.x, m.obj.position.y + 0.6, this.engine.camera.position.z);
+      (m.obj.userData.ring as THREE.Mesh).lookAt(this.engine.camera.position.x, m.obj.position.y + 0.6, this.engine.camera.position.z);
+    }
+    ps.scene.traverse((o) => {
+      if (o.userData.time) o.userData.time.value = t;
+      if (o.userData.embers) o.position.y = (t * 0.15) % 1;
+    });
+    // move animations
+    for (const an of [...this.anims]) {
+      const m = ps.armies.get(an.armyId);
+      if (!m) {
+        an.resolve();
+        this.anims.splice(this.anims.indexOf(an), 1);
+        continue;
+      }
+      an.t += dt * 5.5;
+      const seg = Math.min(an.points.length - 2, Math.floor(an.t));
+      const f = Math.min(1, an.t - seg);
+      const a = an.points[seg];
+      const b = an.points[seg + 1];
+      m.obj.position.lerpVectors(a, b, f);
+      m.obj.position.y += Math.sin(f * Math.PI) * 0.12;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      if (Math.abs(dx) + Math.abs(dz) > 1e-3) m.obj.rotation.y = Math.atan2(dx, dz) * 0.25;
+      if (an.t >= an.points.length - 1) {
+        m.obj.position.copy(an.points[an.points.length - 1]);
+        this.anims.splice(this.anims.indexOf(an), 1);
+        an.resolve();
+      }
+    }
+    this.updateLabels();
+  }
+
+  private updateLabels() {
+    const s = this.state;
+    const ps = this.planes[this.current];
+    const used = new Set<string>();
+    const show = (key: string, pos: THREE.Vector3, html: string, cls: string) => {
+      const pr = this.engine.project(pos);
+      if (!pr.visible) return;
+      used.add(key);
+      let el = this.labels.get(key);
+      if (!el) {
+        el = document.createElement('div');
+        this.labelLayer.appendChild(el);
+        this.labels.set(key, el);
+      }
+      if (el.dataset.html !== html) {
+        el.innerHTML = html;
+        el.dataset.html = html;
+      }
+      el.className = cls;
+      el.style.display = '';
+      el.style.transform = `translate(${pr.x.toFixed(1)}px, ${pr.y.toFixed(1)}px) translate(-50%, -50%)`;
+    };
+    const zoomFar = this.engine.rig.distance > 40;
+    for (const [id, m] of ps.cities) {
+      const c = s.cities[id];
+      if (!c) continue;
+      const color = c.owner === -1 ? '#9a9a9a' : '#' + s.players[c.owner].color.toString(16).padStart(6, '0');
+      const pos = m.obj.position.clone().add(new THREE.Vector3(0, -0.05, 0.95));
+      show(`c${id}`, pos, `<span class="pop">${c.pop.toFixed(1)}</span><span class="nm">${c.name}</span>`, `label city-label${c.isCapital ? ' capital' : ''}`);
+      const el = this.labels.get(`c${id}`);
+      if (el) el.style.setProperty('--owner', color);
+    }
+    if (!zoomFar) {
+      for (const [id, m] of ps.armies) {
+        const n = m.obj.userData.count as number;
+        if (n <= 1) continue;
+        const pos = m.obj.position.clone().add(new THREE.Vector3(0.53, 0.88, -0.3));
+        const owner = m.obj.userData.owner as number;
+        const color = owner === -1 ? '#9a9a9a' : '#' + s.players[owner].color.toString(16).padStart(6, '0');
+        show(`a${id}`, pos, `${n}`, 'label army-count');
+        const el = this.labels.get(`a${id}`);
+        if (el) el.style.setProperty('--owner', color);
+      }
+    }
+    for (const [k, el] of this.labels) if (!used.has(k)) el.style.display = 'none';
+  }
+}
