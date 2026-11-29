@@ -1,0 +1,26 @@
+{
+  "name": "ages-unwoven-realms-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop (PC) wrapper for AGES: The Unwoven Realms",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare-web": "npm --prefix .. run build && node copy-web.cjs",
+    "start": "npm run prepare-web && electron .",
+    "dist": "npm run prepare-web && electron-builder --win --linux",
+    "dist:mac": "npm run prepare-web && electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.ages.unwovenrealms",
+    "productName": "AGES - The Unwoven Realms",
+    "files": ["main.cjs", "web/**"],
+    "directories": { "output": "out" },
+    "win": { "target": ["nsis", "portable"] },
+    "linux": { "target": ["AppImage"] },
+    "mac": { "target": ["dmg"] }
+  }
+}

@@ -1,0 +1,438 @@
+/**
+ * Tactical battle scene: a raised hex battlefield themed by plane and terrain,
+ * unit miniatures with HP bars, and animated moves, strikes, projectiles and
+ * spell effects driven by the battle engine's fx stream.
+ */
+import * as THREE from 'three';
+import { BF_H, BF_W, battleGrid, type Battle, type BattleFx, type BUnit } from '../core/combat/battle';
+import { hash2 } from '../core/rng';
+import { TERRAIN, type PlaneId } from '../core/data/terrain';
+import { SPELLS, THREAD_INFO } from '../core/data/spells';
+import type { Engine, SceneLook } from './engine';
+import { baseDisc, mat, unitFigure } from './models';
+import { PropGeo } from './props';
+
+const FIG_SCALE = 2.1;
+const grid = battleGrid();
+
+const LOOK: Record<PlaneId, SceneLook> = {
+  0: { exposure: 1.0, bloomStrength: 0.3, bloomRadius: 0.4, bloomThreshold: 0.88 },
+  1: { exposure: 1.3, bloomStrength: 0.7, bloomRadius: 0.5, bloomThreshold: 0.65 },
+  2: { exposure: 1.1, bloomStrength: 0.6, bloomRadius: 0.55, bloomThreshold: 0.7 },
+};
+
+interface UnitObj {
+  root: THREE.Group;
+  fig: THREE.Object3D;
+  hp: HTMLDivElement;
+  hpFill: HTMLElement;
+  dead: boolean;
+}
+
+export class BattleView {
+  readonly scene = new THREE.Scene();
+  private tiles!: THREE.InstancedMesh;
+  private tileBase: THREE.Color[] = [];
+  private units = new Map<number, UnitObj>();
+  private center = new THREE.Vector3();
+  private tweens: { t: number; dur: number; fn: (k: number) => void; done: () => void }[] = [];
+  private unhook: () => void;
+  private time = 0;
+  private selRing: THREE.Mesh;
+  private markers = new THREE.Group();
+
+  constructor(private engine: Engine, private b: Battle, private labels: HTMLElement) {
+    const plane = b.plane;
+    const terr = TERRAIN[b.terrain];
+    // centre field around origin
+    const c0 = grid.center(0);
+    const c1 = grid.center(grid.size - 1);
+    this.center.set((c0.x + c1.x) / 2, 0, (c0.z + c1.z) / 2);
+
+    // atmosphere
+    const bg = [0x9cbad6, 0x0c0706, 0x0d0820][plane];
+    this.scene.background = new THREE.Color(bg);
+    this.scene.fog = new THREE.Fog(bg, 30, 70);
+    const sun = new THREE.DirectionalLight([0xfff0d8, 0xffb890, 0xe8ecff][plane], [3.0, 1.4, 2.2][plane]);
+    sun.position.set(-8, 18, 10);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+    sun.shadow.bias = -0.0005;
+    this.scene.add(sun, new THREE.HemisphereLight([0xc4dcff, 0x8a6ab0, 0xa898ff][plane], [0x4a5a30, 0x4a2a14, 0x302060][plane], [1.1, 1.4, 1.0][plane]));
+
+    // ground around the field
+    const groundCol = new THREE.Color(terr.color).multiplyScalar(plane === 1 ? 0.55 : 0.7);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: groundCol, roughness: 0.95 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.21;
+    ground.receiveShadow = true;
+    if (plane !== 2) this.scene.add(ground);
+
+    // hex tiles
+    const hexGeo = new THREE.CylinderGeometry(0.97, 1.0, 0.4, 6, 1);
+    hexGeo.rotateY(Math.PI / 6);
+    hexGeo.translate(0, -0.2, 0);
+    const tileMat = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+    this.tiles = new THREE.InstancedMesh(hexGeo, tileMat, grid.size);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < grid.size; i++) {
+      const w = this.tileWorld(i);
+      const t = b.tiles[i];
+      const lift = t.kind === 'hazard' ? -0.08 : 0;
+      m.makeTranslation(w.x, lift + (hash2(i, 3) - 0.5) * 0.04, w.z);
+      this.tiles.setMatrixAt(i, m);
+      const base = new THREE.Color(terr.color).lerp(new THREE.Color(terr.color2), hash2(i, 9));
+      if (t.kind === 'rough') base.multiplyScalar(0.85);
+      if (t.kind === 'hazard') base.setHex(0xff5a18);
+      this.tileBase.push(base);
+      this.tiles.setColorAt(i, base);
+    }
+    this.tiles.receiveShadow = true;
+    this.scene.add(this.tiles);
+    if (b.tiles.some((t) => t.kind === 'hazard')) {
+      tileMat.emissive = new THREE.Color(0xffffff);
+      tileMat.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(0.0); if (vColor.r > 0.9 && vColor.g < 0.5) totalEmissiveRadiance = vColor.rgb * 1.4;');
+      };
+    } else tileMat.emissive = new THREE.Color(0);
+
+    // obstacles
+    this.buildObstacles();
+    // scenery ring
+    this.buildScenery(plane);
+    this.scene.add(this.markers);
+
+    this.selRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 6, 32), mat(0xf6dc9c, { emissive: 0xf6dc9c, ei: 1.6 }));
+    this.selRing.rotation.x = Math.PI / 2;
+    this.selRing.visible = false;
+    this.scene.add(this.selRing);
+
+    for (const u of b.units) this.addUnit(u);
+    this.unhook = engine.onFrame((dt) => this.frame(dt));
+  }
+
+  look(): SceneLook {
+    return LOOK[this.b.plane];
+  }
+
+  tileWorld(i: number): THREE.Vector3 {
+    const c = grid.center(i);
+    return new THREE.Vector3(c.x - this.center.x, 0, c.z - this.center.z);
+  }
+
+  private buildObstacles() {
+    const b = this.b;
+    const pick = (deco: string): (() => THREE.BufferGeometry) | null => {
+      switch (deco) {
+        case 'trees': return b.plane === 2 ? PropGeo.aethertree : PropGeo.pine;
+        case 'rocks': return PropGeo.boulder;
+        case 'crystals': return PropGeo.crystal;
+        case 'fungi': return PropGeo.mushroom;
+        case 'spires': return PropGeo.spire;
+        case 'reeds': return PropGeo.reed;
+        case 'dunes': return PropGeo.rock;
+        default: return null;
+      }
+    };
+    const glowy = new Set(['crystals', 'fungi']);
+    for (let i = 0; i < b.tiles.length; i++) {
+      const t = b.tiles[i];
+      if (t.kind === 'open' || t.kind === 'hazard') continue;
+      const g = pick(t.deco);
+      if (!g) continue;
+      const n = t.kind === 'block' ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        const color = t.deco === 'crystals' ? 0x80d0ff : t.deco === 'fungi' ? [0xb070ff, 0x60d0ff, 0xff70c0][k % 3] : t.deco === 'trees' && b.plane === 2 ? 0x70f0e0 : t.deco === 'spires' ? 0x8a80c0 : 0xffffff;
+        const material = glowy.has(t.deco) || (t.deco === 'trees' && b.plane === 2)
+          ? mat(color, { emissive: color, ei: 0.6, rough: 0.4 })
+          : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, color: t.deco === 'rocks' ? [0x8a857c, 0x4a3a34, 0x6d6a8f][b.plane] : 0xffffff });
+        const mesh = new THREE.Mesh(g(), material);
+        const w = this.tileWorld(i);
+        const ang = hash2(i, k) * Math.PI * 2;
+        const r = k === 0 ? 0.1 : 0.45;
+        const s = (t.kind === 'block' ? 2.0 : 1.4) * (0.8 + hash2(i, k, 5) * 0.4);
+        mesh.position.set(w.x + Math.cos(ang) * r, 0, w.z + Math.sin(ang) * r);
+        mesh.scale.setScalar(t.deco === 'rocks' && k === 0 ? s * 1.3 : s);
+        mesh.rotation.y = hash2(i, k, 7) * 6;
+        mesh.castShadow = true;
+        this.scene.add(mesh);
+      }
+    }
+  }
+
+  private buildScenery(plane: PlaneId) {
+    const geo = plane === 0 ? PropGeo.pine() : plane === 1 ? PropGeo.stalagmite() : PropGeo.spire();
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+    const count = 70;
+    const inst = new THREE.InstancedMesh(geo, material, count);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + hash2(i, 1) * 0.2;
+      const r = 15 + hash2(i, 2) * 10;
+      const s = 2 + hash2(i, 3) * 3;
+      m.compose(new THREE.Vector3(Math.cos(a) * r, -0.2, Math.sin(a) * r * 0.8), new THREE.Quaternion(), new THREE.Vector3(s, s * (plane === 1 ? 2.5 : 1.2), s));
+      inst.setMatrixAt(i, m);
+    }
+    inst.castShadow = false;
+    this.scene.add(inst);
+    if (plane === 2) {
+      const under = new THREE.Mesh(PropGeo.underside().scale(11, 7, 8), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }));
+      under.position.y = -0.25;
+      this.scene.add(under);
+    }
+  }
+
+  private addUnit(u: BUnit) {
+    const owner = this.b.sides[u.side].color;
+    const race = undefined;
+    const root = new THREE.Group();
+    const fig = unitFigure(u.def, owner, race);
+    fig.scale.multiplyScalar(FIG_SCALE);
+    const base = baseDisc(owner, 0.5);
+    root.add(base, fig);
+    root.position.copy(this.tileWorld(u.pos));
+    root.rotation.y = u.side === 0 ? Math.PI / 2 : -Math.PI / 2;
+    this.scene.add(root);
+    const hp = document.createElement('div');
+    hp.className = 'hpbar';
+    const fill = document.createElement('i');
+    fill.style.background = u.side === 0 ? '#e6c27a' : '#ef6b56';
+    hp.appendChild(fill);
+    this.labels.appendChild(hp);
+    this.units.set(u.uid, { root, fig, hp, hpFill: fill, dead: !u.alive });
+    if (!u.alive) root.visible = false;
+  }
+
+  setAscendantRace(uid: number, race: Parameters<typeof unitFigure>[2]) {
+    const o = this.units.get(uid);
+    if (!o) return;
+    const u = this.b.units.find((x) => x.uid === uid)!;
+    o.root.remove(o.fig);
+    const fig = unitFigure(u.def, this.b.sides[u.side].color, race);
+    fig.scale.multiplyScalar(FIG_SCALE);
+    o.root.add(fig);
+    o.fig = fig;
+  }
+
+  /** Tile tint overlay. */
+  highlight(opts: { reach?: Iterable<number>; attack?: Iterable<number>; spell?: Iterable<number>; hover?: number; selected?: number | null }) {
+    const tint = new THREE.Color();
+    const reach = new Set(opts.reach ?? []);
+    const attack = new Set(opts.attack ?? []);
+    const spell = new Set(opts.spell ?? []);
+    for (let i = 0; i < grid.size; i++) {
+      tint.copy(this.tileBase[i]);
+      if (reach.has(i)) tint.lerp(new THREE.Color(0x7ac8ff), 0.45);
+      if (attack.has(i)) tint.lerp(new THREE.Color(0xff4a30), 0.55);
+      if (spell.has(i)) tint.lerp(new THREE.Color(0xc9a4ff), 0.55);
+      if (opts.hover === i) tint.lerp(new THREE.Color(0xffffff), 0.25);
+      this.tiles.setColorAt(i, tint);
+    }
+    this.tiles.instanceColor!.needsUpdate = true;
+    if (opts.selected != null) {
+      const u = this.b.units.find((x) => x.uid === opts.selected);
+      if (u && u.alive) {
+        this.selRing.visible = true;
+        this.selRing.position.copy(this.tileWorld(u.pos)).setY(0.06);
+      } else this.selRing.visible = false;
+    } else this.selRing.visible = false;
+  }
+
+  pickTile(clientX: number, clientY: number): number {
+    const p = this.engine.pickGround(clientX, clientY, () => 0);
+    if (!p) return -1;
+    return grid.fromWorld(p.x + this.center.x, p.z + this.center.z);
+  }
+
+  // ───────────────────────── animation ─────────────────────────
+
+  /** Dev/test switch: skip animation timing entirely. */
+  static instant = false;
+
+  private tween(dur: number, fn: (k: number) => void): Promise<void> {
+    if (BattleView.instant) {
+      fn(1);
+      return Promise.resolve();
+    }
+    return new Promise((done) => this.tweens.push({ t: 0, dur, fn, done }));
+  }
+
+  private floatText(pos: THREE.Vector3, text: string, cls = '') {
+    const p = this.engine.project(pos);
+    const el = document.createElement('div');
+    el.className = `float-num ${cls}`;
+    el.textContent = text;
+    el.style.left = `${p.x}px`;
+    el.style.top = `${p.y}px`;
+    this.labels.appendChild(el);
+    setTimeout(() => el.remove(), 1200);
+  }
+
+  private unitPos(uid: number): THREE.Vector3 {
+    const o = this.units.get(uid);
+    return o ? o.root.position.clone() : new THREE.Vector3();
+  }
+
+  private flash(uid: number, color: number) {
+    const o = this.units.get(uid);
+    if (!o) return;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 8), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.position.copy(o.root.position).setY(0.6);
+    this.scene.add(glow);
+    void this.tween(0.35, (k) => {
+      glow.scale.setScalar(1 + k * 0.8);
+      (glow.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - k);
+    }).then(() => this.scene.remove(glow));
+  }
+
+  private async die(uid: number) {
+    const o = this.units.get(uid);
+    if (!o || o.dead) return;
+    o.dead = true;
+    const y0 = o.root.position.y;
+    await this.tween(0.5, (k) => {
+      o.root.position.y = y0 - k * 0.6;
+      o.root.rotation.z = k * 0.6;
+    });
+    o.root.visible = false;
+    o.hp.style.display = 'none';
+  }
+
+  async playFx(list: BattleFx[], fast = false): Promise<void> {
+    const sp = fast ? 0.45 : 1;
+    for (const fx of list) {
+      switch (fx.t) {
+        case 'move': {
+          const o = this.units.get(fx.uid);
+          if (!o) break;
+          let prev = o.root.position.clone();
+          for (const t of fx.path) {
+            const to = this.tileWorld(t);
+            const from = prev.clone();
+            const dx = to.x - from.x;
+            const dz = to.z - from.z;
+            o.root.rotation.y = Math.atan2(dx, dz);
+            await this.tween(0.16 * sp, (k) => {
+              o.root.position.lerpVectors(from, to, k);
+              o.root.position.y = Math.sin(k * Math.PI) * 0.12;
+            });
+            prev = to;
+          }
+          const u = this.b.units.find((x) => x.uid === fx.uid)!;
+          o.root.rotation.y = u.side === 0 ? Math.PI / 2 : -Math.PI / 2;
+          break;
+        }
+        case 'melee': {
+          const a = this.units.get(fx.uid);
+          const d = this.units.get(fx.target);
+          if (!a || !d) break;
+          const from = a.root.position.clone();
+          const to = d.root.position.clone();
+          const dir = to.clone().sub(from);
+          a.root.rotation.y = Math.atan2(dir.x, dir.z);
+          await this.tween(0.14 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.38 * k));
+          this.flash(fx.target, 0xff5030);
+          this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
+          await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.38 * (1 - k)));
+          if (fx.killed) void this.die(fx.target);
+          await this.wait(0.08 * sp);
+          break;
+        }
+        case 'ranged': {
+          const from = this.unitPos(fx.uid).setY(0.9);
+          const to = this.unitPos(fx.target).setY(0.8);
+          const color = fx.kind === 'fire' ? 0xff7a2a : fx.kind === 'magic' ? 0xc9a4ff : fx.kind === 'light' ? 0xbff6ff : fx.kind === 'stone' ? 0x8a8070 : 0xf0e0b0;
+          const glow = fx.kind === 'fire' || fx.kind === 'magic' || fx.kind === 'light';
+          const proj = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.14 : 0.07, 8, 6), glow ? new THREE.MeshBasicMaterial({ color }) : mat(color));
+          if (glow) (proj.material as THREE.MeshBasicMaterial).color.multiplyScalar(3);
+          this.scene.add(proj);
+          const dist = from.distanceTo(to);
+          await this.tween((0.22 + dist * 0.03) * sp, (k) => {
+            proj.position.lerpVectors(from, to, k);
+            proj.position.y += Math.sin(k * Math.PI) * dist * 0.12;
+          });
+          this.scene.remove(proj);
+          this.flash(fx.target, color);
+          this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
+          if (fx.killed) void this.die(fx.target);
+          await this.wait(0.1 * sp);
+          break;
+        }
+        case 'spell': {
+          const s = SPELLS[fx.spell];
+          const color = THREAD_INFO[s.thread].color;
+          if (fx.caster != null) this.flash(fx.caster, color);
+          await this.wait(0.15 * sp);
+          for (const hit of fx.hits) {
+            this.flash(hit.uid, color);
+            const pos = this.unitPos(hit.uid).setY(1.7);
+            if (hit.dmg != null) this.floatText(pos, hit.dmg ? `-${hit.dmg}` : 'resisted', hit.dmg ? '' : 'miss');
+            else if (hit.heal != null) this.floatText(pos, `+${hit.heal}`, 'heal');
+            else this.floatText(pos, s.name, 'heal');
+            if (hit.killed) void this.die(hit.uid);
+          }
+          await this.wait(0.35 * sp);
+          break;
+        }
+        case 'heal':
+        case 'regen': {
+          const target = fx.t === 'heal' ? fx.target : fx.uid;
+          this.flash(target, 0x8aff7a);
+          this.floatText(this.unitPos(target).setY(1.6), `+${fx.amount}`, 'heal');
+          if (fx.t === 'heal') await this.wait(0.25 * sp);
+          break;
+        }
+        case 'defend':
+          this.flash(fx.uid, 0x8ab8ff);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  private wait(s: number): Promise<void> {
+    return this.tween(s, () => {});
+  }
+
+  busy(): boolean {
+    return this.tweens.length > 0;
+  }
+
+  private frame(dt: number) {
+    this.time += dt;
+    for (const tw of [...this.tweens]) {
+      tw.t += dt;
+      const k = Math.min(1, tw.t / tw.dur);
+      tw.fn(k);
+      if (k >= 1) {
+        this.tweens.splice(this.tweens.indexOf(tw), 1);
+        tw.done();
+      }
+    }
+    this.selRing.rotation.z += dt;
+    // HP bars
+    for (const u of this.b.units) {
+      const o = this.units.get(u.uid);
+      if (!o) continue;
+      if (!u.alive && !o.dead) void this.die(u.uid);
+      if (o.dead) continue;
+      const p = this.engine.project(o.root.position.clone().setY(1.25 + (o.fig.userData.flying ? 0.3 : 0)));
+      o.hp.style.display = p.visible ? '' : 'none';
+      o.hp.style.left = `${p.x}px`;
+      o.hp.style.top = `${p.y}px`;
+      o.hpFill.style.width = `${(u.hp / u.maxHp) * 100}%`;
+      if (o.fig.userData.flying) o.fig.position.y = 0.25 + Math.sin(this.time * 2 + u.uid) * 0.06;
+    }
+  }
+
+  dispose() {
+    this.unhook();
+    for (const o of this.units.values()) o.hp.remove();
+    this.labels.querySelectorAll('.float-num').forEach((e) => e.remove());
+  }
+
+  static readonly W = BF_W;
+  static readonly H = BF_H;
+}

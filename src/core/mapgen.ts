@@ -554,6 +554,12 @@ export function createGame(opts: NewGameOptions): GameState {
     p.castingLeft = p.castingSkill;
   });
 
+  // Each Ascendant knows the lands around their capital.
+  const g = gridOf(state);
+  state.players.forEach((p) => {
+    const cap = state.cities[p.capitalId!];
+    for (const t of g.within(cap.tile, 5)) p.explored[cap.plane][t] = 1;
+  });
   updateAllVision(state);
   return state;
 }

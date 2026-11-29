@@ -1,0 +1,239 @@
+/** Strategic HUD: resources, plane tabs, minimap, end turn and notifications. */
+import { PLANES, PLANE_IDS, TERRAIN, type PlaneId } from '../core/data/terrain';
+import { SPELLS } from '../core/data/spells';
+import { playerIncome, TAX_RATES } from '../core/economy';
+import { armiesOf, citiesOf, gridOf } from '../core/state';
+import type { GameEvent } from '../core/types';
+import { TIDE_INTERVAL } from '../core/types';
+import type { Controller } from '../game/controller';
+import { h, hex, icon, signed, tip, clear } from './dom';
+import { I } from './icons';
+
+const PLANE_SWATCH: Record<PlaneId, string> = {
+  0: 'radial-gradient(circle at 35% 30%, #9fd37a, #3f7a3a 60%, #1d4f73)',
+  1: 'radial-gradient(circle at 35% 30%, #ffb060, #8a2a14 55%, #1a0a08)',
+  2: 'radial-gradient(circle at 35% 30%, #d0c8ff, #6a4ab0 55%, #120a28)',
+};
+
+export class Hud {
+  readonly root: HTMLElement;
+  private top = h('div', { class: 'topbar panel' });
+  private planes = h('div', { class: 'planes panel' });
+  private mini = h('div', { class: 'minimap panel' });
+  private miniCanvas = h('canvas', { width: 220, height: 150 });
+  private end = h('div', { class: 'endturn' });
+  private notes = h('div', { class: 'notes' });
+  private corner = h('div', { class: 'corner-tl' });
+  private status = h('div', { class: 'ai-status panel', style: { display: 'none' } });
+  private bannerHost = h('div');
+  onMenu: () => void = () => {};
+  onResearch: () => void = () => {};
+  onSpellbook: () => void = () => {};
+
+  constructor(private c: Controller, host: HTMLElement) {
+    this.root = h('div', { class: 'hud' }, this.top, this.planes, this.mini, this.end, this.notes, this.corner, this.status, this.bannerHost);
+    host.appendChild(this.root);
+    this.mini.appendChild(this.miniCanvas);
+    this.miniCanvas.addEventListener('mousedown', (e) => this.miniClick(e));
+    this.miniCanvas.addEventListener('mousemove', (e) => e.buttons & 1 && this.miniClick(e));
+    this.corner.append(
+      h('button', { class: 'btn icon', title: 'Menu (Esc)', onclick: () => this.onMenu() }, icon(I.menu)),
+      h('button', { class: 'btn icon', title: 'Research (R)', onclick: () => this.onResearch() }, icon(I.flask)),
+      h('button', { class: 'btn icon', title: 'Spellbook (B)', onclick: () => this.onSpellbook() }, icon(I.book)),
+    );
+    c.onChange(() => this.render());
+    this.render();
+  }
+
+  render() {
+    this.renderTop();
+    this.renderPlanes();
+    this.renderEnd();
+    this.renderMinimap();
+  }
+
+  private renderTop() {
+    const c = this.c;
+    const p = c.me;
+    if (!p) return;
+    const inc = playerIncome(c.state, p);
+    const netGold = inc.gold - inc.upkeepGold;
+    const netMana = inc.mana - inc.upkeepMana;
+    clear(this.top);
+    const gold = h('div', { class: 'res' }, icon(I.gold, 'ic gold'), h('b', null, Math.floor(p.gold)), h('span', { class: `delta ${netGold >= 0 ? 'good' : 'bad'}` }, signed(netGold)));
+    tip(gold, () => `<div class="tt-title">Gold</div>Income <b>${inc.gold.toFixed(1)}</b><br>Upkeep <b>−${inc.upkeepGold.toFixed(0)}</b><br>Tax rate: <b>${TAX_RATES[p.taxRate].name}</b> (click to change)`);
+    gold.style.cursor = 'pointer';
+    gold.addEventListener('click', () => c.setTax((p.taxRate + 1) % 4));
+    const mana = h('div', { class: 'res' }, icon(I.mana, 'ic mana'), h('b', null, Math.floor(p.mana)), h('span', { class: `delta ${netMana >= 0 ? 'good' : 'bad'}` }, signed(netMana)));
+    tip(mana, () => `<div class="tt-title">Mana</div>Income <b>${inc.mana.toFixed(1)}</b><br>Summon upkeep <b>−${inc.upkeepMana.toFixed(0)}</b>`);
+    const castingEl = h('div', { class: 'res' }, icon(I.cast, 'ic mana'), h('b', null, `${Math.floor(p.castingLeft)}`), h('span', { class: 'delta muted' }, `/${p.castingSkill}`));
+    tip(castingEl, '<div class="tt-title">Casting skill</div>The most mana you can channel into spells this turn. Grows with Arcane Spires and time.');
+    const r = p.researching ? SPELLS[p.researching] : null;
+    const pct = r ? Math.min(100, (p.research / r.research) * 100) : 0;
+    const research = h(
+      'div',
+      { class: 'res', style: { cursor: 'pointer' }, onclick: () => this.onResearch() },
+      icon(I.lore, 'ic lore'),
+      h('div', { class: 'research' }, h('span', null, r ? r.name : h('span', { class: 'warn' }, 'Choose research'), h('span', { class: 'muted' }, `  +${inc.lore.toFixed(0)}`)), h('div', { class: 'bar' }, h('i', { style: { width: `${pct}%` } }))),
+    );
+    tip(research, () => (r ? `<div class="tt-title">${r.name}</div>${r.desc}<br><br>${Math.floor(p.research)} / ${r.research} lore` : 'No research selected — lore is banked.'));
+    const turnsToTide = c.state.nextTide - c.state.turn;
+    const turn = h('div', { class: 'res' }, icon(I.turn), h('b', null, `Turn ${c.state.turn}`));
+    const tide = h('div', { class: 'res' }, icon(I.seam, 'ic lore'), h('span', { class: turnsToTide <= 2 ? 'warn' : 'muted' }, `Tide in ${turnsToTide}`));
+    tip(tide, `<div class="tt-title">Weave Tide</div>Every ${TIDE_INTERVAL} turns the Loom shudders: wandering Seams close and new ones tear open elsewhere. Closing Seams flicker pink.`);
+    this.top.append(gold, h('div', { class: 'sep' }), mana, castingEl, h('div', { class: 'sep' }), research, h('div', { class: 'sep' }), turn, tide);
+  }
+
+  private renderPlanes() {
+    const c = this.c;
+    clear(this.planes);
+    for (const pl of PLANE_IDS) {
+      const def = PLANES[pl];
+      const armies = armiesOf(c.state, c.human).filter((a) => a.plane === pl).length;
+      const cities = citiesOf(c.state, c.human).filter((x) => x.plane === pl).length;
+      const btn = h(
+        'button',
+        { class: `plane-tab ${c.view.current === pl ? 'active' : ''}`, onclick: () => c.switchPlane(pl) },
+        h('span', { class: 'swatch', style: { background: PLANE_SWATCH[pl] } }),
+        h('span', { class: 'col', style: { gap: '1px' } }, h('span', { class: 'nm' }, def.name.replace('The ', '')), h('span', { class: 'sub' }, armies || cities ? `${cities} cities · ${armies} armies` : def.epithet)),
+        h('span', { class: 'key' }, String(pl + 1)),
+      );
+      tip(btn, `<div class="tt-title">${def.name}</div>${def.description}`);
+      this.planes.appendChild(btn);
+    }
+  }
+
+  private renderEnd() {
+    const c = this.c;
+    clear(this.end);
+    const idle = c.idleArmies();
+    if (c.myTurn && idle > 0) {
+      this.end.appendChild(h('button', { class: 'btn hint panel', onclick: () => c.nextArmy() }, icon(I.next), `${idle} army${idle > 1 ? ' groups' : ''} awaiting orders (Tab)`));
+    }
+    const btn = h(
+      'button',
+      { class: `turn-btn ${c.myTurn ? '' : 'waiting'}`, onclick: () => void c.endTurn(), title: 'End turn (Enter)' },
+      h('span', { class: 't1' }, c.myTurn ? 'End Turn' : 'Waiting'),
+      h('span', { class: 't2' }, `Turn ${c.state.turn}`),
+    );
+    this.end.appendChild(btn);
+  }
+
+  private renderMinimap() {
+    const c = this.c;
+    const s = c.state;
+    const cv = this.miniCanvas;
+    const ctx = cv.getContext('2d')!;
+    const grid = gridOf(s);
+    const plane = c.view.current;
+    const p = c.me;
+    const W = cv.width;
+    const H = cv.height;
+    const sx = W / (s.width + 0.5);
+    const sy = H / s.height;
+    ctx.fillStyle = '#07060a';
+    ctx.fillRect(0, 0, W, H);
+    const terr = s.planes[plane].terrain;
+    for (let t = 0; t < grid.size; t++) {
+      const exp = c.view.revealMap || p.explored[plane][t];
+      if (!exp) continue;
+      const col = grid.col(t);
+      const row = grid.row(t);
+      const vis = c.view.revealMap || p.visible[plane][t];
+      const base = TERRAIN[terr[t]].color;
+      const r = (base >> 16) & 255;
+      const g = (base >> 8) & 255;
+      const b = base & 255;
+      const k = vis ? 1 : 0.55;
+      ctx.fillStyle = `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`;
+      ctx.fillRect((col + (row & 1) * 0.5) * sx, row * sy, sx + 0.6, sy + 0.6);
+    }
+    for (const city of Object.values(s.cities)) {
+      if (city.plane !== plane || !(c.view.revealMap || p.explored[plane][city.tile])) continue;
+      const col = grid.col(city.tile);
+      const row = grid.row(city.tile);
+      ctx.fillStyle = city.owner === -1 ? '#aaa' : hex(s.players[city.owner].color);
+      ctx.strokeStyle = '#000';
+      ctx.fillRect((col + (row & 1) * 0.5) * sx - 2, row * sy - 2, 6, 6);
+      ctx.strokeRect((col + (row & 1) * 0.5) * sx - 2, row * sy - 2, 6, 6);
+    }
+    for (const a of Object.values(s.armies)) {
+      if (a.plane !== plane) continue;
+      if (a.owner !== c.human && !(c.view.revealMap || p.visible[plane][a.tile])) continue;
+      if (a.guard && a.owner === -1) continue;
+      const col = grid.col(a.tile);
+      const row = grid.row(a.tile);
+      ctx.fillStyle = a.owner === -1 ? '#ccc' : hex(s.players[a.owner].color);
+      ctx.beginPath();
+      ctx.arc((col + (row & 1) * 0.5) * sx + sx / 2, row * sy + sy / 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const seam of s.seams) {
+      if (!seam.planes.includes(plane) || !(c.view.revealMap || p.explored[plane][seam.tile])) continue;
+      const col = grid.col(seam.tile);
+      const row = grid.row(seam.tile);
+      ctx.strokeStyle = seam.closing ? '#ff7ab0' : '#c89aff';
+      ctx.beginPath();
+      ctx.arc((col + (row & 1) * 0.5) * sx + sx / 2, row * sy + sy / 2, 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // camera rectangle
+    const tgt = c.engine.rig.target;
+    const cx = (tgt.x / grid.worldWidth()) * W;
+    const cz = (tgt.z / grid.worldHeight()) * H;
+    const vw = (c.engine.rig.distance / grid.worldWidth()) * W * 1.3;
+    const vh = (c.engine.rig.distance / grid.worldHeight()) * H * 0.75;
+    ctx.strokeStyle = 'rgba(246,220,156,.85)';
+    ctx.strokeRect(cx - vw / 2, cz - vh * 0.9, vw, vh);
+  }
+
+  private miniClick(e: MouseEvent) {
+    const r = this.miniCanvas.getBoundingClientRect();
+    const grid = gridOf(this.c.state);
+    const x = ((e.clientX - r.left) / r.width) * grid.worldWidth();
+    const z = ((e.clientY - r.top) / r.height) * grid.worldHeight();
+    this.c.engine.rig.panTo(x, z + 2);
+  }
+
+  tickMinimap() {
+    this.renderMinimap();
+  }
+
+  notify(ev: GameEvent) {
+    if (!ev.text) return;
+    const cls = ['city-lost', 'unbound', 'eliminated', 'revolt', 'desertion'].includes(ev.kind)
+      ? 'bad'
+      : ['city-captured', 'city-founded', 'victory', 'site'].includes(ev.kind)
+        ? 'good'
+        : ['research', 'spell', 'tide', 'tide-warning', 'reformed'].includes(ev.kind)
+          ? 'magic'
+          : '';
+    const n = h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, `Turn ${ev.turn}`), ev.text);
+    n.addEventListener('click', () => {
+      if (ev.plane != null && ev.tile != null) {
+        this.c.focus(ev.plane, ev.tile);
+        if (ev.plane !== this.c.view.current) this.c.switchPlane(ev.plane);
+      }
+      n.remove();
+    });
+    this.notes.prepend(n);
+    while (this.notes.children.length > 6) this.notes.lastChild?.remove();
+    setTimeout(() => n.remove(), 9000);
+  }
+
+  banner(text: string) {
+    if (!text) return;
+    const b = h('div', { class: 'banner-msg' }, text);
+    this.bannerHost.appendChild(b);
+    setTimeout(() => b.remove(), 2300);
+  }
+
+  aiStatus(text: string | null) {
+    this.status.style.display = text ? '' : 'none';
+    this.status.textContent = text ?? '';
+  }
+
+  destroy() {
+    this.root.remove();
+  }
+}

@@ -67,19 +67,37 @@ export class MapView {
   private labels = new Map<string, HTMLElement>();
   private state: GameState;
   private bob = 0;
+  private unhook: () => void;
 
   constructor(private engine: Engine, state: GameState, viewer: number, labelLayer: HTMLElement) {
     this.state = state;
     this.viewer = viewer;
     this.labelLayer = labelLayer;
     for (const p of PLANE_IDS) this.planes.push(this.buildPlane(state, p));
-    engine.onFrame((dt, t) => this.frame(dt, t));
+    this.unhook = engine.onFrame((dt, t) => this.frame(dt, t));
+  }
+
+  /** Release GPU resources and DOM labels. */
+  dispose() {
+    this.unhook();
+    for (const el of this.labels.values()) el.remove();
+    this.labels.clear();
+    const geos = new Set<THREE.BufferGeometry>();
+    for (const ps of this.planes) {
+      ps.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.geometry) geos.add(m.geometry);
+      });
+      ps.u.fogTex.value.dispose();
+      ps.u.overlayTex.value.dispose();
+    }
+    for (const g of geos) g.dispose();
   }
 
   private buildPlane(state: GameState, plane: PlaneId): PlaneScene {
     const scene = new THREE.Scene();
     const field = buildField(state, plane);
-    const unexplored = [0x0b1220, 0x050303, 0x07051a][plane];
+    const unexplored = [0x1a2234, 0x140c0a, 0x150f30][plane];
     const glow = [0x000000, 0xff5a10, 0x9a7aff][plane];
     const u = makeWorldUniforms(state.width, state.height, unexplored, glow);
     const terrain = buildTerrainMesh(field, u);
@@ -402,6 +420,10 @@ export class MapView {
 
   private frame(dt: number, t: number) {
     const ps = this.planes[this.current];
+    if (this.engine.scene !== ps.scene) {
+      for (const el of this.labels.values()) el.style.display = 'none';
+      return;
+    }
     ps.u.time.value = t;
     // shadow follows the camera target
     const tgt = this.engine.rig.target;

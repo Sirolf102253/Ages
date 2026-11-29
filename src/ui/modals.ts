@@ -1,0 +1,213 @@
+/** Modal dialogs: research, spellbook, battle prompt & result, game menu. */
+import { SPELLS, THREAD_INFO, threadRequirement, type SpellDef } from '../core/data/spells';
+import { PLANES } from '../core/data/terrain';
+import { unitDef } from '../core/data/units';
+import { researchProblem, strategicCastProblem } from '../core/actions';
+import { armyPower } from '../core/ai/strategic';
+import { estimateOdds } from '../core/combat/battleAI';
+import { describeEngagement, type BattleOutcome, type Engagement } from '../core/engagement';
+import { ownerName, unitName } from '../core/state';
+import type { GameState } from '../core/types';
+import { NEUTRAL } from '../core/types';
+import { portrait } from '../render/portraits';
+import { h, hex, icon } from './dom';
+import { I } from './icons';
+
+export interface ModalHandle {
+  close(): void;
+  el: HTMLElement;
+}
+
+export function openModal(title: string, body: HTMLElement | string, buttons: { label: string; primary?: boolean; danger?: boolean; onClick?: () => void | boolean }[] = [], opts: { width?: string; onClose?: () => void; closable?: boolean } = {}): ModalHandle {
+  const back = h('div', { class: 'modal-back' });
+  const close = () => {
+    back.remove();
+    document.removeEventListener('keydown', onKey, true);
+    opts.onClose?.();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && opts.closable !== false) {
+      e.stopPropagation();
+      close();
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
+  const bodyEl = typeof body === 'string' ? h('div', { html: body }) : body;
+  const modal = h(
+    'div',
+    { class: 'modal panel', style: opts.width ? { width: opts.width } : undefined },
+    h('div', { class: 'mhead' }, h('span', { class: 'title' }, title), h('span', { class: 'spacer' }), opts.closable === false ? null : h('button', { class: 'btn icon', onclick: close }, icon(I.close))),
+    h('div', { class: 'mbody scroll' }, bodyEl),
+    buttons.length
+      ? h(
+          'div',
+          { class: 'mfoot' },
+          buttons.map((b) =>
+            h('button', {
+              class: `btn ${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}`,
+              onclick: () => {
+                const keep = b.onClick?.();
+                if (keep !== true) close();
+              },
+            }, b.label),
+          ),
+        )
+      : null,
+  );
+  back.appendChild(modal);
+  back.addEventListener('mousedown', (e) => {
+    if (e.target === back && opts.closable !== false) close();
+  });
+  document.getElementById('ui')!.appendChild(back);
+  return { close, el: modal };
+}
+
+function orb(thread: string): HTMLElement {
+  const c = hex(THREAD_INFO[thread as keyof typeof THREAD_INFO].color);
+  return h('span', { class: 'orb', style: { background: `radial-gradient(circle at 35% 30%, #fff8, ${c} 45%, #0008)`, color: c } });
+}
+
+function spellRow(s: SpellDef, extra: HTMLElement | string | null, cls: string, onClick?: () => void): HTMLElement {
+  return h(
+    'div',
+    { class: `spell ${cls}`, onclick: onClick },
+    orb(s.thread),
+    h('div', { class: 'col', style: { gap: '2px', flex: '1' } }, h('div', { class: 'row' }, h('span', { class: 'nm' }, s.name), h('span', { class: 'spacer' }), h('span', { class: 'tag' }, `${THREAD_INFO[s.thread].name} ${'I'.repeat(s.tier)}`)), h('span', { class: 'ds' }, s.desc), extra),
+  );
+}
+
+export function researchModal(state: GameState, pid: number, onPick: (id: string) => void) {
+  const p = state.players[pid];
+  const body = h('div', { class: 'col', style: { gap: '10px' } });
+  body.appendChild(h('div', { class: 'muted' }, `Banked lore: ${Math.floor(p.research)}. Thread affinities: ${Object.entries(p.threads).filter(([k, v]) => v > 0 && k !== 'weave').map(([k, v]) => `${THREAD_INFO[k as keyof typeof THREAD_INFO].name} ${v}`).join(', ') || 'none'}.`));
+  const grid = h('div', { class: 'spellgrid' });
+  const all = Object.values(SPELLS).filter((s) => !p.knownSpells.includes(s.id)).sort((a, b) => a.research - b.research);
+  let m: ModalHandle | null = null;
+  for (const s of all) {
+    const prob = researchProblem(state, pid, s.id);
+    const extra = h('span', { class: 'muted', style: { fontSize: '11px' } }, prob ? prob : `${s.research} lore · ${s.mana} mana · ${s.kind}`);
+    grid.appendChild(spellRow(s, extra, `${prob ? 'disabled' : ''} ${p.researching === s.id ? 'current' : ''}`, () => {
+      if (prob) return;
+      onPick(s.id);
+      m?.close();
+    }));
+  }
+  body.appendChild(grid);
+  body.appendChild(h('div', { class: 'sect-title' }, 'Known spells'));
+  const known = h('div', { class: 'blist' });
+  for (const id of p.knownSpells) known.appendChild(h('span', { class: 'tag' }, SPELLS[id].name));
+  body.appendChild(known);
+  m = openModal('Research', body, [], { width: '780px' });
+  void threadRequirement;
+}
+
+export function spellbookModal(state: GameState, pid: number, onCast: (id: string) => void) {
+  const p = state.players[pid];
+  const body = h('div', { class: 'col', style: { gap: '10px' } });
+  body.appendChild(h('div', { class: 'muted' }, `Mana ${Math.floor(p.mana)} · casting skill left this turn ${p.castingLeft}/${p.castingSkill}. Combat spells are cast from the battle screen when your Ascendant fights.`));
+  const grid = h('div', { class: 'spellgrid' });
+  let m: ModalHandle | null = null;
+  const spells = p.knownSpells.map((id) => SPELLS[id]).sort((a, b) => (a.kind === b.kind ? a.mana - b.mana : a.kind === 'strategic' ? -1 : 1));
+  for (const s of spells) {
+    const strategic = s.kind === 'strategic';
+    let problem: string | null = null;
+    if (strategic) {
+      problem = strategicCastProblem(state, pid, s.id, {});
+      if (problem && /Choose|Target|destination/i.test(problem)) problem = null;
+    } else problem = 'Combat spell';
+    const extra = h('span', { class: 'muted', style: { fontSize: '11px' } }, `${s.mana} mana${problem ? ' · ' + problem : ' · click to cast'}`);
+    grid.appendChild(spellRow(s, extra, problem ? 'disabled' : '', () => {
+      if (problem) return;
+      onCast(s.id);
+      m?.close();
+    }));
+  }
+  body.appendChild(grid);
+  m = openModal('Spellbook', body, [], { width: '780px' });
+}
+
+function armyStrip(state: GameState, unitIds: number[]): HTMLElement {
+  const row = h('div', { class: 'units' });
+  for (const id of unitIds) {
+    const u = state.units[id];
+    if (!u) continue;
+    const owner = state.players[u.owner]?.color ?? 0x999999;
+    row.appendChild(h('div', { class: 'ucard', style: { width: '64px' } }, h('img', { src: portrait(u.def, owner, u.race) }), h('div', { class: 'nm' }, unitName(u)), h('div', { class: 'bar' }, h('i', { style: { width: `${(u.hp / unitDef(u.def).hp) * 100}%` } }))));
+  }
+  return row;
+}
+
+export function battlePromptModal(state: GameState, e: Engagement, humanIsAttacker: boolean): Promise<'fight' | 'auto' | 'cancel'> {
+  return new Promise((resolve) => {
+    const att = state.armies[e.attackerArmyId];
+    const def = e.defenderArmyId != null ? state.armies[e.defenderArmyId] : undefined;
+    const ap = att ? armyPower(state, att) : 0;
+    const dp = def ? armyPower(state, def) : 0;
+    const odds = estimateOdds(ap, dp);
+    const where = describeEngagement(state, e);
+    const body = h(
+      'div',
+      { class: 'col', style: { gap: '12px' } },
+      h('div', null, humanIsAttacker ? `Your army attacks ${where}.` : `${ownerName(state, e.attacker)} attacks your forces${e.cityId != null ? ' at ' + state.cities[e.cityId].name : ''}!`, ' ', h('span', { class: 'muted' }, `(${PLANES[e.plane].name})`)),
+      h('div', { class: 'sect-title' }, `Attacker — ${ownerName(state, e.attacker)} · strength ${ap.toFixed(0)}`),
+      armyStrip(state, att?.units ?? []),
+      h('div', { class: 'sect-title' }, `Defender — ${ownerName(state, e.defender)} · strength ${dp.toFixed(0)}`),
+      armyStrip(state, def?.units ?? []),
+      h('div', null, 'Estimated odds for the attacker: ', h('b', { class: odds > 0.65 ? 'good' : odds < 0.35 ? 'bad' : 'warn' }, `${Math.round(odds * 100)}%`)),
+    );
+    let done = false;
+    const finish = (r: 'fight' | 'auto' | 'cancel') => {
+      if (done) return;
+      done = true;
+      resolve(r);
+    };
+    const buttons = [
+      { label: '⚔ Fight', primary: true, onClick: () => finish('fight') },
+      { label: 'Auto-resolve', onClick: () => finish('auto') },
+    ];
+    if (humanIsAttacker) buttons.push({ label: 'Cancel', onClick: () => finish('cancel') });
+    openModal(humanIsAttacker ? 'Battle' : 'You are attacked!', body, buttons, { width: '640px', closable: humanIsAttacker, onClose: () => finish(humanIsAttacker ? 'cancel' : 'auto') });
+  });
+}
+
+export function battleResultModal(state: GameState, e: Engagement, o: BattleOutcome, human: number): Promise<{ raze: boolean }> {
+  return new Promise((resolve) => {
+    const humanAtt = e.attacker === human;
+    const won = humanAtt ? o.attackerWon : !o.attackerWon;
+    const lost: string[] = [];
+    const killed: string[] = [];
+    for (const [id, hp] of Object.entries(o.hp)) {
+      if (hp > 0) continue;
+      const u = state.units[Number(id)];
+      if (!u) continue;
+      (u.owner === human ? lost : killed).push(unitName(u));
+    }
+    const city = e.cityId != null ? state.cities[e.cityId] : undefined;
+    const body = h(
+      'div',
+      { class: 'col', style: { gap: '8px' } },
+      h('div', { class: 'title', style: { fontSize: '22px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? 'Victory' : 'Defeat'),
+      o.retreated ? h('div', { class: 'muted' }, `The ${o.retreated} retreated.`) : null,
+      h('div', null, h('b', null, 'Your losses: '), lost.length ? lost.join(', ') : 'none'),
+      h('div', null, h('b', null, 'Enemy losses: '), killed.length ? killed.join(', ') : 'none'),
+      h('div', { class: 'muted' }, `${o.rounds} rounds. Survivors gain experience.`),
+    );
+    const buttons: { label: string; primary?: boolean; danger?: boolean; onClick?: () => void }[] = [];
+    if (won && humanAtt && city && city.owner !== human) {
+      body.appendChild(h('div', null, `${city.name} lies open before you. Occupy it, or raze it to the ground?`));
+      buttons.push({ label: `Occupy ${city.name}`, primary: true, onClick: () => resolve({ raze: false }) });
+      buttons.push({ label: 'Raze', danger: true, onClick: () => resolve({ raze: true }) });
+    } else buttons.push({ label: 'Continue', primary: true, onClick: () => resolve({ raze: false }) });
+    openModal('Battle Report', body, buttons, { width: '520px', closable: false });
+    void NEUTRAL;
+  });
+}
+
+export function confirmModal(title: string, text: string, ok = 'OK'): Promise<boolean> {
+  return new Promise((resolve) => {
+    openModal(title, h('div', null, text), [
+      { label: ok, primary: true, onClick: () => resolve(true) },
+      { label: 'Cancel', onClick: () => resolve(false) },
+    ], { onClose: () => resolve(false) });
+  });
+}

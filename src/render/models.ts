@@ -181,9 +181,16 @@ function quadruped(c: FigureCtx, s: number, kind: 'horse' | 'stag' | 'hound' | '
     b.add(G.cyl(0.03 * s, 0.05 * s, 0.22 * s, 5), bodyMat, 0, legH + 0.16 * s, neckZ + 0.03 * s, 0.6);
     b.add(G.box(0.07 * s, 0.06 * s, 0.13 * s), bodyMat, 0, legH + 0.26 * s, neckZ + 0.12 * s);
     b.add(G.cone(0.04 * s, 0.3 * s, 5), bodyMat, 0, legH + 0.04 * s, -0.27 * s, -1.9);
+  } else if (kind === 'hound' || kind === 'beast') {
+    // low, forward-thrust head with ears and a bushy tail
+    b.add(G.box(0.07 * s, 0.08 * s, 0.08 * s), bodyMat, 0, legH + 0.1 * s, neckZ + 0.02 * s, 0.9);
+    b.add(G.box(0.08 * s, 0.07 * s, 0.09 * s), bodyMat, 0, legH + 0.12 * s, neckZ + 0.08 * s);
+    b.add(G.box(0.045 * s, 0.04 * s, 0.07 * s), bodyMat, 0, legH + 0.1 * s, neckZ + 0.15 * s);
+    for (const side of [-1, 1]) b.add(G.cone(0.018 * s, 0.05 * s, 4), bodyMat, side * 0.025 * s, legH + 0.18 * s, neckZ + 0.06 * s);
+    b.add(G.cone(0.035 * s, 0.16 * s, 5), accent, 0, legH + 0.08 * s, -0.17 * s * long, -2.2);
   } else {
     b.add(G.box(0.06 * s, 0.13 * s, 0.07 * s), bodyMat, 0, legH + 0.14 * s, neckZ, 0.5);
-    b.add(G.box(0.06 * s, 0.06 * s, kind === 'hound' || kind === 'beast' ? 0.11 * s : 0.12 * s), bodyMat, 0, legH + 0.2 * s, neckZ + 0.06 * s);
+    b.add(G.box(0.06 * s, 0.06 * s, 0.12 * s), bodyMat, 0, legH + 0.2 * s, neckZ + 0.06 * s);
     b.add(G.cone(0.02 * s, 0.12 * s, 4), accent, 0, legH + 0.08 * s, -0.15 * s * long, -2.0);
   }
   if (kind === 'stag' || c.spec.antlers) {

@@ -98,7 +98,8 @@ export function cityYields(state: GameState, city: City): CityYields {
   const prod = baseProd * (1 + sumEffect(city, 'prodPct') / 100) * (1 - u * 0.6);
 
   const taxRate = city.owner === NEUTRAL ? 1 : TAX_RATES[state.players[city.owner].taxRate].gold;
-  const gold = (city.pop * taxRate + tgold + sumEffect(city, 'gold')) * (1 + sumEffect(city, 'goldPct') / 100) * (1 - u * 0.5);
+  const palace = city.isCapital ? 3 : 0;
+  const gold = (city.pop * taxRate + tgold + palace + sumEffect(city, 'gold')) * (1 + sumEffect(city, 'goldPct') / 100) * (1 - u * 0.5);
   const mana = sumEffect(city, 'mana') + tmana * 0.5;
   const lore = 1 + sumEffect(city, 'lore') + (city.isCapital ? 2 : 0);
 

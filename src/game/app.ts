@@ -1,0 +1,314 @@
+/**
+ * Application shell: main menu with a living world behind it, starting and
+ * ending game sessions, input bindings and the in-game menu.
+ */
+import { createGame, PLAYER_COLORS, type NewGameOptions } from '../core/mapgen';
+import type { PlaneId } from '../core/data/terrain';
+import type { GameState } from '../core/types';
+import { armyOfUnit } from '../core/state';
+import { Engine, type Quality } from '../render/engine';
+import { MapView } from '../render/mapView';
+import { Hud } from '../ui/hud';
+import { ArmyPanel, CityPanel } from '../ui/panels';
+import { battlePromptModal, battleResultModal, openModal, researchModal, spellbookModal } from '../ui/modals';
+import { loadModal, mainMenu, settingsModal, type MenuHooks } from '../ui/menu';
+import { h } from '../ui/dom';
+import { Controller } from './controller';
+import { BattleController } from './battleController';
+import { exportSave, saveGame } from './saves';
+
+function storedQuality(): Quality {
+  try {
+    const q = localStorage.getItem('ages.quality');
+    if (q === 'low' || q === 'medium' || q === 'high') return q;
+  } catch {
+    /* ignore */
+  }
+  return 'medium';
+}
+
+interface Session {
+  controller: Controller;
+  hud: Hud;
+  dispose: () => void;
+}
+
+export class App {
+  readonly engine: Engine;
+  private ui = document.getElementById('ui')!;
+  private labels = document.getElementById('labels')!;
+  private closeMenu: (() => void) | null = null;
+  private session: Session | null = null;
+  private hooks: MenuHooks;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.engine = new Engine(canvas, storedQuality());
+    this.hooks = {
+      newGame: (o) => this.newGame(o),
+      load: (s) => this.startSession(s),
+      quality: () => this.engine.quality,
+      setQuality: (q) => {
+        this.engine.setQuality(q);
+        try {
+          localStorage.setItem('ages.quality', q);
+        } catch {
+          /* ignore */
+        }
+      },
+    };
+    this.engine.start();
+  }
+
+  // ───────────────────────── menu ─────────────────────────
+
+  showMenu() {
+    this.endSession();
+    const seed = 1000 + Math.floor(Math.random() * 9000);
+    const demo = createGame({
+      seed,
+      width: 36,
+      height: 24,
+      players: [
+        { name: 'A', race: 'aldermen', isAI: true, color: PLAYER_COLORS[0], threads: {} },
+        { name: 'B', race: 'lumari', isAI: true, color: PLAYER_COLORS[1], threads: {} },
+        { name: 'C', race: 'forgebound', isAI: true, color: PLAYER_COLORS[2], threads: {} },
+      ],
+    });
+    const view = new MapView(this.engine, demo, 0, this.labels);
+    view.revealMap = true;
+    view.updateFog();
+    view.sync();
+    const plane = (Math.floor(Math.random() * 3) as PlaneId);
+    view.showPlane(plane);
+    const cap = Object.values(demo.cities).find((c) => c.plane === plane && c.owner >= 0) ?? Object.values(demo.cities)[0];
+    view.centerOn(cap.plane, cap.tile, true);
+    this.engine.rig.distance = this.engine.rig.goalDistance = 15;
+    let t = 0;
+    const start = this.engine.rig.goal.clone();
+    const drift = this.engine.onFrame((dt) => {
+      t += dt;
+      this.engine.rig.goal.set(start.x + Math.sin(t * 0.05) * 6 - 4, 0, start.z + Math.cos(t * 0.04) * 3);
+    });
+    const close = mainMenu(this.ui, this.hooks);
+    this.closeMenu = () => {
+      close();
+      drift();
+      view.dispose();
+    };
+  }
+
+  private newGame(o: NewGameOptions) {
+    const state = createGame(o);
+    this.startSession(state);
+  }
+
+  // ───────────────────────── session ─────────────────────────
+
+  startSession(state: GameState) {
+    this.closeMenu?.();
+    this.closeMenu = null;
+    this.endSession();
+    const c = new Controller(this.engine, state, this.labels);
+    const hud = new Hud(c, this.ui);
+    const army = new ArmyPanel(c, this.ui);
+    const city = new CityPanel(c, this.ui);
+    c.battles = new BattleController(this.engine, this.ui, this.labels, () => {
+      c.view.showPlane(c.view.current);
+      c.changed();
+    });
+    c.prompter = {
+      battlePrompt: (s, e, att) => battlePromptModal(s, e, att),
+      battleResult: (s, e, o, hm) => battleResultModal(s, e, o, hm),
+      notify: (ev) => hud.notify(ev),
+      banner: (t) => hud.banner(t),
+      aiStatus: (t) => hud.aiStatus(t),
+      gameOver: (s, hm) => this.gameOver(s, hm),
+    };
+    hud.onMenu = () => this.gameMenu();
+    hud.onResearch = () => researchModal(c.state, c.human, (id) => c.setResearch(id));
+    hud.onSpellbook = () => spellbookModal(c.state, c.human, (id) => c.beginCast(id));
+    const unbind = this.bindInput(c, hud);
+    const miniTimer = setInterval(() => hud.tickMinimap(), 250);
+    this.session = {
+      controller: c,
+      hud,
+      dispose: () => {
+        unbind();
+        clearInterval(miniTimer);
+        hud.destroy();
+        army.el.remove();
+        city.el.remove();
+        c.view.dispose();
+        document.querySelectorAll('.modal-back').forEach((m) => m.remove());
+      },
+    };
+    c.start();
+    if (state.turn === 1 && state.currentPlayer === c.human && !c.me.researching) {
+      setTimeout(() => {
+        hud.banner(`${c.me.name} ${c.me.title} rises`);
+        this.welcome(c);
+      }, 300);
+    }
+  }
+
+  private endSession() {
+    this.session?.dispose();
+    this.session = null;
+  }
+
+  private welcome(c: Controller) {
+    const body = h(
+      'div',
+      { class: 'col', style: { gap: '8px' } },
+      h('p', { style: { margin: '0' } }, 'The Loom lies in tatters. Three planes drift past one another, joined only where Seams tear the fabric thin. You are an Ascendant — a mortal who can pull the threads of the world.'),
+      h('p', { style: { margin: '0' } }, 'Grow your cities, raise armies, claim wellsprings and ruins, and cross the Seams to strike at rival Ascendants on other planes. Every 12 turns a Weave Tide shifts the wandering Seams.'),
+      h('p', { class: 'muted', style: { margin: '0' } }, 'Start by choosing a spell to research, send your Settlers to found a second city, and lead your Ascendant’s host to plunder nearby ruins.'),
+    );
+    openModal('The Unwoven Realms', body, [
+      { label: 'Choose research', primary: true, onClick: () => { setTimeout(() => researchModal(c.state, c.human, (id) => c.setResearch(id)), 50); } },
+      { label: 'Close' },
+    ], { width: '560px' });
+  }
+
+  private gameMenu() {
+    const c = this.session?.controller;
+    if (!c) return;
+    const m = openModal('Menu', h('div', { class: 'col', style: { gap: '8px', minWidth: '300px' } },
+      h('button', { class: 'btn', onclick: () => { const err = saveGame(c.state, 'quick'); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Quick save'),
+      h('button', { class: 'btn', onclick: () => { const err = saveGame(c.state, `s${Date.now()}`); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Save as new slot'),
+      h('button', { class: 'btn', onclick: () => exportSave(c.state) }, 'Export save file'),
+      h('button', { class: 'btn', onclick: () => { m.close(); loadModal((s) => this.startSession(s)); } }, 'Load game'),
+      h('button', { class: 'btn', onclick: () => { m.close(); settingsModal(this.hooks); } }, 'Settings'),
+      h('button', { class: 'btn danger', onclick: () => { m.close(); this.showMenu(); } }, 'Exit to main menu'),
+    ), [{ label: 'Resume', primary: true }], { width: '380px' });
+  }
+
+  private gameOver(state: GameState, human: number) {
+    const won = state.winner === human;
+    const body = h('div', { class: 'col', style: { gap: '10px' } },
+      h('div', { class: 'title', style: { fontSize: '28px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? 'The Loom is Yours' : 'Unwoven'),
+      h('div', null, won ? 'Every rival Ascendant has been cast out. The planes bend to your pattern.' : 'Your threads are cut. Another will stitch the world together.'),
+      h('div', { class: 'muted' }, `Turn ${state.turn}`),
+    );
+    openModal(won ? 'Victory' : 'Defeat', body, [
+      { label: 'Main menu', primary: true, onClick: () => this.showMenu() },
+      { label: 'Keep watching' },
+    ], { width: '480px' });
+  }
+
+  // ───────────────────────── input ─────────────────────────
+
+  private bindInput(c: Controller, hud: Hud): () => void {
+    const canvas = this.engine.canvas;
+    const keys = new Set<string>();
+    let down: { x: number; y: number; moved: boolean; button: number } | null = null;
+    const inBattle = () => document.body.classList.contains('in-battle');
+    const modalOpen = () => !!document.querySelector('.modal-back');
+
+    const onDown = (e: MouseEvent) => {
+      if (inBattle()) return;
+      down = { x: e.clientX, y: e.clientY, moved: false, button: e.button };
+    };
+    const onMove = (e: MouseEvent) => {
+      if (inBattle()) return;
+      if (down && down.button === 0 && (e.buttons & 1)) {
+        const dx = e.clientX - down.x;
+        const dy = e.clientY - down.y;
+        if (down.moved || Math.abs(dx) + Math.abs(dy) > 5) {
+          const k = this.engine.rig.distance / 600;
+          this.engine.rig.panBy(-dx * k, -dy * k * 1.3);
+          down.x = e.clientX;
+          down.y = e.clientY;
+          down.moved = true;
+        }
+        return;
+      }
+      c.setHover(c.view.pickTile(e.clientX, e.clientY));
+    };
+    const onUp = (e: MouseEvent) => {
+      if (inBattle() || !down) return;
+      const wasDrag = down.moved;
+      const btn = down.button;
+      down = null;
+      if (wasDrag) return;
+      const tile = c.view.pickTile(e.clientX, e.clientY);
+      if (btn === 0) c.clickTile(tile);
+      else if (btn === 2) {
+        if (c.cast) c.cancelCast();
+        else void c.orderTo(tile);
+      }
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (inBattle()) return;
+      e.preventDefault();
+      this.engine.rig.zoomBy(e.deltaY > 0 ? 1.12 : 0.89);
+    };
+    const onCtx = (e: Event) => e.preventDefault();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (inBattle() || modalOpen()) return;
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const k = e.key.toLowerCase();
+      keys.add(k);
+      if (k === '1' || k === '2' || k === '3') c.switchPlane((Number(k) - 1) as PlaneId);
+      else if (k === 'tab') {
+        e.preventDefault();
+        c.nextArmy();
+      } else if (k === 'enter') void c.endTurn();
+      else if (k === 'f') c.foundCity();
+      else if (k === 'z') c.sleep();
+      else if (k === 'r') hud.onResearch();
+      else if (k === 'b') hud.onSpellbook();
+      else if (k === ' ') {
+        e.preventDefault();
+        const a = c.selectedArmy();
+        if (a) c.view.centerOn(a.plane, a.tile);
+        else if (c.me.ascendantId != null) {
+          const asc = armyOfUnit(c.state, c.me.ascendantId);
+          if (asc) c.view.centerOn(asc.plane, asc.tile);
+        }
+      } else if (k === 'escape') {
+        if (c.cast) c.cancelCast();
+        else if (c.sel.armyId != null || c.sel.cityId != null) {
+          c.selectArmy(null);
+        } else this.gameMenu();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+    const panHook = this.engine.onFrame((dt) => {
+      if (inBattle() || modalOpen()) return;
+      const sp = this.engine.rig.distance * 0.9 * dt;
+      let dx = 0;
+      let dz = 0;
+      if (keys.has('w') || keys.has('arrowup')) dz -= sp;
+      if (keys.has('s') || keys.has('arrowdown')) dz += sp;
+      if (keys.has('a') || keys.has('arrowleft')) dx -= sp;
+      if (keys.has('d') || keys.has('arrowright')) dx += sp;
+      if (dx || dz) this.engine.rig.panBy(dx, dz);
+    });
+    const onBlur = () => keys.clear();
+    canvas.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('contextmenu', onCtx);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      canvas.removeEventListener('mousedown', onDown);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('contextmenu', onCtx);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      panHook();
+    };
+  }
+
+  /** Debug/automation access. */
+  get current(): Controller | null {
+    return this.session?.controller ?? null;
+  }
+}

@@ -6,3 +6,5 @@ desktop/out/
 .DS_Store
 .vite/
 coverage/
+desktop/web/
+desktop/package-lock.json
