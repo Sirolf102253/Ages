@@ -43,17 +43,29 @@ const T = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.transl
 export const PropGeo = {
   pine(): THREE.BufferGeometry {
     return mergeGeometries([
-      colored(T(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 5), 0, 0.11, 0), 0x5a3f2a),
-      colored(T(new THREE.ConeGeometry(0.22, 0.42, 7), 0, 0.38, 0), 0x2f5a2a, 0.15),
-      colored(T(new THREE.ConeGeometry(0.16, 0.34, 7), 0, 0.6, 0), 0x3a6a30, 0.15),
+      colored(T(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 5), 0, 0.11, 0), 0x2e241c),
+      colored(jitterGeo(T(new THREE.ConeGeometry(0.22, 0.42, 7), 0, 0.38, 0), 0.04, 2), 0x1e2618, 0.25),
+      colored(jitterGeo(T(new THREE.ConeGeometry(0.16, 0.34, 7), 0, 0.6, 0), 0.03, 3), 0x25301d, 0.25),
     ])!;
   },
   broadleaf(): THREE.BufferGeometry {
     return mergeGeometries([
-      colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.26, 5), 0, 0.13, 0), 0x5a3f2a),
-      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.24, 0), 0, 0.42, 0), 0.08, 4), 0x4f7f34, 0.2),
-      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.16, 0), 0.12, 0.52, 0.05), 0.05, 5), 0x5d8f3a, 0.2),
+      colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.26, 5), 0, 0.13, 0), 0x2e241c),
+      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.24, 0), 0, 0.42, 0), 0.08, 4), 0x343a20, 0.3),
+      colored(jitterGeo(T(new THREE.IcosahedronGeometry(0.16, 0), 0.12, 0.52, 0.05), 0.05, 5), 0x40421f, 0.3),
     ])!;
+  },
+  /** A blasted, leafless tree: a crooked trunk and a few bare limbs. */
+  deadTree(): THREE.BufferGeometry {
+    const bark = 0x2a221c;
+    const parts: THREE.BufferGeometry[] = [colored(T(new THREE.CylinderGeometry(0.022, 0.045, 0.46, 5), 0, 0.23, 0).rotateZ(0.08), bark, 0.2)];
+    for (let i = 0; i < 4; i++) {
+      const len = 0.16 + hash2(i, 41) * 0.12;
+      const limb = new THREE.CylinderGeometry(0.006, 0.016, len, 4).translate(0, len / 2, 0);
+      limb.rotateZ(0.6 + hash2(i, 42) * 0.5).rotateY(i * 1.7 + hash2(i, 43));
+      parts.push(colored(limb.translate(0.02, 0.24 + i * 0.05, 0), bark, 0.2));
+    }
+    return mergeGeometries(parts)!;
   },
   rock(): THREE.BufferGeometry {
     return colored(jitterGeo(new THREE.DodecahedronGeometry(0.16, 0), 0.08, 9).scale(1, 0.7, 1), 0xffffff, 0.25);
@@ -63,7 +75,7 @@ export const PropGeo = {
   },
   mushroom(): THREE.BufferGeometry {
     return mergeGeometries([
-      colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.34, 6), 0, 0.17, 0), 0xd8d0c0),
+      colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.34, 6), 0, 0.17, 0), 0x7a7062),
       colored(T(new THREE.SphereGeometry(0.2, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1), 0, 0.32, 0), 0xffffff),
     ])!;
   },
@@ -170,35 +182,44 @@ interface PropSpec {
 
 const SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
   forest: [
-    { geo: PropGeo.pine, material: 'std', perTile: [3, 5], scale: [0.85, 1.35], tint: [0xffffff, 0xe0f0d0, 0xd0e0b0], castShadow: true },
-    { geo: PropGeo.broadleaf, material: 'std', perTile: [2, 4], scale: [0.8, 1.3], tint: [0xffffff, 0xf0e8c0, 0xd8f0c8], castShadow: true },
+    { geo: PropGeo.pine, material: 'std', perTile: [3, 5], scale: [0.85, 1.35], tint: [0xffffff, 0xd8d8c8, 0xc8ccb8], castShadow: true },
+    { geo: PropGeo.broadleaf, material: 'std', perTile: [2, 4], scale: [0.8, 1.3], tint: [0xffffff, 0xe0d8c0, 0xc8c4a8], castShadow: true },
+    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 1], scale: [0.9, 1.3], tint: [0xffffff], castShadow: true },
   ],
-  grass: [{ geo: PropGeo.broadleaf, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xffffff], castShadow: true }],
-  plains: [{ geo: PropGeo.rock, material: 'std', perTile: [0, 1], scale: [0.6, 1], tint: [0x9a9080] }],
+  grass: [
+    { geo: PropGeo.broadleaf, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xffffff, 0xd8d0b0], castShadow: true },
+    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 1], scale: [0.8, 1.1], tint: [0xffffff], castShadow: true },
+  ],
+  plains: [
+    { geo: PropGeo.rock, material: 'std', perTile: [0, 1], scale: [0.6, 1], tint: [0x6a6458] },
+    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 2], scale: [0.7, 1.2], tint: [0xffffff, 0xc8c0b0], castShadow: true },
+  ],
   hills: [
-    { geo: PropGeo.rock, material: 'std', perTile: [1, 3], scale: [0.8, 1.5], tint: [0x8a8470, 0x7a7466] },
+    { geo: PropGeo.rock, material: 'std', perTile: [1, 3], scale: [0.8, 1.5], tint: [0x625e52, 0x56524a] },
     { geo: PropGeo.pine, material: 'std', perTile: [0, 2], scale: [0.7, 1], tint: [0xffffff], castShadow: true },
   ],
-  mountain: [{ geo: PropGeo.boulder, material: 'std', perTile: [1, 2], scale: [0.7, 1.2], tint: [0x8a857c, 0x7a756e], castShadow: true }],
+  mountain: [{ geo: PropGeo.boulder, material: 'std', perTile: [1, 2], scale: [0.7, 1.2], tint: [0x625e58, 0x56524e], castShadow: true }],
   tundra: [
-    { geo: PropGeo.pine, material: 'std', perTile: [0, 2], scale: [0.7, 1.1], tint: [0xc8d8d0, 0xb0c4c0], castShadow: true },
-    { geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1], tint: [0xd0d8dc] },
+    { geo: PropGeo.pine, material: 'std', perTile: [0, 2], scale: [0.7, 1.1], tint: [0xa8b0aa, 0x949c98], castShadow: true },
+    { geo: PropGeo.deadTree, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0xb0b0aa], castShadow: true },
+    { geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1], tint: [0x8c9294] },
   ],
   swamp: [
-    { geo: PropGeo.reed, material: 'std', perTile: [3, 5], scale: [0.8, 1.2], tint: [0xffffff, 0xd0d8a0] },
-    { geo: PropGeo.broadleaf, material: 'std', perTile: [0, 1], scale: [0.7, 1], tint: [0x9aa070], castShadow: true },
+    { geo: PropGeo.reed, material: 'std', perTile: [3, 5], scale: [0.8, 1.2], tint: [0x8a8a68, 0x6e7050] },
+    { geo: PropGeo.deadTree, material: 'std', perTile: [1, 2], scale: [0.8, 1.3], tint: [0xffffff, 0xb8b0a0], castShadow: true },
   ],
-  desert: [{ geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1.1], tint: [0xd0b080, 0xc0a070] }],
+  desert: [{ geo: PropGeo.rock, material: 'std', perTile: [0, 2], scale: [0.6, 1.1], tint: [0x8a7658, 0x7a6850] }],
   cavern: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.6, 1.2], tint: [0x6a5a50, 0x5a4c44] }],
   fungal: [
-    { geo: PropGeo.mushroom, material: 'glow', perTile: [1, 3], scale: [0.8, 1.8], tint: [0xb070ff, 0x60d0ff, 0xff70c0], emissive: 0.45, castShadow: true },
+    // Sickly bioluminescence: bone, bruise and gangrene rather than candy colours.
+    { geo: PropGeo.mushroom, material: 'glow', perTile: [1, 3], scale: [0.8, 1.8], tint: [0x9a8a62, 0x6e5a80, 0x6a8a5a, 0x8a5a4a], emissive: 0.32, castShadow: true },
   ],
-  crystal: [{ geo: PropGeo.crystal, material: 'glow', perTile: [2, 4], scale: [0.8, 1.5], tint: [0x60c0ff, 0x80e0ff, 0xa080ff], emissive: 0.9 }],
+  crystal: [{ geo: PropGeo.crystal, material: 'glow', perTile: [2, 4], scale: [0.8, 1.5], tint: [0x4a8aa0, 0x6a9aa8, 0x7a6aa0], emissive: 0.75 }],
   bedrock: [{ geo: PropGeo.stalagmite, material: 'std', perTile: [1, 3], scale: [0.8, 1.6], tint: [0xffffff, 0xd0c0b0], castShadow: true }],
   magma: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.5, 0.9], tint: [0x2a1a16] }],
   starglass: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.6, 1.2], tint: [0x4a4a58, 0x5a5048] }],
-  aethergrove: [{ geo: PropGeo.coral, material: 'glow', perTile: [3, 5], scale: [0.8, 1.5], tint: [0x4affc8, 0x8a7aff, 0xff7ab0], emissive: 0.45, castShadow: true }],
-  cloudmoor: [{ geo: PropGeo.cloud, material: 'std', perTile: [1, 3], scale: [0.7, 1.3], tint: [0xffffff, 0xf0e8ff], yOffset: 0.12 }],
+  aethergrove: [{ geo: PropGeo.coral, material: 'glow', perTile: [3, 5], scale: [0.8, 1.5], tint: [0x5aa898, 0x6e64a0, 0x9a6a80], emissive: 0.38, castShadow: true }],
+  cloudmoor: [{ geo: PropGeo.cloud, material: 'std', perTile: [1, 3], scale: [0.7, 1.3], tint: [0xa8a4b0, 0x9894a8], yOffset: 0.12 }],
   shardspire: [{ geo: PropGeo.monolith, material: 'std', perTile: [2, 3], scale: [0.6, 1.2], tint: [0x3a3a46, 0x2e2e38], castShadow: true }],
 };
 

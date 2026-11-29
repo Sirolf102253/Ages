@@ -33,7 +33,7 @@ export function buildWater(field: TerrainField, u: WorldUniforms, step = 0.5): T
   geo.setIndex(idx);
   geo.computeVertexNormals();
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1d5a7a, roughness: 0.08, metalness: 0.05, transparent: true });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1d5a7a, roughness: 0.16, metalness: 0.1, transparent: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -53,14 +53,15 @@ varying float vDepth; varying float vFog; varying vec3 vWorldP;
 ${NOISE_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  vec3 shallow = vec3(0.22, 0.62, 0.66);
-  vec3 deep = vec3(0.04, 0.17, 0.3);
+  // Cold, oily, coal-stained water.
+  vec3 shallow = vec3(0.17, 0.24, 0.21);
+  vec3 deep = vec3(0.025, 0.055, 0.065);
   float d = clamp(vDepth / 0.9, 0.0, 1.0);
   diffuseColor.rgb = mix(shallow, deep, d);
   float n = fbm2(vWorldP.xz * 1.6 + vec2(time * 0.15, time * 0.1));
   float foam = (1.0 - smoothstep(0.0, 0.16, vDepth)) * (0.6 + 0.4 * n);
   foam += smoothstep(0.78, 0.86, n) * 0.25 * (1.0 - d);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.95), clamp(foam, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.6, 0.56), clamp(foam * 0.8, 0.0, 1.0));
   diffuseColor.a = mix(0.62, 0.92, d) + foam * 0.2;
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

@@ -16,12 +16,17 @@ import { Particles } from './particles';
 import { unitDef } from '../core/data/units';
 
 const FIG_SCALE = 2.1;
+// Chalk, blood and bruise: muted tactical markings.
+const REACH = new THREE.Color(0xc8b88a);
+const ATTACK = new THREE.Color(0x8a1a12);
+const SPELL = new THREE.Color(0x7a5a96);
+const HOVER = new THREE.Color(0xe8dcc0);
 const grid = battleGrid();
 
 const LOOK: Record<PlaneId, SceneLook> = {
-  0: { exposure: 1.0, bloomStrength: 0.3, bloomRadius: 0.4, bloomThreshold: 0.88 },
-  1: { exposure: 1.3, bloomStrength: 0.7, bloomRadius: 0.5, bloomThreshold: 0.65 },
-  2: { exposure: 1.1, bloomStrength: 0.6, bloomRadius: 0.55, bloomThreshold: 0.7 },
+  0: { exposure: 1.6, bloomStrength: 0.3, bloomRadius: 0.45, bloomThreshold: 0.85 },
+  1: { exposure: 1.5, bloomStrength: 0.65, bloomRadius: 0.5, bloomThreshold: 0.65 },
+  2: { exposure: 1.4, bloomStrength: 0.6, bloomRadius: 0.55, bloomThreshold: 0.7 },
 };
 
 interface UnitObj {
@@ -58,19 +63,19 @@ export class BattleView {
     this.center.set((c0.x + c1.x) / 2, 0, (c0.z + c1.z) / 2);
 
     // atmosphere
-    const bg = [0xa9aeb2, 0x120706, 0x061418][plane];
+    const bg = [0x45464a, 0x0a0404, 0x040c10][plane];
     this.scene.background = new THREE.Color(bg);
-    this.scene.fog = new THREE.Fog(bg, 30, 70);
-    const sun = new THREE.DirectionalLight([0xffe2b8, 0xff8a5a, 0xf0f4ff][plane], [3.0, 1.6, 2.2][plane]);
-    sun.position.set(-8, 18, 10);
+    this.scene.fog = new THREE.Fog([0x4f4e4a, 0x120605, 0x081619][plane], 24, 62);
+    const sun = new THREE.DirectionalLight([0xe6dccb, 0xd86848, 0xc8d2e0][plane], [3.2, 1.8, 2.2][plane]);
+    sun.position.set(-11, 13, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
     sun.shadow.bias = -0.0005;
-    this.scene.add(sun, new THREE.HemisphereLight([0xc8d4e0, 0xb05a48, 0x8ae8d8][plane], [0x4a4a30, 0x2a1a30, 0x40285a][plane], [1.1, 1.3, 1.0][plane]));
+    this.scene.add(sun, new THREE.HemisphereLight([0x9aa0a6, 0x8a4434, 0x5a9a94][plane], [0x3a3224, 0x1c1018, 0x2c2044][plane], [1.25, 1.4, 1.15][plane]));
 
     // ground around the field
-    const groundCol = new THREE.Color(terr.color).multiplyScalar(plane === 1 ? 0.55 : 0.7);
+    const groundCol = new THREE.Color(terr.color).multiplyScalar(plane === 1 ? 0.7 : 0.85);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: groundCol, roughness: 0.95 }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.21;
@@ -81,7 +86,7 @@ export class BattleView {
     const hexGeo = new THREE.CylinderGeometry(0.97, 1.0, 0.4, 6, 1);
     hexGeo.rotateY(Math.PI / 6);
     hexGeo.translate(0, -0.2, 0);
-    const tileMat = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+    const tileMat = new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true });
     this.tiles = new THREE.InstancedMesh(hexGeo, tileMat, grid.size);
     const m = new THREE.Matrix4();
     for (let i = 0; i < grid.size; i++) {
@@ -90,21 +95,50 @@ export class BattleView {
       const lift = t.kind === 'hazard' ? -0.08 : t.kind === 'water' ? -0.16 : 0;
       m.makeTranslation(w.x, lift + (hash2(i, 3) - 0.5) * 0.04, w.z);
       this.tiles.setMatrixAt(i, m);
-      const base = new THREE.Color(terr.color).lerp(new THREE.Color(terr.color2), hash2(i, 9));
+      // Battle hexes are seen up close with little scenery, so lift the map palette a touch.
+      const base = new THREE.Color(terr.color).lerp(new THREE.Color(terr.color2), hash2(i, 9)).multiplyScalar(plane === 1 ? 1.55 : 1.4);
       if (t.kind === 'rough') base.multiplyScalar(0.85);
       if (t.kind === 'hazard') base.setHex(0xff5a18);
-      if (t.kind === 'water') base.setHex(0x2a6a86).lerp(new THREE.Color(0x1e4f6a), hash2(i, 11));
+      if (t.kind === 'water') base.setHex(0x22302c).lerp(new THREE.Color(0x182422), hash2(i, 11));
       this.tileBase.push(base);
       this.tiles.setColorAt(i, base);
     }
     this.tiles.receiveShadow = true;
     this.scene.add(this.tiles);
-    if (b.tiles.some((t) => t.kind === 'hazard')) {
-      tileMat.emissive = new THREE.Color(0xffffff);
-      tileMat.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(0.0); if (vColor.r > 0.9 && vColor.g < 0.5) totalEmissiveRadiance = vColor.rgb * 1.4;');
-      };
-    } else tileMat.emissive = new THREE.Color(0);
+    const hazard = b.tiles.some((t) => t.kind === 'hazard');
+    tileMat.emissive = new THREE.Color(hazard ? 0xffffff : 0);
+    // Trampled, muddy ground rather than clean board tiles.
+    const mudCol = [0x2e261c, 0x140e0c, 0x2a2a34][plane];
+    tileMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTileP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTileP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vTileP;
+float tH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(tH(i), tH(i + vec2(1, 0)), f.x), mix(tH(i + vec2(0, 1)), tH(i + vec2(1, 1)), f.x), f.y); }`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+{
+  float n1 = tN(vTileP.xz * 1.3), n2 = tN(vTileP.xz * 5.0), n3 = tN(vTileP.xz * 17.0);
+  diffuseColor.rgb *= 0.78 + 0.22 * n2 + 0.12 * n3;
+  float mudM = smoothstep(0.5, 0.8, n1 * 0.7 + n2 * 0.4) * step(vTileP.y, 0.05) * ${plane === 2 ? '0.2' : '0.7'};
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${new THREE.Color(mudCol).toArray().map((x) => x.toFixed(3)).join(', ')}) * (0.8 + 0.4 * n3), mudM);
+  float side = step(vTileP.y, -0.06);
+  diffuseColor.rgb *= 1.0 - 0.35 * side;
+}`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          hazard ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(0.0); if (vColor.r > 0.9 && vColor.g < 0.5) totalEmissiveRadiance = vColor.rgb * 1.4;' : '#include <emissivemap_fragment>',
+        );
+    };
+    tileMat.customProgramCacheKey = () => `battle-tile-${plane}-${hazard}`;
 
     // obstacles
     this.buildObstacles();
@@ -233,10 +267,10 @@ export class BattleView {
     const spell = new Set(opts.spell ?? []);
     for (let i = 0; i < grid.size; i++) {
       tint.copy(this.tileBase[i]);
-      if (reach.has(i)) tint.lerp(new THREE.Color(0x7ac8ff), 0.45);
-      if (attack.has(i)) tint.lerp(new THREE.Color(0xff4a30), 0.55);
-      if (spell.has(i)) tint.lerp(new THREE.Color(0xc9a4ff), 0.55);
-      if (opts.hover === i) tint.lerp(new THREE.Color(0xffffff), 0.25);
+      if (reach.has(i)) tint.lerp(REACH, 0.32);
+      if (attack.has(i)) tint.lerp(ATTACK, 0.55);
+      if (spell.has(i)) tint.lerp(SPELL, 0.5);
+      if (opts.hover === i) tint.lerp(HOVER, 0.25);
       this.tiles.setColorAt(i, tint);
     }
     this.tiles.instanceColor!.needsUpdate = true;

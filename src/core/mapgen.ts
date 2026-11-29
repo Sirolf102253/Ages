@@ -34,7 +34,8 @@ export interface NewGameOptions {
   players: PlayerSetup[];
 }
 
-export const PLAYER_COLORS = [0x3a7bd5, 0xd0402a, 0xe0b020, 0x3aa860, 0xa040c0, 0x30c0c0];
+/** Regimental colours: steel blue, oxblood, tarnished brass, rifle green, mourning violet, verdigris. */
+export const PLAYER_COLORS = [0x4a72a8, 0xa83a2a, 0xb89430, 0x4a8a52, 0x84509a, 0x3a9a96];
 
 function smoothstep(a: number, b: number, x: number) {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));

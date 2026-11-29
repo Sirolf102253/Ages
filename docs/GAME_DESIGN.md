@@ -341,11 +341,19 @@ per-unit utility scoring.
 
 ## 11. Presentation
 
-- Modern stylised 3D (Three.js / WebGL2): physically based lighting, soft
-  shadows, ACES tone mapping, bloom, depth haze, animated water.
-- Each world has its own mood: a warm, slightly smoky Surface; the dark
-  red-lit Hollow Earth with glowing fungus and magma; meteoric islands over a
-  teal-and-violet aether.
+- Modern 3D (Three.js / WebGL2): physically based lighting, soft shadows,
+  ACES tone mapping, bloom, depth haze, animated water.
+- **Art direction: grim, not cartoony.** Think of a tarnished daguerreotype
+  of a world about to go to war. Colours are drained (olive drab, umber,
+  soot, oxblood, tarnished brass) and the light is overcast and low. Mud,
+  ruts and blasted trees cover the heaths, and the sea is oily. Miniatures
+  are weathered: faded paint, grime and mud on their boots and plinths. The
+  film grade is bleach-bypass with split toning, a heavy vignette and grain.
+  Only lamplight, fire and sorcery keep their full colour, so they read
+  against the gloom.
+- Each world has its own mood: a smoke-choked Surface under overcast skies;
+  the blood-dark Hollow Earth, lit by magma and sickly bioluminescent fungus;
+  cold slate islands adrift on a dead teal-and-violet aether.
 - Units are stylised miniatures generated from data — khaki and redcoats,
   pickelhaubes, cossack hats, saurians, mummies, airships, landships and
   things with too many eyes — designed to be swapped for authored models later.

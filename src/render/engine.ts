@@ -21,6 +21,11 @@ export interface Grade {
   contrast: number;
   vignette: number;
   grain: number;
+  /** Bleach bypass: a silver-retained, high-contrast, drained look (0 = off). */
+  bleach?: number;
+  /** Split toning: multipliers for the shadows and the highlights. */
+  shadows?: [number, number, number];
+  highlights?: [number, number, number];
 }
 
 export const NEUTRAL_GRADE: Grade = { tint: [1, 1, 1], lift: [0, 0, 0], saturation: 1, contrast: 1, vignette: 0.3, grain: 0.02 };
@@ -42,11 +47,14 @@ const GradeShader = {
     contrast: { value: 1 },
     vignette: { value: 0.3 },
     grain: { value: 0.02 },
+    bleach: { value: 0 },
+    shadows: { value: new THREE.Vector3(1, 1, 1) },
+    highlights: { value: new THREE.Vector3(1, 1, 1) },
     time: { value: 0 },
     aspect: { value: 1 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 tint; uniform vec3 lift; uniform float saturation; uniform float contrast; uniform float vignette; uniform float grain; uniform float time; uniform float aspect; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 tint; uniform vec3 lift; uniform float saturation; uniform float contrast; uniform float vignette; uniform float grain; uniform float bleach; uniform vec3 shadows; uniform vec3 highlights; uniform float time; uniform float aspect; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec4 src = texture2D(tDiffuse, vUv);
@@ -54,7 +62,12 @@ const GradeShader = {
       c += lift * (1.0 - c);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, saturation);
-      c = (c - 0.5) * contrast + 0.5;
+      // Pivot near display mid-grey so contrast doesn't simply darken a dim scene.
+      c = (c - 0.42) * contrast + 0.42;
+      float bl = dot(clamp(c, 0.0, 1.0), vec3(0.2126, 0.7152, 0.0722));
+      vec3 ov = mix(2.0 * c * bl, 1.0 - 2.0 * (1.0 - c) * (1.0 - bl), step(0.5, bl));
+      c = mix(c, ov, bleach);
+      c *= mix(shadows, highlights, smoothstep(0.05, 0.75, bl));
       vec2 d = (vUv - 0.5) * vec2(aspect, 1.0);
       c *= 1.0 - vignette * smoothstep(0.35, 1.05, length(d) * 1.25);
       c += (h(vUv * 1000.0 + time) - 0.5) * grain;
@@ -237,6 +250,9 @@ export class Engine {
     u.contrast.value = g.contrast;
     u.vignette.value = g.vignette;
     u.grain.value = this.quality === 'low' ? 0 : g.grain;
+    u.bleach.value = g.bleach ?? 0;
+    u.shadows.value.set(...(g.shadows ?? [1, 1, 1]));
+    u.highlights.value.set(...(g.highlights ?? [1, 1, 1]));
   }
 
   onFrame(fn: (dt: number, t: number) => void): () => void {

@@ -17,6 +17,49 @@ import type { City, Site } from '../core/types';
 // ───────────────────────── materials ─────────────────────────
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
+
+/**
+ * Weathering for every model material: faded paint, soot and grime speckle,
+ * and mud creeping up from the ground. Emissive light (lamps, magic, vents)
+ * is untouched, so it glows against a drab world.
+ */
+const WEATHER_VERT = /* glsl */ `
+varying vec3 vWeatherP;
+varying float vLocalY;`;
+const WEATHER_FRAG = /* glsl */ `
+varying vec3 vWeatherP;
+varying float vLocalY;
+float wHash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+float wNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y); }`;
+const WEATHER_APPLY = /* glsl */ `
+{
+  float wl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb = mix(vec3(wl), diffuseColor.rgb, 0.6);
+  float g1 = wNoise(vWeatherP.xz * 26.0 + vWeatherP.y * 19.0);
+  float g2 = wNoise(vWeatherP.xy * 11.0 + vWeatherP.zx * 7.0);
+  diffuseColor.rgb *= 0.8 + 0.22 * g1 + 0.1 * (g2 - 0.5);
+  float low = 1.0 - smoothstep(0.0, 0.16, vLocalY);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.11, 0.085), low * (0.3 + 0.35 * g2));
+}`;
+
+function weather(sh: THREE.WebGLProgramParametersWithUniforms) {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>${WEATHER_VERT}`)
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+vLocalY = position.y;
+#ifdef USE_INSTANCING
+vWeatherP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+#else
+vWeatherP = (modelMatrix * vec4(position, 1.0)).xyz;
+#endif`,
+    );
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>${WEATHER_FRAG}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>${WEATHER_APPLY}`);
+}
 export function mat(color: number, o: { emissive?: number; ei?: number; metal?: number; rough?: number; opacity?: number } = {}): THREE.MeshStandardMaterial {
   const key = `${color}|${o.emissive ?? -1}|${o.ei ?? 1}|${o.metal ?? 0}|${o.rough ?? 0.7}|${o.opacity ?? 1}`;
   let m = matCache.get(key);
@@ -32,6 +75,8 @@ export function mat(color: number, o: { emissive?: number; ei?: number; metal?: 
       opacity: o.opacity ?? 1,
       depthWrite: (o.opacity ?? 1) >= 1,
     });
+    m.onBeforeCompile = weather;
+    m.customProgramCacheKey = () => 'weathered';
     matCache.set(key, m);
   }
   return m;

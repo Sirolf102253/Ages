@@ -60,12 +60,13 @@ interface MoveAnim {
 }
 
 export const LOOKS: Record<PlaneId, SceneLook> = {
-  // Warm late-Victorian afternoon: a little sepia in the shadows.
-  0: { exposure: 1.0, bloomStrength: 0.25, bloomRadius: 0.4, bloomThreshold: 0.9, grade: { tint: [1.04, 1.0, 0.92], lift: [0.018, 0.01, 0.0], saturation: 0.9, contrast: 1.07, vignette: 0.38, grain: 0.022 } },
-  // Ember-lit caverns: deep reds, crushed blacks.
-  1: { exposure: 1.3, bloomStrength: 0.6, bloomRadius: 0.5, bloomThreshold: 0.7, grade: { tint: [1.06, 0.97, 0.9], lift: [0.012, 0.0, 0.0], saturation: 1.05, contrast: 1.1, vignette: 0.55, grain: 0.03 } },
-  // The luminiferous aether: cool teal highlights, violet shadows.
-  2: { exposure: 1.1, bloomStrength: 0.65, bloomRadius: 0.6, bloomThreshold: 0.7, grade: { tint: [0.95, 1.02, 1.05], lift: [0.012, 0.0, 0.02], saturation: 1.08, contrast: 1.05, vignette: 0.48, grain: 0.024 } },
+  // An overcast, coal-smoked afternoon in the last year of the century: drained
+  // colour, cold grey-green shadows, jaundiced highlights, heavy grain.
+  0: { exposure: 1.6, bloomStrength: 0.22, bloomRadius: 0.45, bloomThreshold: 0.85, grade: { tint: [1.0, 0.98, 0.93], lift: [0.025, 0.026, 0.024], saturation: 0.76, contrast: 1.1, vignette: 0.5, grain: 0.04, bleach: 0.18, shadows: [0.94, 1.0, 1.02], highlights: [1.05, 1.0, 0.88] } },
+  // Ember-lit caverns: blood-dark reds, crushed blacks, smouldering highlights.
+  1: { exposure: 1.55, bloomStrength: 0.55, bloomRadius: 0.5, bloomThreshold: 0.7, grade: { tint: [1.05, 0.95, 0.9], lift: [0.018, 0.01, 0.008], saturation: 0.86, contrast: 1.08, vignette: 0.55, grain: 0.045, bleach: 0.15, shadows: [1.0, 0.94, 0.98], highlights: [1.08, 0.97, 0.86] } },
+  // The aether: a cold, dead sea of light; sickly teal over bruised violet.
+  2: { exposure: 1.3, bloomStrength: 0.6, bloomRadius: 0.6, bloomThreshold: 0.72, grade: { tint: [0.95, 1.0, 1.02], lift: [0.016, 0.018, 0.026], saturation: 0.82, contrast: 1.08, vignette: 0.52, grain: 0.04, bleach: 0.15, shadows: [0.94, 0.96, 1.06], highlights: [1.0, 1.03, 0.95] } },
 };
 
 export class MapView {
@@ -115,10 +116,13 @@ export class MapView {
     const scene = new THREE.Scene();
     const field = buildField(state, plane);
     // Ground colour under the cloud deck: close to the clouds' own shade so edges blend.
-    const unexplored = [0x6a6c72, 0x24100c, 0x0e2a30][plane];
+    const unexplored = [0x3a3b3c, 0x1a0b08, 0x0a1c20][plane];
     const glow = [0x000000, 0xff5a10, 0x4affc8][plane];
     const u = makeWorldUniforms(state.width, state.height, unexplored, glow);
     u.cloudShadow.value = plane === 0 ? 1 : 0;
+    // Mud on the Surface, ash and cinders below.
+    u.mud.value.set([0x3a3024, 0x1c1410, 0x2a2a34][plane]);
+    u.mudAmount.value = [0.65, 0.5, 0.15][plane];
     const terrain = buildTerrainMesh(field, u);
     scene.add(terrain);
     if (plane === 0) scene.add(buildWater(field, u));
@@ -140,27 +144,27 @@ export class MapView {
     scene.add(sun, sun.target);
 
     if (plane === 0) {
-      // A warm late-afternoon light through faint coal-smoke haze.
-      scene.background = new THREE.Color(0xa9aeb2);
-      scene.fog = new THREE.Fog(0xb2aca0, 42, 115);
-      sun.color.set(0xffe2b8);
-      sun.intensity = 3.0;
-      scene.add(new THREE.HemisphereLight(0xc8d4e0, 0x4a4a30, 1.1));
+      // A low, tired sun through overcast and coal smoke.
+      scene.background = new THREE.Color(0x45464a);
+      scene.fog = new THREE.Fog(0x4f4e4a, 30, 100);
+      sun.color.set(0xe6dccb);
+      sun.intensity = 3.2;
+      scene.add(new THREE.HemisphereLight(0x9aa0a6, 0x3a3224, 1.25));
     } else if (plane === 1) {
       // Lit from above by the dim red Smoky God at the world's heart.
-      scene.background = new THREE.Color(0x120706);
-      scene.fog = new THREE.Fog(0x1a0a08, 30, 85);
-      sun.color.set(0xff8a5a);
-      sun.intensity = 1.5;
-      scene.add(new THREE.HemisphereLight(0xb05a48, 0x2a1a30, 1.3));
+      scene.background = new THREE.Color(0x0a0404);
+      scene.fog = new THREE.Fog(0x120605, 24, 78);
+      sun.color.set(0xd86848);
+      sun.intensity = 1.8;
+      scene.add(new THREE.HemisphereLight(0x8a4434, 0x1c1018, 1.4));
       scene.add(this.embers(field));
     } else {
       // The luminiferous aether: teal and violet light from everywhere at once.
-      scene.background = new THREE.Color(0x061418);
-      scene.fog = new THREE.Fog(0x0a2026, 45, 140);
-      sun.color.set(0xf0f4ff);
-      sun.intensity = 2.0;
-      scene.add(new THREE.HemisphereLight(0x8ae8d8, 0x40285a, 1.0));
+      scene.background = new THREE.Color(0x040c10);
+      scene.fog = new THREE.Fog(0x081619, 38, 125);
+      sun.color.set(0xc8d2e0);
+      sun.intensity = 2.6;
+      scene.add(new THREE.HemisphereLight(0x6aa8a0, 0x34284c, 1.3));
       scene.add(this.voidBackdrop(field));
     }
     const markers = new THREE.Group();
@@ -503,7 +507,7 @@ export class MapView {
     this.emitAmbient(ps, dt);
     // shadow follows the camera target
     const tgt = this.engine.rig.target;
-    ps.sun.position.set(tgt.x - 22, 34, tgt.z + 16);
+    ps.sun.position.set(tgt.x - 26, 24, tgt.z + 14);
     ps.sun.target.position.set(tgt.x, 0, tgt.z);
     this.bob += dt;
     for (const m of ps.seams.values()) {

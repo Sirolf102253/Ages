@@ -11,11 +11,11 @@ const PX_PER_UNIT = 4;
 
 const STYLE: Record<PlaneId, { y: number; lit: number; shade: number; opacity: number; scale: number }> = {
   // Coal-smoke cumulus over the Surface.
-  0: { y: 1.7, lit: 0xf2ede4, shade: 0x8a8c94, opacity: 0.97, scale: 0.2 },
+  0: { y: 1.7, lit: 0x8e8a82, shade: 0x2c2c2e, opacity: 0.97, scale: 0.2 },
   // Sulphurous vapour drifting under the cavern roof.
-  1: { y: 2.6, lit: 0xa85238, shade: 0x2a120e, opacity: 0.95, scale: 0.26 },
+  1: { y: 2.6, lit: 0x6e3224, shade: 0x160806, opacity: 0.96, scale: 0.26 },
   // Nebular banks between the islands of the Aether.
-  2: { y: 1.0, lit: 0x6ad8cc, shade: 0x2a1648, opacity: 0.9, scale: 0.17 },
+  2: { y: 1.0, lit: 0x3a7a76, shade: 0x170c28, opacity: 0.92, scale: 0.17 },
 };
 
 export class CloudLayer {

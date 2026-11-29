@@ -25,6 +25,9 @@ export interface WorldUniforms {
   cloudShadow: { value: number };
   /** Strength of procedural surface detail (speckle, bump, strata). */
   detail: { value: number };
+  /** Mud (Surface) or ash (Hollow Earth) smeared over flat ground. */
+  mud: { value: THREE.Color };
+  mudAmount: { value: number };
 }
 
 export function makeWorldUniforms(w: number, h: number, unexplored: number, glow: number): WorldUniforms {
@@ -42,6 +45,8 @@ export function makeWorldUniforms(w: number, h: number, unexplored: number, glow
     glowColor: { value: new THREE.Color(glow) },
     cloudShadow: { value: 0 },
     detail: { value: 1 },
+    mud: { value: new THREE.Color(0x30281e) },
+    mudAmount: { value: 0 },
   };
 }
 
@@ -63,7 +68,7 @@ const FOG_APPLY = /* glsl */ `
     c *= 1.0 - 0.3 * cs;
   }
   float lum = dot(c, vec3(0.299, 0.587, 0.114));
-  vec3 dim = mix(vec3(lum), c, 0.3) * 0.42;
+  vec3 dim = mix(vec3(lum), c, 0.3) * 0.5;
   float cloud = fbm2(vWorldP.xz * 0.35 + vec2(time * 0.03, time * 0.017));
   vec3 mist = unexplored * (0.7 + 0.6 * cloud);
   c = fv < 0.5 ? mix(mist, dim, smoothstep(0.0, 0.5, fv)) : mix(dim, c, smoothstep(0.5, 1.0, fv));
@@ -118,6 +123,8 @@ uniform vec3 unexplored;
 uniform vec3 glowColor;
 uniform float cloudShadow;
 uniform float detail;
+uniform vec3 mud;
+uniform float mudAmount;
 varying float vFog;
 varying vec3 vWorldP;
 ${opts.glow ? 'varying float vGlow;' : ''}
@@ -160,6 +167,15 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   float strata = 0.5 + 0.5 * sin(vWorldP.y * 24.0 + fbm2(vWorldP.xz * 1.3) * 7.0);
   float steep = smoothstep(0.32, 0.62, slope) * smoothstep(-0.3, 0.2, vWorldP.y);
   diffuseColor.rgb *= mix(1.0, 0.78 + 0.3 * strata, steep * detail);
+  // Churned mud and ash on the flats, worst in the hollows.
+  float m = fbm2(vWorldP.xz * 0.75 + 3.1) + 0.35 * vnoise(vWorldP.xz * 4.0);
+  float flatGround = 1.0 - smoothstep(0.15, 0.4, slope);
+  float low = 1.0 - smoothstep(0.05, 0.6, vWorldP.y);
+  float mudMask = smoothstep(0.62, 0.95, m + 0.25 * low) * flatGround * mudAmount;
+  diffuseColor.rgb = mix(diffuseColor.rgb, mud * (0.85 + 0.3 * fine), mudMask);
+  // Wheel ruts and trampled tracks: thin dark streaks.
+  float rut = smoothstep(0.035, 0.0, abs(fbm2(vWorldP.xz * 0.5 + 11.0) - 0.5)) * flatGround * mudAmount;
+  diffuseColor.rgb *= 1.0 - 0.25 * rut;
 }
 {
   ivec2 cell;
@@ -172,14 +188,15 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   diffuseColor.rgb *= 1.0 - line * gridAlpha * landMask * step(0.25, vFog);
   // movement range (r), attackable (b), domain tint (a)
   float band = 1.0 - smoothstep(0.0, 0.12, edge);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.45, 1.0), ov.r * (0.2 + 0.6 * band));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.25, 0.18), ov.b * (0.25 + 0.6 * band));
+  // Muted, chalk-and-blood map markings rather than bright UI colours.
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.72, 0.55), ov.r * (0.1 + 0.55 * band));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.07, 0.04), ov.b * (0.3 + 0.6 * band));
   // path (g = 1 this turn, 0.5 later)
   float pathDot = 1.0 - smoothstep(0.17, 0.24, length(hi.yz));
-  vec3 pathCol = mix(vec3(0.85, 0.32, 0.12), vec3(1.0, 0.66, 0.08), step(0.75, ov.g));
+  vec3 pathCol = mix(vec3(0.5, 0.26, 0.12), vec3(0.88, 0.66, 0.26), step(0.75, ov.g));
   diffuseColor.rgb = mix(diffuseColor.rgb, pathCol, step(0.1, ov.g) * max(pathDot, band * 0.35));
   // hover/selected (a > 0.5 selected, 0.25 hover)
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.55), step(0.1, ov.a) * band * (0.5 + 0.5 * step(0.5, ov.a)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.86, 0.66), step(0.1, ov.a) * band * (0.45 + 0.5 * step(0.5, ov.a)));
 }`,
       );
     }
