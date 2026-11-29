@@ -81,6 +81,7 @@ MAT_DEF = {
     'canvas': ((0.62, 0.58, 0.47), 0.0, 1.0, 0),
     'deck': ((0.36, 0.30, 0.22), 0.0, 0.8, 0),
     'track': ((0.05, 0.05, 0.05), 0.3, 0.8, 0),
+    'stonebody': ((0.4, 0.37, 0.33), 0.0, 0.95, 0),
 }
 _mats = {}
 
@@ -1171,6 +1172,347 @@ def build_guns():
     finish(p)
 
 
+# ───────────────────────── creatures (game units) ─────────────────────────
+
+def pt3(p):
+    """A point in game units (Blender axes) -> three.js coordinates."""
+    p = V(p)
+    return [round(p.x, 5), round(p.z, 5), round(-p.y, 5)]
+
+
+class Creature:
+    """Collects volumes for one creature body, then fuses and paints it."""
+
+    def __init__(self, name):
+        self.part = Part(name, scale=1.0)
+        self.prims = []
+        self.ops = []
+
+    def E(self, c, r, region='body', rot=None, segs=(16, 12)):
+        rot = rot or Matrix.Identity(4)
+        self.ops.append(lambda bm: add_ellipsoid(bm, c, r, rot, segs))
+        self.prims.append(Prim('E', region, c=V(c), r=r, inv=rot.to_3x3().transposed()))
+
+    def C(self, a, b, r0, r1, region='body'):
+        self.ops.append(lambda bm: add_cone(bm, a, b, r0, r1, segs=12))
+        self.prims.append(Prim('C', region, p0=V(a), p1=V(b), r0=r0, r1=r1, round=True))
+
+    def limb(self, pts, radii, region='body'):
+        for i in range(len(pts) - 1):
+            self.C(pts[i], pts[i + 1], radii[i], radii[i + 1], region)
+            self.E(pts[i + 1], (radii[i + 1],) * 3, region, segs=(10, 8))
+
+    def fuse(self, voxel, tris, region_mat, rough=0.0):
+        def build(bm):
+            for op in self.ops:
+                op(bm)
+        me = fuse(self.part.name, build, voxel=voxel, tris=tris, smooth_iter=3)
+        if rough:
+            rnd = random.Random(len(self.part.name))
+            for v in me.vertices:
+                v.co += V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * rough
+        self.part.painted(me, self.prims, region_mat)
+        return self.part
+
+
+def eyes(part, xs, y, z, r=0.008, mat='glow'):
+    for x in xs:
+        part.piece(mat, lambda bm, x=x: add_ellipsoid(bm, (x, y, z), (r, r * 0.7, r), segs=(8, 6)))
+
+
+def bat_wing(part, s, root, span, up=0.12, bone='body', web='trim'):
+    """A membranous wing: arm bone to the wrist, finger bones, webbing between (two-sided)."""
+    root = V(root)
+    wrist = root + V((s * span * 0.45, 0.02, up))
+    tips = [wrist + V((s * span * 0.55, 0.06, 0.02)), wrist + V((s * span * 0.42, 0.18, -0.06)), wrist + V((s * span * 0.25, 0.26, -0.14)), root + V((s * span * 0.12, 0.22, -0.08))]
+    part.piece(bone, lambda bm: add_tube(bm, [root, wrist], [0.012, 0.008], segs=6))
+    for t in tips[:3]:
+        part.piece(bone, lambda bm, t=t: add_tube(bm, [wrist, t], [0.006, 0.002], segs=4))
+
+    def web_faces(bm):
+        vr = bm.verts.new(root)
+        vw = bm.verts.new(wrist)
+        vt = [bm.verts.new(t) for t in tips]
+        tris = [(vw, vt[0], vt[1]), (vw, vt[1], vt[2]), (vw, vt[2], vr), (vr, vt[2], vt[3])]
+        for (a, b, c) in tris:
+            bm.faces.new((a, b, c))
+        for (a, b, c) in tris:
+            # second side, offset a hair so it isn't coplanar
+            a2, b2, c2 = (bm.verts.new(x.co + V((0, 0, -0.001))) for x in (a, b, c))
+            bm.faces.new((a2, c2, b2))
+    part.piece(web, web_faces, smooth=False)
+
+
+def feather_wing(part, s, root, span, mat='trim', tip_mat=None):
+    """A feathered wing: a shaped panel with a scalloped trailing edge, and broad primaries."""
+    root = V(root)
+    # leading edge rises then sweeps back; trailing edge scallops between feather tips
+    lead = [root + V((s * span * t, -0.02 * math.sin(t * math.pi), 0.1 * math.sin(t * math.pi * 0.9))) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    trail = []
+    for i in range(9):
+        t = 1 - i / 8
+        depth = 0.07 + 0.09 * math.sin(t * math.pi * 0.8 + 0.3)
+        scallop = 0.018 if i % 2 else 0.0
+        trail.append(root + V((s * span * t * 0.98, depth - scallop, 0.08 * math.sin(t * math.pi * 0.9) - 0.02)))
+
+    def panel(bm):
+        outline = lead + trail
+        for off in (0.0, -0.002):
+            vs = [bm.verts.new(p + V((0, 0, off))) for p in outline]
+            c = bm.verts.new(sum((p for p in outline), V()) / len(outline) + V((0, 0, off)))
+            for i in range(len(vs)):
+                a, b = vs[i], vs[(i + 1) % len(vs)]
+                bm.faces.new((c, a, b) if (off == 0.0) == (s > 0) else (c, b, a))
+    part.piece(mat, panel, smooth=False)
+    # primaries: broad flat feathers fanning from the wing tip
+    tip = lead[-1]
+    for k in range(4):
+        ang = 0.3 + k * 0.35
+        d = V((s * math.cos(ang) * 0.9, math.sin(ang), -0.15)).normalized()
+        L = 0.13 - k * 0.015
+        m = tip_mat if tip_mat else mat
+        base = tip - V((s * 0.02 * k, -0.01 * k, 0))
+        part.piece(m, lambda bm, base=base, d=d, L=L: add_loft(bm, [(0.0, 0, 0, 0.014, 0.0025), (L * 0.6, 0, 0, 0.022, 0.002), (L, 0, 0, 0.004, 0.001)], segs=4, M=T(base) @ frame(d, (0, 0, 1))), smooth=False)
+
+
+def build_creatures():
+    # Dire wolf (werewolf packs and summoned beasts)
+    w = Creature('wolf')
+    w.E((0, -0.07, 0.17), (0.055, 0.075, 0.068))
+    w.E((0, 0.04, 0.165), (0.048, 0.09, 0.055))
+    w.E((0, 0.11, 0.17), (0.05, 0.06, 0.058))
+    w.E((0, -0.11, 0.215), (0.055, 0.05, 0.05), 'trim')  # hackles
+    w.C((0, -0.12, 0.2), (0, -0.17, 0.25), 0.042, 0.032)
+    w.E((0, -0.19, 0.26), (0.035, 0.045, 0.034))
+    w.C((0, -0.21, 0.25), (0, -0.275, 0.236), 0.022, 0.013)
+    for s in (-1, 1):
+        w.C((s * 0.02, -0.18, 0.285), (s * 0.026, -0.175, 0.33), 0.013, 0.002)
+        w.limb([(s * 0.035, -0.08, 0.16), (s * 0.036, -0.095, 0.09), (s * 0.034, -0.1, 0.02)], [0.03, 0.02, 0.018])
+        w.limb([(s * 0.035, 0.12, 0.16), (s * 0.038, 0.155, 0.1), (s * 0.034, 0.13, 0.05), (s * 0.034, 0.12, 0.015)], [0.035, 0.022, 0.016, 0.018])
+    w.C((0, 0.16, 0.18), (0, 0.27, 0.12), 0.022, 0.016, 'trim')
+    p = w.fuse(0.0075, 1800, {'body': 'body', 'trim': 'trim'})
+    eyes(p, (-0.016, 0.016), -0.225, 0.27, 0.006)
+    finish(p)
+
+    # Stag (Herne's stag)
+    st = Creature('stag')
+    st.E((0, 0.0, 0.25), (0.05, 0.12, 0.058))
+    st.E((0, -0.08, 0.26), (0.052, 0.06, 0.064))
+    st.E((0, 0.09, 0.26), (0.05, 0.06, 0.06))
+    st.C((0, -0.1, 0.28), (0, -0.15, 0.38), 0.034, 0.024)
+    st.E((0, -0.17, 0.4), (0.025, 0.045, 0.028))
+    for s in (-1, 1):
+        st.limb([(s * 0.03, -0.08, 0.23), (s * 0.032, -0.085, 0.13), (s * 0.03, -0.09, 0.012)], [0.022, 0.013, 0.012])
+        st.limb([(s * 0.03, 0.1, 0.24), (s * 0.033, 0.135, 0.12), (s * 0.03, 0.11, 0.012)], [0.026, 0.013, 0.012])
+    p = st.fuse(0.006, 1500, {'body': 'body'})
+    for s in (-1, 1):
+        base = V((s * 0.015, -0.165, 0.42))
+        beam = [base, base + V((s * 0.04, 0.01, 0.06)), base + V((s * 0.07, 0.02, 0.11)), base + V((s * 0.075, 0.04, 0.16))]
+        p.piece('trim', lambda bm, beam=beam: add_tube(bm, beam, [0.006, 0.005, 0.004, 0.002], segs=5))
+        for k in (1, 2):
+            tine = [beam[k], beam[k] + V((s * 0.01, -0.03, 0.04))]
+            p.piece('trim', lambda bm, tine=tine: add_tube(bm, tine, [0.004, 0.001], segs=4))
+    eyes(p, (-0.017, 0.017), -0.2, 0.41, 0.005)
+    finish(p)
+
+    # Fire salamander (a low lizard)
+    lz = Creature('lizard')
+    lz.E((0, 0.0, 0.06), (0.05, 0.13, 0.034))
+    lz.E((0, -0.17, 0.07), (0.035, 0.05, 0.024))
+    lz.C((0, 0.12, 0.06), (0, 0.34, 0.025), 0.03, 0.004)
+    for s in (-1, 1):
+        lz.limb([(s * 0.04, -0.07, 0.06), (s * 0.09, -0.08, 0.05), (s * 0.1, -0.1, 0.008)], [0.016, 0.012, 0.012])
+        lz.limb([(s * 0.04, 0.08, 0.06), (s * 0.09, 0.1, 0.05), (s * 0.1, 0.08, 0.008)], [0.018, 0.012, 0.012])
+    p = lz.fuse(0.0055, 1200, {'body': 'body'})
+    for i in range(8):
+        y = -0.12 + i * 0.045
+        p.piece('trim', lambda bm, y=y: add_cone(bm, (0, y, 0.085), (0, y + 0.01, 0.115 - i * 0.003), 0.012, 0.0, segs=5))
+    eyes(p, (-0.022, 0.022), -0.19, 0.08, 0.007)
+    finish(p)
+
+    # War bear (Ursine Lancers' mount)
+    br = Creature('bear')
+    br.E((0, 0.03, 0.2), (0.09, 0.15, 0.095))
+    br.E((0, -0.07, 0.25), (0.085, 0.075, 0.07))
+    br.C((0, -0.12, 0.23), (0, -0.17, 0.22), 0.06, 0.05)
+    br.E((0, -0.19, 0.22), (0.05, 0.055, 0.045))
+    br.C((0, -0.22, 0.21), (0, -0.27, 0.195), 0.026, 0.018)
+    for s in (-1, 1):
+        br.E((s * 0.035, -0.18, 0.26), (0.015, 0.01, 0.015))
+        br.limb([(s * 0.06, -0.08, 0.18), (s * 0.062, -0.09, 0.09), (s * 0.06, -0.1, 0.02)], [0.045, 0.035, 0.032])
+        br.limb([(s * 0.06, 0.12, 0.18), (s * 0.064, 0.15, 0.09), (s * 0.06, 0.13, 0.02)], [0.05, 0.035, 0.032])
+    p = br.fuse(0.0085, 1800, {'body': 'body'}, rough=0.002)
+    p.piece('owner', lambda bm: add_box(bm, (0, 0.0, 0.29), (0.15, 0.17, 0.012)), smooth=False)
+    p.piece('leather', lambda bm: add_box(bm, (0, -0.005, 0.3), (0.1, 0.1, 0.025)), smooth=False)
+    eyes(p, (-0.02, 0.02), -0.23, 0.235, 0.005, mat='black')
+    p.anchors['saddle'] = pt3((0, -0.005, 0.31))
+    finish(p)
+
+    # Sphinx: a lion's body and feathered wings (the head is a human head added in the game)
+    sx = Creature('sphinx')
+    sx.E((0, 0.03, 0.18), (0.068, 0.14, 0.068))
+    sx.E((0, -0.09, 0.2), (0.072, 0.07, 0.08))
+    sx.C((0, -0.12, 0.24), (0, -0.15, 0.3), 0.05, 0.04)
+    for s in (-1, 1):
+        sx.limb([(s * 0.045, -0.1, 0.16), (s * 0.048, -0.14, 0.08), (s * 0.046, -0.17, 0.02)], [0.035, 0.026, 0.026])
+        sx.limb([(s * 0.045, 0.12, 0.17), (s * 0.05, 0.16, 0.08), (s * 0.046, 0.12, 0.02)], [0.04, 0.026, 0.026])
+    sx.C((0, 0.16, 0.18), (0, 0.32, 0.1), 0.012, 0.008)
+    p = sx.fuse(0.0075, 1800, {'body': 'body'})
+    p.piece('trim', lambda bm: add_ellipsoid(bm, (0, 0.33, 0.1), (0.016, 0.02, 0.016), segs=(8, 6)))
+    for s in (-1, 1):
+        feather_wing(p, s, (s * 0.05, -0.02, 0.24), 0.3, mat='trim', tip_mat='brass')
+    p.anchors['head'] = pt3((0, -0.16, 0.33))
+    finish(p)
+
+    # Tyrant lizard (also the saurian riders' raptor)
+    th = Creature('theropod')
+    th.E((0, 0.03, 0.24), (0.058, 0.13, 0.075))
+    th.E((0, -0.07, 0.27), (0.06, 0.06, 0.07))
+    th.E((0, -0.02, 0.2), (0.048, 0.1, 0.045), 'trim')
+    th.C((0, -0.1, 0.29), (0, -0.15, 0.34), 0.05, 0.04)
+    th.E((0, -0.2, 0.355), (0.04, 0.08, 0.042))
+    th.C((0, -0.2, 0.33), (0, -0.27, 0.32), 0.03, 0.02)
+    th.C((0, 0.12, 0.25), (0, 0.44, 0.18), 0.05, 0.006)
+    for s in (-1, 1):
+        th.limb([(s * 0.05, 0.03, 0.23), (s * 0.056, -0.03, 0.12), (s * 0.05, 0.05, 0.05), (s * 0.05, -0.03, 0.012)], [0.045, 0.028, 0.018, 0.015])
+        th.limb([(s * 0.04, -0.09, 0.24), (s * 0.05, -0.12, 0.2), (s * 0.045, -0.15, 0.2)], [0.012, 0.009, 0.007])
+    p = th.fuse(0.007, 2000, {'body': 'body', 'trim': 'trim'})
+    for i in range(6):
+        y = -0.16 + i * 0.012
+        p.piece('white', lambda bm, y=y: add_cone(bm, (0.025, y - 0.08, 0.325), (0.025, y - 0.08, 0.31), 0.004, 0.0, segs=4))
+        p.piece('white', lambda bm, y=y: add_cone(bm, (-0.025, y - 0.08, 0.325), (-0.025, y - 0.08, 0.31), 0.004, 0.0, segs=4))
+    eyes(p, (-0.03, 0.03), -0.23, 0.375, 0.006, mat='black')
+    p.anchors['saddle'] = pt3((0, -0.02, 0.33))
+    finish(p)
+
+    # Thunder lizard: a sauropod with a howdah
+    sp = Creature('sauropod')
+    sp.E((0, 0.02, 0.25), (0.11, 0.17, 0.11))
+    sp.C((0, -0.12, 0.3), (0, -0.25, 0.56), 0.065, 0.03)
+    sp.E((0, -0.28, 0.585), (0.026, 0.05, 0.024))
+    sp.C((0, 0.17, 0.27), (0, 0.5, 0.14), 0.06, 0.006)
+    for s in (-1, 1):
+        for y in (-0.1, 0.12):
+            sp.limb([(s * 0.07, y, 0.2), (s * 0.075, y, 0.1), (s * 0.075, y, 0.015)], [0.045, 0.038, 0.04])
+    p = sp.fuse(0.009, 2000, {'body': 'body'})
+    p.piece('trim', lambda bm: add_box(bm, (0, 0.0, 0.37), (0.13, 0.14, 0.03)), smooth=False)
+    for x in (-0.055, 0.055):
+        for y in (-0.055, 0.055):
+            p.piece('darkwood', lambda bm, x=x, y=y: add_cone(bm, (x, y, 0.38), (x, y, 0.46), 0.005, 0.005, segs=5))
+    p.piece('trim', lambda bm: add_cone(bm, (0, 0.0, 0.46), (0, 0.0, 0.52), 0.1, 0.0, segs=4))
+    p.piece('owner', lambda bm: add_box(bm, (0, 0.0, 0.392), (0.14, 0.15, 0.01)), smooth=False)
+    p.piece('glow', lambda bm: add_ellipsoid(bm, (0, 0.0, 0.42), (0.02, 0.02, 0.035), segs=(6, 4)), smooth=False)
+    eyes(p, (-0.02, 0.02), -0.3, 0.595, 0.005, mat='black')
+    finish(p)
+
+    # Elder wyrm: a winged, horned drake
+    dr = Creature('drake')
+    dr.E((0, 0.02, 0.2), (0.07, 0.16, 0.072))
+    dr.E((0, -0.09, 0.22), (0.068, 0.07, 0.075))
+    dr.C((0, -0.12, 0.25), (0, -0.22, 0.36), 0.05, 0.032)
+    dr.E((0, -0.27, 0.38), (0.036, 0.065, 0.032))
+    dr.C((0, -0.27, 0.36), (0, -0.33, 0.35), 0.022, 0.016)
+    dr.C((0, 0.16, 0.2), (0, 0.5, 0.1), 0.045, 0.004)
+    dr.E((0, 0.0, 0.17), (0.055, 0.14, 0.045), 'trim')
+    for s in (-1, 1):
+        dr.limb([(s * 0.05, -0.08, 0.18), (s * 0.06, -0.11, 0.09), (s * 0.06, -0.14, 0.015)], [0.032, 0.024, 0.022])
+        dr.limb([(s * 0.05, 0.12, 0.18), (s * 0.065, 0.16, 0.09), (s * 0.06, 0.12, 0.015)], [0.038, 0.024, 0.022])
+    p = dr.fuse(0.007, 2200, {'body': 'body', 'trim': 'trim'})
+    for s in (-1, 1):
+        p.piece('trim', lambda bm, s=s: add_tube(bm, [(s * 0.02, -0.24, 0.4), (s * 0.04, -0.2, 0.45), (s * 0.05, -0.15, 0.47)], [0.01, 0.006, 0.001], segs=5))
+        bat_wing(p, s, (s * 0.05, -0.05, 0.27), 0.42, up=0.16, bone='body', web='trim')
+    for i in range(9):
+        y = -0.18 + i * 0.06
+        z = 0.27 - max(0, i - 4) * 0.025
+        p.piece('trim', lambda bm, y=y, z=z: add_cone(bm, (0, y, z), (0, y + 0.012, z + 0.035), 0.012, 0.0, segs=4))
+    eyes(p, (-0.022, 0.022), -0.3, 0.395, 0.006)
+    finish(p)
+
+    # Firebird
+    fb = Creature('firebird')
+    fb.E((0, 0.0, 0.3), (0.045, 0.1, 0.05))
+    fb.E((0, -0.1, 0.35), (0.03, 0.035, 0.03))
+    p = fb.fuse(0.005, 900, {'body': 'body'})
+    p.piece('brass', lambda bm: add_cone(bm, (0, -0.125, 0.35), (0, -0.16, 0.34), 0.01, 0.0, segs=6))
+    for s in (-1, 1):
+        feather_wing(p, s, (s * 0.03, -0.02, 0.32), 0.32, mat='body', tip_mat='glow')
+    for k in range(3):
+        a = (k - 1) * 0.35
+        pts = [(0, 0.08, 0.3), (math.sin(a) * 0.06, 0.2, 0.27), (math.sin(a) * 0.12, 0.32, 0.3), (math.sin(a) * 0.15, 0.42, 0.36)]
+        p.piece('glow', lambda bm, pts=pts: add_tube(bm, pts, [0.012, 0.016, 0.018, 0.004], segs=5, flat=0.35))
+    for k in range(3):
+        p.piece('glow', lambda bm, k=k: add_tube(bm, [(0, -0.1, 0.375), ((k - 1) * 0.01, -0.09 + k * 0.01, 0.43)], [0.004, 0.001], segs=4))
+    eyes(p, (-0.02, 0.02), -0.12, 0.36, 0.005, mat='black')
+    finish(p)
+
+    # Giant cave spider
+    spd = Creature('spider')
+    spd.E((0, -0.05, 0.09), (0.055, 0.065, 0.042))
+    spd.E((0, 0.1, 0.11), (0.08, 0.11, 0.075))
+    spd.E((0, 0.12, 0.175), (0.04, 0.06, 0.012), 'trim')
+    p = spd.fuse(0.0065, 1300, {'body': 'body', 'trim': 'trim'})
+    for s in (-1, 1):
+        for i in range(4):
+            y = -0.08 + i * 0.03
+            spread = 0.7 - i * 0.35
+            knee = V((s * 0.14, y - spread * 0.08, 0.18))
+            foot = V((s * 0.24, y - spread * 0.16, 0.0))
+            p.piece('body', lambda bm, y=y, knee=knee, foot=foot, s=s: add_tube(bm, [(s * 0.04, y, 0.09), knee, foot], [0.012, 0.008, 0.002], segs=5))
+    for x in (-0.012, 0.012):
+        p.piece('trim', lambda bm, x=x: add_cone(bm, (x, -0.105, 0.075), (x * 0.6, -0.12, 0.04), 0.007, 0.0, segs=5))
+    eyes(p, (-0.02, -0.008, 0.008, 0.02), -0.105, 0.11, 0.0055)
+    finish(p)
+
+    # Stone golem
+    g = Creature('golem')
+    g.E((0, 0.0, 0.3), (0.12, 0.08, 0.1))
+    g.E((0, 0.0, 0.19), (0.09, 0.065, 0.06))
+    g.E((0, -0.015, 0.43), (0.042, 0.045, 0.048))
+    for s in (-1, 1):
+        g.E((s * 0.13, 0.0, 0.36), (0.055, 0.055, 0.05))
+        g.limb([(s * 0.14, 0.0, 0.35), (s * 0.17, -0.01, 0.22), (s * 0.16, -0.03, 0.1)], [0.045, 0.04, 0.05])
+        g.limb([(s * 0.06, 0.0, 0.17), (s * 0.065, -0.01, 0.09), (s * 0.065, 0.0, 0.02)], [0.05, 0.045, 0.05])
+    p = g.fuse(0.011, 900, {'body': 'stonebody'}, rough=0.006)
+    p.piece('glow', lambda bm: add_ellipsoid(bm, (0, -0.075, 0.31), (0.03, 0.012, 0.035), segs=(8, 6)))
+    eyes(p, (-0.016, 0.016), -0.055, 0.44, 0.007)
+    finish(p)
+
+    # Amorphous horror: a heaving mass of bubbles, eyes and mouths
+    sh = Creature('shoggoth')
+    rnd = random.Random(11)
+    for i in range(14):
+        a = rnd.uniform(0, 2 * math.pi)
+        r = rnd.uniform(0.02, 0.12)
+        sh.E((math.cos(a) * r, math.sin(a) * r, rnd.uniform(0.05, 0.22)), (rnd.uniform(0.05, 0.09),) * 3, 'body' if i % 3 else 'trim')
+    p = sh.fuse(0.0085, 1400, {'body': 'body', 'trim': 'trim'})
+    for i in range(16):
+        a = rnd.uniform(0, 2 * math.pi)
+        z = rnd.uniform(0.06, 0.26)
+        rr = 0.15 - abs(z - 0.15) * 0.4
+        p.piece('glow' if i % 3 else 'black', lambda bm, a=a, z=z, rr=rr: add_ellipsoid(bm, (math.cos(a) * rr, math.sin(a) * rr, z), (0.012, 0.012, 0.012), segs=(8, 6)))
+    finish(p)
+
+    # Star-spawn: bulky, octopus-headed, bat-winged
+    ss = Creature('starspawn')
+    ss.E((0, 0.0, 0.28), (0.11, 0.08, 0.11))
+    ss.E((0, 0.0, 0.16), (0.08, 0.06, 0.05))
+    ss.E((0, -0.01, 0.43), (0.07, 0.075, 0.075))
+    for s in (-1, 1):
+        ss.limb([(s * 0.12, 0.0, 0.34), (s * 0.15, -0.04, 0.24), (s * 0.13, -0.1, 0.18)], [0.04, 0.033, 0.03])
+        ss.limb([(s * 0.06, 0.0, 0.15), (s * 0.07, -0.03, 0.08), (s * 0.07, 0.0, 0.015)], [0.045, 0.038, 0.04])
+    p = ss.fuse(0.0085, 1700, {'body': 'body'})
+    for k in range(7):
+        a = (k - 3) * 0.13
+        pts = [(math.sin(a) * 0.05, -0.06, 0.4), (math.sin(a) * 0.07, -0.085, 0.33), (math.sin(a) * 0.08 + 0.01 * k, -0.08, 0.26), (math.sin(a) * 0.1, -0.05, 0.2)]
+        p.piece('trim', lambda bm, pts=pts: add_tube(bm, pts, [0.012, 0.01, 0.007, 0.002], segs=5))
+    for s in (-1, 1):
+        bat_wing(p, s, (s * 0.07, 0.05, 0.36), 0.42, up=0.18, bone='body', web='trim')
+        for f in range(3):
+            p.piece('black', lambda bm, s=s, f=f: add_cone(bm, (s * 0.13 + (f - 1) * 0.01, -0.11, 0.18), (s * 0.13 + (f - 1) * 0.012, -0.14, 0.15), 0.005, 0.0, segs=4))
+    eyes(p, (-0.03, 0.03), -0.07, 0.45, 0.009)
+    finish(p)
+
+
 # ───────────────────────── export ─────────────────────────
 
 def main():
@@ -1191,6 +1533,7 @@ def main():
     build_airship()
     build_landship()
     build_guns()
+    build_creatures()
 
     info = {'scale': K, 'parts': {}}
     for part, ob in PARTS:
@@ -1211,6 +1554,38 @@ def main():
         preview()
     if '--vehicles' in sys.argv:
         preview_vehicles()
+    if '--creatures' in sys.argv:
+        preview_lineup(['wolf', 'stag', 'lizard', 'bear', 'sphinx', 'theropod', 'sauropod', 'drake', 'firebird', 'spider', 'golem', 'shoggoth', 'starspawn'], 'preview_creatures.png')
+
+
+def preview_lineup(names_wanted, filename, cols=7, gap=0.62):
+    names = {p.name: ob for p, ob in PARTS}
+    for o in list(SCENE.collection.objects):
+        o.hide_render = True
+    for i, name in enumerate(names_wanted):
+        ob = names[name].copy()
+        ob.data = names[name].data
+        ob.matrix_world = Matrix.Translation(((i % cols) * gap, (i // cols) * 0.9, 0)) @ Matrix.Rotation(-0.8, 4, 'Z')
+        ob.hide_render = False
+        SCENE.collection.objects.link(ob)
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    SCENE.collection.objects.link(cam)
+    cam.location = ((cols - 1) * gap / 2, -4.6, 2.3)
+    cam.rotation_euler = (math.radians(63), 0, 0)
+    SCENE.camera = cam
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy = 3.5
+    sun.rotation_euler = (math.radians(45), math.radians(-25), math.radians(-30))
+    SCENE.collection.objects.link(sun)
+    world = bpy.data.worlds.new('w')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.3, 0.3, 0.32, 1)
+    SCENE.world = world
+    SCENE.render.engine = 'CYCLES'
+    SCENE.cycles.samples = 24
+    SCENE.render.resolution_x, SCENE.render.resolution_y = 1600, 800
+    SCENE.render.filepath = os.path.join(ROOT, 'tools', 'blender', filename)
+    bpy.ops.render.render(write_still=True)
 
 
 def preview_vehicles():

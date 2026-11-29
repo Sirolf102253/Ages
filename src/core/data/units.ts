@@ -57,6 +57,8 @@ export interface ModelSpec {
   wings?: 'feather' | 'bat' | 'none';
   horns?: boolean;
   antlers?: boolean;
+  /** Which sculpted creature to use where an archetype has several (e.g. a lizard-like beast). */
+  form?: 'lizard';
   /** Ships: number of gun turrets. */
   turrets?: number;
 }
@@ -226,7 +228,7 @@ add(
 
 // ───────────────────────── Summons ─────────────────────────
 add(
-  U({ id: 'sum_salamander', name: 'Salamander', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 14, attack: 6, defense: 4, damage: 5, resistance: 6, speed: 4, moves: 10, abilities: ['summoned', 'fireImmune', 'darksight'], requires: [], model: { arch: 'beast', body: 0xd04a1a, trim: 0xffb030, glow: 0xff8a2a }, desc: 'The alchemists’ elemental of fire, bound in a crucible.' }),
+  U({ id: 'sum_salamander', name: 'Salamander', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 14, attack: 6, defense: 4, damage: 5, resistance: 6, speed: 4, moves: 10, abilities: ['summoned', 'fireImmune', 'darksight'], requires: [], model: { arch: 'beast', form: 'lizard', body: 0xd04a1a, trim: 0xffb030, glow: 0xff8a2a }, desc: 'The alchemists’ elemental of fire, bound in a crucible.' }),
   U({ id: 'sum_somnambulist', name: 'Somnambulist', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 15, attack: 6, defense: 5, damage: 5, resistance: 8, speed: 3, moves: 10, abilities: ['summoned', 'firstStrike', 'darksight'], requires: [], model: { arch: 'infantry', body: 0x1a1a1e, trim: 0x2a2a30, skin: 0xd8d8d0, metal: 0x8a8a8a, weapon: 'sword', hat: 'none' }, desc: 'A sleepwalker under mesmeric command. Feels nothing.' }),
   U({ id: 'sum_golem', name: 'Clay Golem', race: 'summon', tier: 3, cost: 0, upkeepGold: 0, upkeepMana: 3, hp: 28, attack: 7, defense: 9, damage: 5, resistance: 8, speed: 2, moves: 7, abilities: ['summoned', 'mountaineer', 'darksight'], requires: [], model: { arch: 'golem', scale: 1.3, body: 0x8a6a4a, trim: 0x5a4430, glow: 0xffe0a0 }, desc: 'River clay given purpose by a word on its brow.' }),
   U({ id: 'sum_balllightning', name: 'Ball Lightning', race: 'summon', tier: 2, cost: 0, upkeepGold: 0, upkeepMana: 2, hp: 12, attack: 6, defense: 3, damage: 5, resistance: 6, speed: 6, moves: 16, abilities: ['summoned', 'flying'], requires: [], model: { arch: 'elemental', body: 0x6a8aff, trim: 0xe0f0ff, glow: 0xb0d0ff }, desc: 'A sphere of crackling galvanic fire that obeys a Tesla coil.' }),

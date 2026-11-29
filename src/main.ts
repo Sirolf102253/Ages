@@ -4,12 +4,13 @@ import { createGame, PLAYER_COLORS } from './core/mapgen';
 import { BattleView } from './render/battleView';
 import type { RaceId } from './core/data/races';
 import { loadFigureAssets } from './render/figureAssets';
+import { preloadSurfaces } from './render/textures';
 import { installAudio } from './audio/audio';
 
 installAudio();
 
 // The Blender-built figure parts must be in memory before any unit is drawn.
-await loadFigureAssets();
+await Promise.all([loadFigureAssets(), preloadSurfaces()]);
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const app = new App(canvas);

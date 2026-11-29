@@ -390,6 +390,8 @@ function roleMat(c: FigureCtx, p: PartPiece, skin?: THREE.Material, hide?: numbe
       return smoothOf(c.metal);
     case 'glow':
       return c.glow ?? glowMat(p.color.getHex(), 2);
+    case 'stonebody':
+      return mat((c.body as THREE.MeshStandardMaterial).color.getHex(), { tex: 'stone', texScale: 6, rough: 0.95, smooth: true });
     case 'hide':
       return mat(hide ?? HORSE_COATS[0], { rough: 0.7, smooth: true });
     default:
@@ -620,6 +622,15 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
         seatRider(sa[1] * RIDER, sa[2] * RIDER);
         break;
       }
+      const mountPart = mount === 'bear' ? figurePart('bear') : mount === 'raptor' ? figurePart('theropod') : undefined;
+      if (mountPart) {
+        const ms = mount === 'raptor' ? 0.85 : 1;
+        const mc = mount === 'raptor' ? { ...c, body: mat(0x5a7a4a), trim: mat(0xc8c090) } : { ...c, body: mat(0x4a3424, { rough: 1 }) };
+        b.addPart(mountPart, (pc) => roleMat(mc, pc), new THREE.Matrix4().makeScale(ms, ms, ms));
+        const sa = mountPart.anchors.saddle;
+        seatRider(sa[1] * ms, sa[2] * ms);
+        break;
+      }
       const rider = new Builder();
       humanoid({ ...c, b: rider }, 0.8, {});
       if (mount === 'raptor') {
@@ -651,6 +662,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'beast':
+      if (vehicle(spec.antlers ? 'stag' : spec.form === 'lizard' ? 'lizard' : 'wolf')) break;
       quadruped(c, 1, 'beast', c.body, c.trim);
       break;
     case 'flyer': {
@@ -660,6 +672,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'golem': {
+      if (vehicle('golem')) break;
       b.add(G.box(0.08, 0.14, 0.09), c.body, -0.06, 0.07, 0);
       b.add(G.box(0.08, 0.14, 0.09), c.body, 0.06, 0.07, 0);
       b.add(G.box(0.24, 0.2, 0.16), c.body, 0, 0.24, 0);
@@ -676,9 +689,11 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       humanoid(c, 1.3, { noWeapon: true });
       break;
     case 'drake':
+      if (vehicle('drake')) break;
       quadruped(c, 1.1, 'drake', c.body, c.trim);
       break;
     case 'spider': {
+      if (vehicle('spider')) break;
       b.add(G.sph(0.09, 7, 5).scale(1, 0.8, 1.3), c.body, 0, 0.12, -0.06);
       b.add(G.sph(0.06, 7, 5), c.body, 0, 0.11, 0.08);
       for (let i = 0; i < 4; i++) for (const side of [-1, 1]) b.add(G.cyl(0.008, 0.008, 0.2, 3), c.trim, side * 0.1, 0.12, 0.08 - i * 0.05, 0, 0, side * 1.0);
@@ -821,6 +836,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'sauropod': {
+      if (vehicle('sauropod')) break;
       const bm = c.body;
       b.add(G.sph(0.14, 10, 7), bm, 0, 0.26, -0.02, 0, 0, 0, 1, 0.85, 1.45);
       for (const [lx, lz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) b.add(G.cyl(0.035, 0.04, 0.2, 6), bm, lx * 0.08, 0.1, lz * 0.11);
@@ -837,6 +853,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'theropod':
+      if (vehicle('theropod')) break;
       theropod(c, 1, c.body, c.trim);
       break;
     case 'mummy': {
@@ -855,6 +872,17 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'sphinx': {
+      const sph = figurePart('sphinx');
+      if (sph) {
+        b.addPart(sph, (pc) => roleMat(c, pc), new THREE.Matrix4());
+        // a great human head in the nemes headdress
+        const hm = translate(sph.anchors.head, 1).multiply(new THREE.Matrix4().makeScale(2.2, 2.2, 2.2));
+        const head = figurePart('head');
+        const nemes = figurePart('hat_nemes');
+        if (head) b.addPart(head, (pc) => roleMat(c, pc), hm);
+        if (nemes) b.addPart(nemes, (pc) => roleMat(c, pc), hm);
+        break;
+      }
       quadruped(c, 1, 'lion', c.body, mat(0x2a5ab0));
       const head = new Builder();
       head.add(G.sph(0.045, 7, 5), c.skin, 0, 0, 0);
@@ -872,6 +900,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'shoggoth': {
+      if (vehicle('shoggoth')) break;
       const bm = mat(spec.body, { rough: 0.25, metal: 0.1 });
       for (let i = 0; i < 7; i++) {
         const a = i * 1.7;
@@ -882,6 +911,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'starspawn': {
+      if (vehicle('starspawn')) break;
       const bm = c.body;
       b.add(G.box(0.08, 0.16, 0.09), bm, -0.06, 0.08, 0);
       b.add(G.box(0.08, 0.16, 0.09), bm, 0.06, 0.08, 0);
@@ -896,6 +926,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'firebird': {
+      if (vehicle('firebird')) break;
       const plume = glowMat(spec.glow ?? 0xffa030, 1.6);
       const k = 1.45;
       b.add(G.sph(0.08 * k, 8, 6), c.body, 0, 0.26 * k, 0, 0, 0, 0, 0.9, 0.85, 1.5);

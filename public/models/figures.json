@@ -1174,6 +1174,148 @@
     "owner"
    ],
    "anchors": {}
+  },
+  "wolf": {
+   "tris": 1960,
+   "materials": [
+    "body",
+    "trim",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "stag": {
+   "tris": 1780,
+   "materials": [
+    "body",
+    "trim",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "lizard": {
+   "tris": 1424,
+   "materials": [
+    "body",
+    "trim",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "bear": {
+   "tris": 1982,
+   "materials": [
+    "body",
+    "owner",
+    "leather",
+    "black"
+   ],
+   "anchors": {
+    "saddle": [
+     0.0,
+     0.31,
+     0.005
+    ]
+   }
+  },
+  "sphinx": {
+   "tris": 2096,
+   "materials": [
+    "body",
+    "trim",
+    "brass"
+   ],
+   "anchors": {
+    "head": [
+     0.0,
+     0.33,
+     0.16
+    ]
+   }
+  },
+  "theropod": {
+   "tris": 2232,
+   "materials": [
+    "body",
+    "trim",
+    "white",
+    "black"
+   ],
+   "anchors": {
+    "saddle": [
+     0.0,
+     0.33,
+     0.02
+    ]
+   }
+  },
+  "sauropod": {
+   "tris": 2290,
+   "materials": [
+    "body",
+    "trim",
+    "darkwood",
+    "owner",
+    "glow",
+    "black"
+   ],
+   "anchors": {}
+  },
+  "drake": {
+   "tris": 2594,
+   "materials": [
+    "body",
+    "trim",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "firebird": {
+   "tris": 1430,
+   "materials": [
+    "body",
+    "brass",
+    "glow",
+    "black"
+   ],
+   "anchors": {}
+  },
+  "spider": {
+   "tris": 1844,
+   "materials": [
+    "body",
+    "trim",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "golem": {
+   "tris": 1140,
+   "materials": [
+    "stonebody",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "shoggoth": {
+   "tris": 2680,
+   "materials": [
+    "body",
+    "trim",
+    "black",
+    "glow"
+   ],
+   "anchors": {}
+  },
+  "starspawn": {
+   "tris": 2276,
+   "materials": [
+    "body",
+    "trim",
+    "black",
+    "glow"
+   ],
+   "anchors": {}
   }
  }
 }

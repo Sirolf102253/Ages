@@ -55,6 +55,32 @@ function loadPair(name: string): GroundTexture {
   return { color, normal, mean };
 }
 
+/** Load every building surface up front, so one-shot renders (portraits) aren't drawn before they arrive. */
+export async function preloadSurfaces(): Promise<void> {
+  const kinds: SurfaceKind[] = ['brick', 'stone', 'slate', 'plaster', 'planks'];
+  const base = `${import.meta.env.BASE_URL}textures/`;
+  const loader = new THREE.TextureLoader();
+  await Promise.all(
+    kinds.map(async (kind) => {
+      if (surfaces.has(kind)) return;
+      try {
+        const [color, normal] = await Promise.all([loader.loadAsync(`${base}${kind}_color.jpg`), loader.loadAsync(`${base}${kind}_normal.jpg`)]);
+        color.colorSpace = THREE.SRGBColorSpace;
+        normal.colorSpace = THREE.NoColorSpace;
+        for (const t of [color, normal]) {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.anisotropy = 8;
+        }
+        const mean = new THREE.Vector3(0.25, 0.25, 0.25);
+        averageColor(color.image as CanvasImageSource, mean);
+        surfaces.set(kind, { color, normal, mean });
+      } catch {
+        /* fall back to lazy loading */
+      }
+    }),
+  );
+}
+
 export function surfaceTexture(kind: SurfaceKind): GroundTexture {
   let t = surfaces.get(kind);
   if (!t) {
