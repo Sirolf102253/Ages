@@ -11,6 +11,7 @@ import type { City, GameState, Player } from './types';
 import { NEUTRAL } from './types';
 import { isBesieged } from './siege';
 import { heroStats } from './heroes';
+import { factionHas } from './data/factions';
 
 export const TAX_RATES = [
   { name: 'Low', gold: 0.5, unrest: 0 },
@@ -97,11 +98,12 @@ export function cityYields(state: GameState, city: City): CityYields {
   const maxPop = 2 + food * 0.8 + sumEffect(city, 'maxPop');
 
   const baseProd = 2 + city.pop * 0.8 + tprod + sumEffect(city, 'prod');
-  const prod = baseProd * (1 + (sumEffect(city, 'prodPct') + heroCityProd(state, city)) / 100) * (1 - u * 0.6);
+  const ownerRace = city.owner === NEUTRAL ? undefined : state.players[city.owner]?.race;
+  const prod = baseProd * (1 + (sumEffect(city, 'prodPct') + heroCityProd(state, city) + (factionHas(ownerRace, 'foundries') ? 15 : 0)) / 100) * (1 - u * 0.6);
 
   const taxRate = city.owner === NEUTRAL ? 1 : TAX_RATES[state.players[city.owner].taxRate].gold;
   const palace = city.isCapital ? 3 : 0;
-  const gold = (city.pop * taxRate + tgold + palace + sumEffect(city, 'gold')) * (1 + sumEffect(city, 'goldPct') / 100) * (1 - u * 0.5);
+  const gold = (city.pop * taxRate + tgold + palace + sumEffect(city, 'gold')) * (1 + (sumEffect(city, 'goldPct') + (factionHas(ownerRace, 'lombard_street') ? 15 : 0)) / 100) * (1 - u * 0.5);
   const mana = sumEffect(city, 'mana') + tmana * 0.5;
   const lore = 1 + sumEffect(city, 'lore') + (city.isCapital ? 2 : 0);
 
@@ -172,7 +174,7 @@ export function playerIncome(state: GameState, p: Player): Income {
   for (const u of Object.values(state.units)) {
     if (u.owner !== p.id) continue;
     const d = unitDef(u.def);
-    upkeepGold += d.upkeepGold;
+    upkeepGold += d.upkeepGold * (d.abilities.includes('undead') && factionHas(p.race, 'deathless_labour') ? 0.5 : 1);
     upkeepMana += d.upkeepMana;
     if (u.hero) {
       const st = heroStats(u.hero);
@@ -180,6 +182,7 @@ export function playerIncome(state: GameState, p: Player): Income {
       lore += st.lore;
     }
   }
+  if (factionHas(p.race, 'vril_mastery')) mana *= 1.25;
   // Difficulty bonus for AI
   if (p.isAI) {
     const bonus = [0.9, 1.0, 1.25][state.settings.difficulty];
@@ -199,6 +202,7 @@ export function playerCastingSkill(state: GameState, p: Player): number {
   // The Luminary's own learning and regalia.
   const asc = p.ascendantId != null ? state.units[p.ascendantId] : undefined;
   if (asc?.hero) s += heroStats(asc.hero).casting;
+  if (factionHas(p.race, 'sign_ascendant')) s += 5;
   return Math.max(5, s + Math.floor(state.turn / 10) * 2);
 }
 

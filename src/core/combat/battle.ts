@@ -9,6 +9,8 @@ import { EMBERDEEP, SKEIN, TERRAIN, type BattleCover, type PlaneId, type Terrain
 import { ARCANE_KINDS, hasAbility, isCargo, isShooter, unitDef, type Ability, type RangedDef } from '../data/units';
 import { ACTIVE_INFO, statusMods, stuns, unitActives, type ActiveId, type StatusId } from '../data/abilities';
 import type { AuraId } from '../data/heroes';
+import { factionHas, isElectoralMachine } from '../data/factions';
+import type { RaceId } from '../data/races';
 import { heroStats, type HeroStats } from '../heroes';
 import { SPELLS, type CombatEffect } from '../data/spells';
 import { cityYields } from '../economy';
@@ -112,6 +114,8 @@ export interface BattleSide {
   defenseBonus: number;
   /** % off the aether cost of rituals (the Luminary's skills and items). */
   spellDiscount?: number;
+  /** The side's faction (for faction traits), if it has one. */
+  race?: RaceId;
 }
 
 export type BattleFx =
@@ -339,6 +343,9 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
       castThisTurn: false,
       retreated: false,
       defenseBonus,
+      race: p?.race,
+      // The Sign Ascendant: rituals a fifth cheaper.
+      spellDiscount: factionHas(p?.race, 'sign_ascendant') ? 20 : 0,
     };
   };
   const mode: FieldMode = TERRAIN[terrain].water ? 'sea' : isFleet(attackerArmy.units.map((id) => unitDef(state.units[id].def))) ? 'shore' : 'land';
@@ -374,7 +381,7 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   for (const side of [0, 1] as const) {
     const s = b.sides[side];
     const asc = s.ascendantUid != null ? state.units[s.ascendantUid] : undefined;
-    if (asc?.hero) s.spellDiscount = Math.min(50, heroStats(asc.hero).spellDiscount);
+    if (asc?.hero) s.spellDiscount = Math.min(50, (s.spellDiscount ?? 0) + heroStats(asc.hero).spellDiscount);
   }
   startSideTurn(b, 0);
   checkEnd(b);
@@ -421,6 +428,20 @@ export function leaderBonus(b: Battle, u: BUnit): number {
   return b.units.some((o) => o.alive && o.side === u.side && o.uid !== u.uid && (has(o, 'leader') || o.auras.includes('command')) && bgrid.distance(o.pos, u.pos) <= LEADER_RADIUS) ? 1 : 0;
 }
 
+/** The Thin Red Line: Albionic foot shoulder to shoulder. */
+function thinRedLine(b: Battle, u: BUnit): boolean {
+  const foot = (x: BUnit) => {
+    const d = unitDef(x.def);
+    return d.race === 'albion' && (d.model.arch === 'infantry' || d.model.arch === 'rifleman');
+  };
+  if (!foot(u) || !factionHas('albion', 'thin_red_line')) return false;
+  for (const n of bgrid.neighbors(u.pos)) {
+    const o = unitAt(b, n);
+    if (o && o.side === u.side && o.uid !== u.uid && foot(o)) return true;
+  }
+  return false;
+}
+
 /** Is an allied hero within 2 hexes projecting this aura (on itself too)? */
 export function underAura(b: Battle, u: BUnit, aura: AuraId): boolean {
   return b.units.some((o) => o.alive && o.side === u.side && o.auras.includes(aura) && bgrid.distance(o.pos, u.pos) <= LEADER_RADIUS);
@@ -431,6 +452,9 @@ export function effRangedAttack(b: Battle, a: BUnit, d: BUnit, from = a.pos): nu
   if (!a.ranged) return 0;
   let atk = a.ranged.attack + a.buffs.attack + planePenalty(b, a).attack + leaderBonus(b, a) + statusMods(a.status).attack;
   if (['bullet', 'shell', 'grenade'].includes(a.ranged.kind) && underAura(b, a, 'gunnery')) atk += 1;
+  const ad = unitDef(a.def);
+  if (isElectoralMachine(ad)) atk += 1;
+  if (a.ranged.kind === 'vril' && factionHas(b.sides[a.side].race, 'vril_mastery')) atk += 1;
   if (bgrid.distance(from, d.pos) > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
   if (has(d, 'elusive')) atk -= 3;
   return atk;
@@ -449,6 +473,7 @@ export function effAttack(b: Battle, u: BUnit, charging = false): number {
 export function effDefense(b: Battle, u: BUnit): number {
   let d = u.defense + u.buffs.defense + planePenalty(b, u).defense + b.sides[u.side].defenseBonus + statusMods(u.status).defense;
   if (underAura(b, u, 'drill')) d += 1;
+  if (thinRedLine(b, u)) d += 1;
   if (b.tiles[u.pos]?.kind === 'rough' && !has(u, 'flying')) d += 1;
   if (u.defending) d += 2;
   return d;
@@ -935,6 +960,7 @@ function strikeMelee(b: Battle, a: BUnit, d: BUnit, charging: boolean, retaliati
   b.fx.push({ t: 'melee', uid: a.uid, target: d.uid, hits, strikes, dmg, killed, retaliation });
   b.log.push(`${a.name} ${retaliation ? 'strikes back at' : 'attacks'} ${d.name}: ${hits}/${strikes} hits, ${dmg} damage.`);
   if (!killed && d.alive) {
+    if (dmg > 0 && factionHas(b.sides[a.side].race, 'whispers')) inflict(b, d, 'shaken', 1);
     if (has(a, 'poison') && hits > 0 && !has(d, 'undead')) inflict(b, d, 'poisoned', 2);
     if (a.stuns && hits >= 3) inflict(b, d, 'stunned', 1);
   }
@@ -1247,6 +1273,12 @@ export function battleOutcome(b: Battle): BattleOutcome {
   for (const u of b.units) {
     // Non-combatants (settlers) are captured/lost with their side.
     let alive = u.alive;
+    // Reassembly: Khem's fallen undead rise again after a victory, half the time.
+    if (!alive && b.winner === u.side && has(u, 'undead') && !u.ascendant && factionHas(b.sides[u.side].race, 'reassembly') && rand(b.rng) < 0.5) {
+      alive = true;
+      u.hp = 1;
+      b.log.push(`${u.name} reassembles.`);
+    }
     if (has(u, 'settler') && b.winner !== u.side) alive = false;
     hp[u.uid] = alive ? Math.max(1, u.hp) : 0;
     xp[u.uid] = u.xp + (alive && b.winner === u.side ? 2 : 0);

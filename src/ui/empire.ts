@@ -27,6 +27,7 @@ import { PLAYER_COLORS } from '../core/mapgen';
 import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
 import { createEmpire } from '../core/empire';
+import { traitList } from './menu';
 import { heroSheet } from './heroes';
 import type { Controller } from '../game/controller';
 import type { GameState } from '../core/types';
@@ -517,6 +518,8 @@ export function empireSetup(opts: EmpireSetupOptions): void {
     const cards = h('div', { class: 'racecards' });
     for (const r of RACE_IDS) cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', PLAYER_COLORS[0], r) }), h('div', null, RACES[r].short)));
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Empire'), cards));
+    body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, RACES[cfg.race].description));
+    body.appendChild(traitList(cfg.race));
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Rival empires'), h('div', { class: 'seg' }, [2, 3, 4].map((n) => h('button', { class: `btn ${cfg.rivals === n ? 'active' : ''}`, onclick: () => { cfg.rivals = n; render(); } }, String(n))))));
   };
   render();

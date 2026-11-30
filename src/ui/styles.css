@@ -405,3 +405,7 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .emp-end .turn-btn { width: 132px; height: 132px; }
 .emp-log { position: absolute; left: 20px; top: 70px; width: 340px; padding: 6px 10px; font-size: 11px; display: flex; flex-direction: column; gap: 2px; opacity: 0.92; pointer-events: none; }
 .emp-flash { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); padding: 8px 14px; z-index: 30; }
+.traits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.trait { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-left: 3px solid #8a6a30; border-radius: 4px; background: rgba(0, 0, 0, 0.2); font-size: 11px; line-height: 1.35; }
+.trait b { color: var(--gold-2); font-size: 12px; }
+.tag.trait-tag { border-color: rgba(232, 194, 90, 0.4); color: #e0c890; }

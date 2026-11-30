@@ -1,0 +1,93 @@
+/**
+ * What sets each faction apart beyond its roster: three traits apiece that
+ * reach into the economy, the map and the battlefield, and the temperament
+ * of its AI. The rules ask `factionHas(race, trait)` where a trait applies.
+ */
+import type { RaceId } from './races';
+import type { UnitDef } from './units';
+
+export type TraitId =
+  | 'thin_red_line' | 'rule_the_waves' | 'lombard_street'
+  | 'foundries' | 'krupp_steel' | 'kriegsschule'
+  | 'endless_host' | 'general_winter' | 'cossack_hosts'
+  | 'vril_mastery' | 'lifeforce' | 'saurian_breeders'
+  | 'reassembly' | 'deathless_labour' | 'sun_barques'
+  | 'whispers' | 'dreams_of_rlyeh' | 'sign_ascendant';
+
+export interface FactionTrait {
+  id: TraitId;
+  name: string;
+  desc: string;
+}
+
+export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
+  albion: [
+    { id: 'thin_red_line', name: 'The Thin Red Line', desc: 'Albionic foot soldiers fight at +1 defence while shoulder to shoulder with another.' },
+    { id: 'rule_the_waves', name: 'Rule, Britannia', desc: 'Warships and troopships cost a quarter less and sail 2 hexes further.' },
+    { id: 'lombard_street', name: 'Lombard Street', desc: '+15% gold in every city.' },
+  ],
+  electorate: [
+    { id: 'foundries', name: 'Foundries That Never Sleep', desc: '+15% production in every city.' },
+    { id: 'krupp_steel', name: 'Krupp Steel', desc: 'Guns, machine-gun teams and land-cruisers: +1 ranged attack and +2 HP.' },
+    { id: 'kriegsschule', name: 'Kriegsschule', desc: 'Every new unit leaves the depot as a Veteran.' },
+  ],
+  tsardom: [
+    { id: 'endless_host', name: 'The Endless Host', desc: 'Troops cost 15% less to raise.' },
+    { id: 'general_winter', name: 'General Winter', desc: 'Enemy armies within the Tsardom’s lands lose 2 HP every season.' },
+    { id: 'cossack_hosts', name: 'Cossack Hosts', desc: 'Cavalry gains +3 movement on the map.' },
+  ],
+  agartha: [
+    { id: 'vril_mastery', name: 'Mastery of Vril', desc: '+25% aether; vril weapons strike at +1 attack.' },
+    { id: 'lifeforce', name: 'The Long Life', desc: 'Agarthan units heal 3 more HP every season.' },
+    { id: 'saurian_breeders', name: 'Saurian Breeders', desc: 'Beasts and saurians cost a fifth less.' },
+  ],
+  khem: [
+    { id: 'reassembly', name: 'Reassembly', desc: 'After a victory, each fallen undead of Khem has an even chance to rise again with 1 HP.' },
+    { id: 'deathless_labour', name: 'Deathless Labour', desc: 'Undead troops cost half their gold upkeep.' },
+    { id: 'sun_barques', name: 'Solar Barques', desc: 'Armies move 3 further in the Aether.' },
+  ],
+  wisdom: [
+    { id: 'whispers', name: 'Whispers in the Dark', desc: 'Melee hits leave the enemy Shaken.' },
+    { id: 'dreams_of_rlyeh', name: 'Dreams of R’lyeh', desc: '+2 sight for every army.' },
+    { id: 'sign_ascendant', name: 'The Sign Ascendant', desc: 'Battle rituals cost a fifth less; +5 casting skill.' },
+  ],
+};
+
+export function factionHas(race: RaceId | string | undefined, trait: TraitId): boolean {
+  return !!race && (FACTION_TRAITS as Record<string, FactionTrait[]>)[race]?.some((t) => t.id === trait) === true;
+}
+
+const BEASTS = new Set(['beast', 'sauropod', 'theropod', 'drake', 'spider']);
+
+/** Production cost of a unit for a Power of this faction. */
+export function unitCostFor(def: UnitDef, race: RaceId | undefined): number {
+  let f = 1;
+  if (def.race === 'navy' && factionHas(race, 'rule_the_waves')) f -= 0.25;
+  if (factionHas(race, 'endless_host') && def.race !== 'navy') f -= 0.15;
+  if ((BEASTS.has(def.model.arch) || (def.race === 'agartha' && def.model.arch === 'cavalry')) && factionHas(race, 'saurian_breeders')) f -= 0.2;
+  return Math.max(1, Math.round(def.cost * f));
+}
+
+/** Krupp steel: the Electorate's machines. */
+export function isElectoralMachine(def: UnitDef): boolean {
+  return def.race === 'electorate' && ['artillery', 'gunteam', 'landship'].includes(def.model.arch);
+}
+
+/** How the AI of each faction plays. */
+export interface FactionTemperament {
+  /** Multiplies the AI's aggression. */
+  aggression: number;
+  /** Buildings it reaches for first. */
+  favour: string[];
+  /** How keen it is to found new cities (target city count multiplier). */
+  expansion: number;
+}
+
+export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
+  albion: { aggression: 0.9, favour: ['market', 'navalyard', 'library'], expansion: 1.2 },
+  electorate: { aggression: 1.25, favour: ['workshop', 'barracks', 'walls'], expansion: 1 },
+  tsardom: { aggression: 1.05, favour: ['granary', 'stables', 'temple'], expansion: 1.4 },
+  agartha: { aggression: 0.75, favour: ['walls', 'spire', 'library'], expansion: 0.9 },
+  khem: { aggression: 0.9, favour: ['temple', 'shrine', 'walls'], expansion: 1 },
+  wisdom: { aggression: 1.2, favour: ['spire', 'shrine', 'academy'], expansion: 1 },
+};

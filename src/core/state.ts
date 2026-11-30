@@ -9,6 +9,7 @@ import { canCarry, hasAbility, isCargo, unitDef, type UnitDef } from './data/uni
 import type { Army, City, GameEvent, GameState, Player, Unit } from './types';
 import { NEUTRAL } from './types';
 import { heroStats } from './heroes';
+import { factionHas, isElectoralMachine } from './data/factions';
 
 const gridCache = new WeakMap<GameState, Grid>();
 
@@ -127,17 +128,22 @@ export function armyMaxMoves(state: GameState, army: Army): number {
   return m === Infinity ? 0 : m + armyHeroMoves(state, army);
 }
 
-export function unitMaxMoves(_state: GameState, u: Unit): number {
-  return unitDef(u.def).moves + (u.hero ? heroStats(u.hero).moves : 0);
+export function unitMaxMoves(state: GameState, u: Unit): number {
+  const d = unitDef(u.def);
+  const cossack = d.race === 'tsardom' && d.model.arch === 'cavalry' && factionHas('tsardom', 'cossack_hosts') ? 3 : 0;
+  const navy = d.race === 'navy' && factionHas(state.players[u.owner]?.race, 'rule_the_waves') ? 2 : 0;
+  return d.moves + cossack + navy + (u.hero ? heroStats(u.hero).moves : 0);
 }
 
-/** Extra movement heroes give every unit in their stack (Logistics, Staff College). */
+/** Extra movement for every unit in a stack: heroes' staff work, and Khem's solar barques in the Aether. */
 export function armyHeroMoves(state: GameState, army: Army): number {
   let m = 0;
   for (const id of army.units) {
     const h = state.units[id]?.hero;
     if (h) m = Math.max(m, heroStats(h).armyMoves);
   }
+  const race = state.players[army.owner]?.race;
+  if (army.plane === 2 && factionHas(race, 'sun_barques')) m += 3;
   return m;
 }
 
@@ -155,7 +161,7 @@ export const LEVEL_NAMES = ['Recruit', 'Veteran', 'Elite', 'Champion'];
 export function unitMaxHp(u: Unit): number {
   const d = unitDef(u.def);
   const lvl = unitLevel(u);
-  return d.hp + (lvl >= 2 ? 2 : 0) + (lvl >= 3 ? 2 : 0) + (u.hero ? heroStats(u.hero).hp : 0);
+  return d.hp + (lvl >= 2 ? 2 : 0) + (lvl >= 3 ? 2 : 0) + (u.hero ? heroStats(u.hero).hp : 0) + (isElectoralMachine(d) ? 2 : 0);
 }
 
 export function unitName(u: Unit): string {

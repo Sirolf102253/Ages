@@ -19,6 +19,7 @@ import { aiDiplomacy } from '../diplomacy';
 import { aiDevelopHero, aiEquip } from '../heroes';
 import { cityWallLevel } from '../siege';
 import { rules } from '../campaign';
+import { TEMPERAMENT } from '../data/factions';
 import { autoResolve, estimateOdds } from '../combat/battleAI';
 import { rand } from '../rng';
 import { armiesOf, armyAt, armyMoves, armyUnits, atWar, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
@@ -130,7 +131,8 @@ function manageCities(state: GameState, p: Player): void {
   const desired = (40 + state.turn * 9) * (p.ai?.aggression ?? 0.7) * (1 + cities.length * 0.15);
   const settlersOut = Object.values(state.units).filter((u) => u.owner === p.id && hasAbility(unitDef(u.def), 'settler')).length
     + cities.reduce((n, c) => n + c.queue.filter((q) => q.kind === 'unit' && hasAbility(unitDef(q.id), 'settler')).length, 0);
-  const targetCities = Math.min(9, 2 + Math.floor(state.turn / 10));
+  const temper = TEMPERAMENT[p.race];
+  const targetCities = Math.min(10, Math.round((2 + Math.floor(state.turn / 10)) * temper.expansion));
 
   for (const city of cities) {
     if (city.queue.length > 0) continue;
@@ -146,7 +148,8 @@ function manageCities(state: GameState, p: Player): void {
 
     const wantUnits = threatened || gCount === 0 || (power < desired && net > 1);
     let building: string | null = null;
-    for (const id of BUILD_PRIORITY) {
+    // Each faction reaches first for what it values.
+    for (const id of [...temper.favour, ...BUILD_PRIORITY.filter((x) => !temper.favour.includes(x))]) {
       if (buildingProblem(city, id, rules(state)) != null) continue;
       if (id === 'granary' && city.pop > y.maxPop - 2) continue;
       if (id === 'walls' && !threatened && cityTier(city.pop) < 3) continue;
@@ -177,7 +180,7 @@ function manageCities(state: GameState, p: Player): void {
   for (const city of cities) {
     const item = city.queue[0];
     if (!item) continue;
-    const cost = rushCost(itemCost(item), city.stored);
+    const cost = rushCost(itemCost(item, p.race), city.stored);
     const threatened = enemiesNear(state, p.id, city.plane, city.tile, 4) > 0;
     if (cost > 0 && p.gold - cost > (threatened ? 20 : 160) && city.stored > 0) rushBuy(state, p.id, city.id);
   }

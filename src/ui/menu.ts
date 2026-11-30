@@ -16,6 +16,7 @@ import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
 import { hallModal, heroCreator, heroPortrait, heroSummary } from './heroes';
 import { campaignsModal } from './campaign';
+import { FACTION_TRAITS } from '../core/data/factions';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 
 export interface MenuHooks {
@@ -136,6 +137,11 @@ function randomThreads(rng: () => number): Record<string, number> {
 
 const AI_NAMES = ['Lord Ashcombe', 'Baroness von Steinhardt', 'Grand Duchess Irina', 'Professor Mortimer Crane', 'Neferkara', 'Dr. Septimus Holloway', 'Colonel Ezra Blackwood', 'Countess Valerie Moreau', 'Ithaqua Vale', 'Archduke Konrad Eisen'];
 
+/** A faction's three traits, as small cards. */
+export function traitList(race: RaceId): HTMLElement {
+  return h('div', { class: 'traits' }, FACTION_TRAITS[race].map((t) => h('div', { class: 'trait' }, h('b', null, t.name), h('span', null, t.desc))));
+}
+
 export function newGameScreen(hooks: MenuHooks) {
   const cfg = {
     name: 'Lady Evelyn Ashgrove',
@@ -169,6 +175,7 @@ export function newGameScreen(hooks: MenuHooks) {
     left.appendChild(h('div', { class: 'field' }, h('label', null, 'Faction'), cards));
     const race = RACES[cfg.race];
     left.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.5' } }, h('b', { style: { color: 'var(--text)' } }, `${race.name} \u2014 ${PLANES[race.plane].name}. `), race.description));
+    left.appendChild(traitList(cfg.race));
     const used = Object.values(cfg.threads).reduce((a, b) => a + b, 0);
     const threads = h('div', { class: 'threads' });
     for (const th of PICK_THREADS) {

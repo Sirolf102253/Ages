@@ -5,6 +5,7 @@ import { armyHas, gridOf } from './state';
 import type { GameState, Player } from './types';
 import { checkContact } from './diplomacy';
 import { heroStats } from './heroes';
+import { factionHas } from './data/factions';
 
 export function armyVisionRadius(state: GameState, armyId: number): number {
   const a = state.armies[armyId];
@@ -21,6 +22,7 @@ export function armyVisionRadius(state: GameState, armyId: number): number {
     const h = state.units[id]?.hero;
     if (h) extra = Math.max(extra, heroStats(h).vision);
   }
+  if (factionHas(state.players[a.owner]?.race, 'dreams_of_rlyeh')) r += 2;
   return r + extra;
 }
 

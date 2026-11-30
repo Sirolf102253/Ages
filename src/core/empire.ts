@@ -17,6 +17,7 @@ import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
 import { hash2 } from './rng';
 import type { HeroData } from './heroes';
 import { heroStats, rollItem } from './heroes';
+import { factionHas, unitCostFor } from './data/factions';
 
 export type Resource = 'coal' | 'iron' | 'aether' | 'horses' | 'lore' | 'silver';
 export const RESOURCES: Record<Resource, { name: string; desc: string }> = {
@@ -340,6 +341,13 @@ export function incomeOf(state: EmpireState, pid: number): { gold: number; aethe
   if (pid === state.human) for (const u of state.retinue) upkeep += unitDef(u.def).upkeepGold;
   for (const p of provincesOf(state, pid)) for (const g of p.garrison) upkeep += unitDef(g.def).upkeepGold * 0.5;
   if (pid === state.human) for (const u of state.retinue) if (u.hero) gold += heroStats(u.hero).gold;
+  // Faction traits that touch the purse.
+  const race = state.powers[pid]?.race;
+  if (factionHas(race, 'lombard_street')) gold *= 1.15;
+  if (factionHas(race, 'foundries')) gold *= 1.1;
+  if (factionHas(race, 'vril_mastery')) aether *= 1.25;
+  gold = Math.round(gold);
+  aether = Math.round(aether);
   return { gold, aether, upkeep: Math.round(upkeep) };
 }
 
@@ -349,7 +357,7 @@ export function recruitCost(state: EmpireState, pid: number, def: string): numbe
   const mine = provincesOf(state, pid);
   const iron = Math.min(3, mine.filter((p) => p.resource === 'iron').length) * 0.1;
   const horses = d.model.arch === 'cavalry' && mine.some((p) => p.resource === 'horses') ? 0.25 : 0;
-  return Math.max(10, Math.round(d.cost * (1 - iron - horses)));
+  return Math.max(10, Math.round(unitCostFor(d, state.powers[pid]?.race) * (1 - iron - horses)));
 }
 
 export function buildCost(p: Province, b: ProvBuilding): number {

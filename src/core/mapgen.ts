@@ -19,6 +19,7 @@ import { placeKeystones } from './greatwork';
 import { playerCastingSkill } from './economy';
 import { DEFAULT_REPUTATION, initDiplomacy } from './diplomacy';
 import { heroForUnit } from './heroGen';
+import { TEMPERAMENT } from './data/factions';
 import { ALL_RULES, applySetup, startCampaignState, type ChapterRules, type Objective, type SetupOp } from './campaign';
 import type { HeroData } from './heroes';
 
@@ -529,7 +530,7 @@ export function createGame(opts: NewGameOptions): GameState {
       explored: PLANE_IDS.map(() => new Array(n).fill(0)),
       visible: PLANE_IDS.map(() => new Array(n).fill(0)),
       revealed: PLANE_IDS.map(() => []),
-      ai: ps.isAI ? { roles: {}, targets: {}, aggression: 0.5 + rand(rng) * 0.5 } : null,
+      ai: ps.isAI ? { roles: {}, targets: {}, aggression: Math.min(1.1, (0.5 + rand(rng) * 0.5) * TEMPERAMENT[ps.race].aggression) } : null,
       companionOffer: null,
       greatWork: -1,
       reputation: DEFAULT_REPUTATION,

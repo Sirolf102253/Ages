@@ -8,12 +8,13 @@ import { PLANE_IDS, TERRAIN } from './data/terrain';
 import { hasAbility, unitDef } from './data/units';
 import { SPELLS } from './data/spells';
 import { buildingProblem, itemCost, itemName, transferCity } from './cities';
-import { cityUnrest, cityYields, garrisonCount, playerCastingSkill, playerIncome } from './economy';
+import { cityUnrest, cityYields, garrisonCount, inDomain, playerCastingSkill, playerIncome } from './economy';
 import { checkElimination, spawnRebels } from './engagement';
 import { canUnitStand } from './movement';
 import { placeSeam } from './mapgen';
-import { armyAt, armyHeroMoves, armyUnits, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, terrainAt, unitDefOf, unitMaxHp } from './state';
+import { armyAt, armyHeroMoves, armyUnits, atWar, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, terrainAt, unitDefOf, unitMaxHp } from './state';
 import { heroStats } from './heroes';
+import { factionHas } from './data/factions';
 import type { City, GameState, Player } from './types';
 import { MAX_STACK, NEUTRAL, TIDE_INTERVAL, TIDE_WARNING } from './types';
 import { updateVision } from './vision';
@@ -49,6 +50,7 @@ function completeItem(state: GameState, city: City, p: Player): boolean {
       const there = armyAt(state, city.plane, t);
       if (there && (there.owner !== p.id || there.units.length >= MAX_STACK)) continue;
       const u = createUnit(state, def.id, p.id);
+      if (factionHas(p.race, 'kriegsschule')) u.xp = Math.max(u.xp, 12);
       if (there) there.units.push(u.id);
       else createArmy(state, p.id, city.plane, t, [u.id]);
       launched = true;
@@ -57,6 +59,7 @@ function completeItem(state: GameState, city: City, p: Player): boolean {
     if (!launched) return false;
   } else if (!army || army.units.length < MAX_STACK) {
     const u = createUnit(state, def.id, p.id);
+    if (factionHas(p.race, 'kriegsschule')) u.xp = Math.max(u.xp, 12);
     if (army) army.units.push(u.id);
     else army = createArmy(state, p.id, city.plane, city.tile, [u.id]);
   } else {
@@ -65,6 +68,7 @@ function completeItem(state: GameState, city: City, p: Player): boolean {
       .find((t) => !armyAt(state, city.plane, t) && !cityAt(state, city.plane, t) && canUnitStand(def, terrainAt(state, city.plane, t)));
     if (spot == null) return false;
     const u = createUnit(state, def.id, p.id);
+    if (factionHas(p.race, 'kriegsschule')) u.xp = Math.max(u.xp, 12);
     createArmy(state, p.id, city.plane, spot, [u.id]);
   }
   if (hasAbility(def, 'settler')) city.pop -= 1;
@@ -77,7 +81,7 @@ function processCity(state: GameState, city: City, p: Player): void {
   const item = city.queue[0];
   if (item) {
     city.stored += y.prod;
-    const cost = itemCost(item);
+    const cost = itemCost(item, p.race);
     if (city.stored >= cost) {
       if (completeItem(state, city, p)) {
         city.stored -= cost;
@@ -128,7 +132,7 @@ function healUnits(state: GameState, p: Player): void {
     for (const u of units) {
       const d = unitDefOf(u);
       const max = unitMaxHp(u);
-      let heal = 1 + (inCity ? 3 : 0) + (healer ? 2 : 0) + heroHeal;
+      let heal = 1 + (inCity ? 3 : 0) + (healer ? 2 : 0) + heroHeal + (factionHas(p.race, 'lifeforce') ? 3 : 0);
       if (hasAbility(d, 'regenerate') || u.xp >= 60) heal = max;
       u.hp = Math.min(max, u.hp + heal);
       if (terr.id === 'magma' && !hasAbility(d, 'fireImmune') && !hasAbility(d, 'flying')) u.hp = Math.max(1, u.hp - 4);
@@ -208,6 +212,7 @@ export function beginPlayerTurn(state: GameState, pid: number): void {
   handleDeficits(state, p);
 
   for (const c of Object.values(state.cities)) if (c.owner === pid) processCity(state, c, p);
+  generalWinter(state, p);
   layRails(state, pid);
   rollCompanionOffer(state, pid);
   healUnits(state, p);
@@ -217,6 +222,21 @@ export function beginPlayerTurn(state: GameState, pid: number): void {
   p.castingLeft = p.castingSkill;
   advanceGreatWork(state, pid);
   updateVision(state, p);
+}
+
+/** General Winter: enemies inside the Tsardom's lands freeze. */
+function generalWinter(state: GameState, p: Player): void {
+  if (!factionHas(p.race, 'general_winter')) return;
+  const hit = new Set<number>();
+  for (const a of Object.values(state.armies)) {
+    if (a.owner === p.id || a.owner === NEUTRAL || !atWar(state, p.id, a.owner) || !inDomain(state, p.id, a.plane, a.tile)) continue;
+    for (const id of a.units) {
+      const u = state.units[id];
+      if (!hasAbility(unitDefOf(u), 'undead')) u.hp = Math.max(1, u.hp - 2);
+    }
+    hit.add(a.owner);
+  }
+  for (const o of hit) pushEvent(state, { to: o, kind: 'info', text: `General Winter: your troops in ${p.name}\u2019s lands are freezing.` });
 }
 
 function weaveTide(state: GameState): void {

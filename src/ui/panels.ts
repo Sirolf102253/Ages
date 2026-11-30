@@ -12,6 +12,7 @@ import { cityWallLevel, isBesieged, STARVE_AFTER, wallsStanding } from '../core/
 import { LEVEL_NAMES, armyAt, armyMoves, atPeace, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitMaxMoves, unitName } from '../core/state';
 import { heroSheet, portraitUrl } from './heroes';
 import { rules } from '../core/campaign';
+import { unitCostFor } from '../core/data/factions';
 import type { Unit } from '../core/types';
 import type { Controller } from '../game/controller';
 import { portrait } from '../render/portraits';
@@ -202,7 +203,7 @@ export class CityPanel {
     const q = h('div', { class: 'queue' });
     if (city.queue.length === 0) q.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Nothing queued — production is sold for gold at half value.'));
     city.queue.forEach((item, i) => {
-      const cost = itemCost(item);
+      const cost = itemCost(item, this.c.state.players[city.owner]?.race);
       const first = i === 0;
       const turns = first ? turnsToBuild(cost, city.stored, y.prod) : turnsToBuild(cost, 0, y.prod);
       const row = h(
@@ -216,7 +217,7 @@ export class CityPanel {
     });
     body.appendChild(q);
     if (city.queue[0]) {
-      const rc = rushCost(itemCost(city.queue[0]), city.stored);
+      const rc = rushCost(itemCost(city.queue[0], this.c.state.players[city.owner]?.race), city.stored);
       if (rc > 0) {
         const b = h('button', { class: 'btn small', disabled: c.me.gold < rc || !c.myTurn, onclick: () => c.rush(city.id) }, icon(I.gold, 'ic gold'), `Hurry for ${rc} gold`);
         tip(b, 'Completes the current item at the start of your next turn. Costs more if no production has been invested yet.');
@@ -240,7 +241,7 @@ export class CityPanel {
           'div',
           { class: `opt ${problem ? 'disabled' : ''}`, onclick: () => !problem && c.enqueue(city.id, { kind: 'unit', id: def.id }) },
           h('img', { src: portrait(def.id, c.me.color) }),
-          h('div', { class: 'col', style: { gap: '1px' } }, h('span', null, def.name), h('span', { class: 'meta' }, problem ?? `${def.cost} · ${turnsToBuild(def.cost, 0, y.prod)}t · ${def.upkeepGold}g/t`)),
+          h('div', { class: 'col', style: { gap: '1px' } }, h('span', null, def.name), h('span', { class: 'meta' }, problem ?? `${unitCostFor(def, this.c.state.players[city.owner]?.race)} · ${turnsToBuild(unitCostFor(def, this.c.state.players[city.owner]?.race), 0, y.prod)}t · ${def.upkeepGold}g/t`)),
         );
         tip(o, () => unitTooltip({ id: -1, def: def.id, owner: c.human, hp: def.hp, xp: 0, moves: def.moves }) + (problem ? `<br><b class="bad">${problem}</b>` : '') + `<br>Power ${unitPower(def).toFixed(0)}`);
         opts.appendChild(o);

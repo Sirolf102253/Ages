@@ -10,6 +10,7 @@ import { clear, h, hex, tip } from './dom';
 import { confirmModal, openModal } from './modals';
 import { heroPortrait } from './heroes';
 import { rules } from '../core/campaign';
+import { FACTION_TRAITS } from '../core/data/factions';
 
 function strengthWord(mine: number, theirs: number): { text: string; cls: string } {
   const r = theirs / Math.max(1, mine);
@@ -83,6 +84,11 @@ export function diplomacyModal(c: Controller): void {
           q.alive ? h('span', { class: `tag ${str.cls}` }, str.text) : h('span', { class: 'tag bad' }, 'Destroyed'),
           att != null && q.alive ? h('span', { class: 'tag' }, `Attitude: ${attitudeLabel(att)}`) : null,
           h('span', { class: 'tag' }, `Reputation: ${reputationWord(q.reputation)}`),
+          ...FACTION_TRAITS[q.race].map((t) => {
+            const el = h('span', { class: 'tag trait-tag' }, t.name);
+            tip(el, `<div class="tt-title">${t.name}</div>${t.desc}`);
+            return el;
+          }),
           q.greatWork >= 0 ? h('span', { class: 'tag bad' }, 'Working the Great Work!') : null,
         ),
       );

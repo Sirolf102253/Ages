@@ -67,6 +67,9 @@ export function heroForUnit(state: GameState, defId: string, owner: number, name
 /** A starter hero for the new-game screen when the player hasn't designed one. */
 export function defaultHero(name: string, race: RaceId): HeroData {
   const cls = FACTION_CLASSES[race][0];
-  const portrait = portraitsFor(race)[0]?.id ?? '';
+  // A lady's portrait for a lady.
+  const sex = /^(lady|mrs|miss|madame|mme|countess|baroness|princess|duchess|grand duchess|dame|frau|fr\u00e4ulein)\b/i.test(name.trim()) ? 'f' : 'm';
+  const pool = portraitsFor(race);
+  const portrait = (pool.find((p) => p.sex === sex) ?? PORTRAITS.find((p) => p.sex === sex) ?? pool[0])?.id ?? '';
   return newHero(name, portrait, cls, { str: 2, dex: 2, int: 2, cha: 2 });
 }

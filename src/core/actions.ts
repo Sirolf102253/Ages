@@ -304,12 +304,12 @@ export function rushBuy(state: GameState, pid: number, cityId: number): ActionRe
   if (!city || city.owner !== pid) return fail('Not your city');
   const item = city.queue[0];
   if (!item) return fail('Nothing in production');
-  const cost = rushCost(itemCost(item), city.stored);
+  const cost = rushCost(itemCost(item, state.players[city.owner]?.race), city.stored);
   const p = state.players[pid];
   if (cost <= 0) return fail('Already complete');
   if (p.gold < cost) return fail(`Need ${cost} gold`);
   p.gold -= cost;
-  city.stored = itemCost(item);
+  city.stored = itemCost(item, state.players[city.owner]?.race);
   return { ok: true };
 }
 
