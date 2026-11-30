@@ -12,3 +12,7 @@ tools/blender/preview.png
 tools/blender/preview_scenery.png
 tools/blender/preview_vehicles.png
 tools/blender/preview_creatures.png
+tools/.cache/
+
+# Period music is fetched on the player's machine (tools/fetch_music.py)
+public/music/

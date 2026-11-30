@@ -11,6 +11,7 @@ import { clear, h, hex, icon } from './dom';
 import { I } from './icons';
 import { openModal, type ModalHandle } from './modals';
 import { audio } from '../audio/audio';
+import { trackCount } from '../audio/music';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 
 export interface MenuHooks {
@@ -52,6 +53,10 @@ export function settingsModal(hooks: MenuHooks) {
     body.appendChild(slider('Effects', 'sfx'));
     body.appendChild(slider('Ambience', 'ambience'));
     body.appendChild(toggle('Mute (M)', vol.muted, (v) => audio.setVolumes({ muted: v }), 'silence everything'));
+    const n = trackCount();
+    body.appendChild(h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } },
+      h('span', { class: 'muted', style: { fontSize: '12px', flex: '1' } }, n ? `Music: ${n} period recordings.` : 'Music: the synthesized score. Period recordings can be downloaded.'),
+      desktop()?.fetchMusic ? h('button', { class: 'btn small', onclick: () => musicModal() }, n ? 'Update music\u2026' : 'Download period music\u2026') : null));
     body.appendChild(h('div', { class: 'sect-title' }, 'Display'));
     body.appendChild(toggle('Full screen (F11)', isFullscreen(), (v) => void setFullscreen(v).then(render), 'remembered between sessions'));
     const cur = uiScaleSetting();
@@ -218,6 +223,7 @@ interface DesktopBridge {
   update(opts?: { clone?: boolean }): Promise<{ ok: boolean; upToDate?: boolean; before?: string; commit?: string; subject?: string; error?: string }>;
   reload(): Promise<void>;
   useBundled(): Promise<void>;
+  fetchMusic?(): Promise<{ ok: boolean; error?: string }>;
   onUpdateLog(cb: (line: string) => void): () => void;
 }
 
@@ -282,6 +288,36 @@ function updateModal() {
   };
   void refresh();
   openModal('Update to Latest Version', body, [{ label: 'Close', onClick: () => unhook() }], { width: '640px' });
+}
+
+/** Fetch the period recordings from Wikimedia Commons into the local copy, then rebuild. */
+function musicModal() {
+  const d = desktop();
+  if (!d?.fetchMusic) return;
+  const body = h('div', { class: 'col', style: { gap: '10px' } });
+  const status = h('div', { class: 'update-status', html: `Downloads about two hours of public-domain recordings (Elgar, Dvo\u0159\u00e1k, Grieg, Brahms, Mussorgsky, Holst, Verdi and more) from Wikimedia Commons into your local copy of the game, then rebuilds it. Needs Python 3; with <code>ffmpeg</code> installed the files are levelled and shrunk to about 50 MB. Takes a few minutes.` });
+  const actions = h('div', { class: 'row', style: { gap: '8px' } });
+  const logBox = h('pre', { class: 'update-log' });
+  const unhook = d.onUpdateLog((line) => {
+    logBox.textContent += `${line}\n`;
+    logBox.scrollTop = logBox.scrollHeight;
+  });
+  const go = async () => {
+    clear(actions);
+    logBox.textContent = '';
+    status.textContent = 'Fetching the music…';
+    const r = await d.fetchMusic!();
+    if (!r.ok) {
+      status.innerHTML = `<b class="warn">That didn\u2019t work.</b> ${r.error ?? ''}`;
+      actions.append(h('button', { class: 'btn primary', onclick: () => void go() }, 'Try again'));
+      return;
+    }
+    status.innerHTML = 'The music is in place.';
+    actions.append(h('button', { class: 'btn primary', onclick: () => void d.reload() }, 'Load the game with music'));
+  };
+  actions.append(h('button', { class: 'btn primary', onclick: () => void go() }, 'Download the music'));
+  body.append(status, actions, logBox);
+  openModal('Period Music', body, [{ label: 'Close', onClick: () => unhook() }], { width: '640px' });
 }
 
 export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {

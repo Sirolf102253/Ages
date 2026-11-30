@@ -7,9 +7,11 @@ import { loadFigureAssets } from './render/figureAssets';
 import { preloadSurfaces } from './render/textures';
 import { installAudio } from './audio/audio';
 import { installDisplay } from './ui/display';
+import { installNowPlaying } from './ui/nowPlaying';
 
 installAudio();
 installDisplay();
+installNowPlaying();
 
 // The Blender-built figure parts must be in memory before any unit is drawn.
 await Promise.all([loadFigureAssets(), preloadSurfaces()]);

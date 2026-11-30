@@ -198,6 +198,27 @@ ipcMain.handle('ages:choose-repo', async (e) => {
   return { ok: true, repoDir: dir };
 });
 
+/** Fetch the period music into the clone (tools/fetch_music.py) and rebuild. */
+async function fetchMusic(win) {
+  const log = (line) => win.webContents.send('ages:update-log', line);
+  const dir = findRepo();
+  if (!dir) return { ok: false, error: 'No local copy of the game was found. Use Update first to set one up.' };
+  const py = await capture('command -v python3 || command -v python', dir);
+  if (!py) return { ok: false, error: 'Python 3 is needed to fetch the music (sudo apt install python3).' };
+  const ff = await capture('command -v ffmpeg', dir);
+  if (!ff) log('ffmpeg not found: the original recordings will be used as they are (install ffmpeg for smaller, evenly levelled files).');
+  const r = await run(`"${py.split('\n')[0]}" tools/fetch_music.py`, dir, log);
+  if (r.code !== 0) return { ok: false, error: 'Fetching the music failed; see the log above.' };
+  const build = await run('npx vite build', dir, log);
+  if (build.code !== 0) return { ok: false, error: 'Rebuilding the game failed; see the log above.' };
+  const s = loadSettings();
+  s.useLocalBuild = true;
+  saveSettings(s);
+  return { ok: true };
+}
+
+ipcMain.handle('ages:fetch-music', (e) => fetchMusic(BrowserWindow.fromWebContents(e.sender)));
+
 ipcMain.handle('ages:set-fullscreen', (e, on) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   win.setFullScreen(!!on);

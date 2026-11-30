@@ -1,11 +1,12 @@
 /**
- * Sound for AGES: Iron & Aether — everything is synthesised live with the
- * Web Audio API, so there are no audio files: gunfire, artillery, steel,
- * sorcery and interface sounds; an ambience per world; and a slow,
- * generative score in dark modes that changes with the menu, each world
- * and battle. A shared convolution reverb and a compressor glue it together.
+ * Sound for AGES: Iron & Aether. Effects are synthesised live with the Web
+ * Audio API: gunfire, artillery, steel, sorcery and interface sounds, and an
+ * ambience per world. Music is recorded nineteenth-century orchestral works
+ * (see music.ts), with a slow generative score in dark modes as the fallback.
+ * A shared convolution reverb and a compressor glue it together.
  */
 import type { PlaneId } from '../core/data/terrain';
+import { Gramophone, loadTracks, type TrackInfo } from './music';
 
 export type MusicMode = 'menu' | 'world0' | 'world1' | 'world2' | 'battle' | 'none';
 export type Bus = 'sfx' | 'ui' | 'ambience' | 'music';
@@ -49,13 +50,17 @@ export class AudioEngine {
   private ambience: { stop: () => void } | null = null;
   private musicMode: MusicMode = 'none';
   private music: { stop: () => void } | null = null;
+  private gramophone: Gramophone | null = null;
+  /** Told about each recorded piece as it begins. */
+  onTrack: (t: TrackInfo) => void = () => {};
   private timers: number[] = [];
   private lastShot = 0;
 
   /** Create the context on the first user gesture (browsers require it). */
   unlock() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !this.offline) void (this.ctx as AudioContext).resume();
+      if (this.ctx.state === 'suspended' && !this.offline) void (this.ctx as AudioContext).resume().then(() => this.gramophone?.resume());
+      else this.gramophone?.resume();
       return;
     }
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -91,6 +96,15 @@ export class AudioEngine {
     this.noiseBuf = this.makeNoise(false);
     this.brownBuf = this.makeNoise(true);
     this.applyVolumes();
+    if (!this.offline && typeof AudioContext !== 'undefined' && ctx instanceof AudioContext) {
+      this.gramophone = new Gramophone(ctx, this.buses.music);
+      this.gramophone.onTrack = (t) => this.onTrack(t);
+      // A piece that can't be played hands over to the synthesized score.
+      this.gramophone.onFail = (mood) => {
+        if (this.musicMode === mood && !this.music) this.music = this.score(mood);
+      };
+      void loadTracks().then(() => this.refreshMusic());
+    }
     // Restart whatever should be playing now that we can make sound.
     const mode = this.musicMode;
     this.musicMode = 'none';
@@ -655,12 +669,35 @@ export class AudioEngine {
 
   setMusic(mode: MusicMode) {
     if (mode === this.musicMode) return;
+    const prev = this.musicMode;
     this.musicMode = mode;
     this.music?.stop();
     this.music = null;
     const ctx = this.ctx;
-    if (!ctx || mode === 'none') return;
+    if (!ctx) return;
+    if (mode === 'none') {
+      this.gramophone?.stop();
+      return;
+    }
+    if (this.gramophone?.has(mode)) {
+      // Moving between worlds lets the current piece play out.
+      this.gramophone.play(mode, prev.startsWith('world') && mode.startsWith('world'));
+      return;
+    }
+    this.gramophone?.stop(1.5);
     this.music = this.score(mode);
+  }
+
+  /** The track list arrived (or the context was resumed): switch to recordings if there are any. */
+  private refreshMusic() {
+    const mode = this.musicMode;
+    if (mode === 'none' || !this.gramophone?.has(mode)) return;
+    if (this.music) {
+      this.music.stop();
+      this.music = null;
+    }
+    if (this.gramophone.currentMood() !== mode) this.gramophone.play(mode);
+    else this.gramophone.resume();
   }
 
   /**

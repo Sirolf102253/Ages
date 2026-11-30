@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('agesDesktop', {
   update: (opts) => ipcRenderer.invoke('ages:update', opts ?? {}),
   reload: () => ipcRenderer.invoke('ages:reload'),
   useBundled: () => ipcRenderer.invoke('ages:use-bundled'),
+  fetchMusic: () => ipcRenderer.invoke('ages:fetch-music'),
   setFullScreen: (on) => ipcRenderer.invoke('ages:set-fullscreen', !!on),
   isFullScreen: () => ipcRenderer.invoke('ages:is-fullscreen'),
   onFullScreen: (cb) => {
