@@ -12,7 +12,10 @@ export type TraitId =
   | 'endless_host' | 'general_winter' | 'cossack_hosts'
   | 'vril_mastery' | 'lifeforce' | 'saurian_breeders'
   | 'reassembly' | 'deathless_labour' | 'sun_barques'
-  | 'whispers' | 'dreams_of_rlyeh' | 'sign_ascendant';
+  | 'whispers' | 'dreams_of_rlyeh' | 'sign_ascendant'
+  | 'sea_born' | 'deep_terror' | 'sea_tithe'
+  | 'lamplight' | 'brass_embassy' | 'two_worlds_port'
+  | 'company_time' | 'dividends' | 'star_coal';
 
 export interface FactionTrait {
   id: TraitId;
@@ -51,6 +54,21 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
     { id: 'dreams_of_rlyeh', name: 'Dreams of R’lyeh', desc: '+2 sight for every army.' },
     { id: 'sign_ascendant', name: 'The Sign Ascendant', desc: 'Battle rituals cost a fifth less; +5 casting skill.' },
   ],
+  brine: [
+    { id: 'sea_born', name: 'Sea-Born', desc: 'Ships and the beasts of the deep cost 30% less.' },
+    { id: 'deep_terror', name: 'Terror of the Deep', desc: 'Every ship of the Court strikes Terror: adjacent enemies fight at −1 attack.' },
+    { id: 'sea_tithe', name: 'Tithe of the Sea', desc: '+3 gold in every coastal city.' },
+  ],
+  undermere: [
+    { id: 'lamplight', name: 'City of Lamps', desc: 'Every soldier of Undermere carries a lamp: no penalty for darkness below, and +1 sight on the map.' },
+    { id: 'brass_embassy', name: 'The Brass Embassy', desc: 'Devils’ contractors: buildings cost a fifth less. (Read the terms.)' },
+    { id: 'two_worlds_port', name: 'Port of Two Worlds', desc: '+2 gold in every coastal city, and ships cost 15% less.' },
+  ],
+  sidereal: [
+    { id: 'company_time', name: 'Company Time', desc: 'The trains run on time: every army moves 2 further.' },
+    { id: 'dividends', name: 'Dividends', desc: '+10% gold in every city.' },
+    { id: 'star_coal', name: 'Star-Coal', desc: 'Locomotives and airships of the Company: +1 ranged attack and +2 HP.' },
+  ],
 };
 
 export function factionHas(race: RaceId | string | undefined, trait: TraitId): boolean {
@@ -62,15 +80,18 @@ const BEASTS = new Set(['beast', 'sauropod', 'theropod', 'drake', 'spider']);
 /** Production cost of a unit for a Power of this faction. */
 export function unitCostFor(def: UnitDef, race: RaceId | undefined): number {
   let f = 1;
+  const naval = def.abilities.includes('naval');
+  if (naval && factionHas(race, 'sea_born')) f -= 0.3;
+  if (naval && factionHas(race, 'two_worlds_port')) f -= 0.15;
   if (def.race === 'navy' && factionHas(race, 'rule_the_waves')) f -= 0.25;
   if (factionHas(race, 'endless_host') && def.race !== 'navy') f -= 0.15;
   if ((BEASTS.has(def.model.arch) || (def.race === 'agartha' && def.model.arch === 'cavalry')) && factionHas(race, 'saurian_breeders')) f -= 0.2;
   return Math.max(1, Math.round(def.cost * f));
 }
 
-/** Krupp steel: the Electorate's machines. */
+/** Krupp steel: the Electorate's machines; star-coal: the Company's engines. */
 export function isElectoralMachine(def: UnitDef): boolean {
-  return def.race === 'electorate' && ['artillery', 'gunteam', 'landship'].includes(def.model.arch);
+  return (def.race === 'electorate' && ['artillery', 'gunteam', 'landship'].includes(def.model.arch)) || (def.race === 'sidereal' && ['landship', 'airship'].includes(def.model.arch));
 }
 
 /** How the AI of each faction plays. */
@@ -90,4 +111,7 @@ export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
   agartha: { aggression: 0.75, favour: ['walls', 'spire', 'library'], expansion: 0.9 },
   khem: { aggression: 0.9, favour: ['temple', 'shrine', 'walls'], expansion: 1 },
   wisdom: { aggression: 1.2, favour: ['spire', 'shrine', 'academy'], expansion: 1 },
+  brine: { aggression: 1.1, favour: ['navalyard', 'barracks', 'temple'], expansion: 1 },
+  undermere: { aggression: 0.85, favour: ['market', 'navalyard', 'library'], expansion: 1.1 },
+  sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.25 },
 };

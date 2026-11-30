@@ -1,8 +1,8 @@
 import type { PlaneId } from './terrain';
 
 /** Faction ids. (The type keeps its historical name "race" throughout the code.) */
-export type RaceId = 'albion' | 'electorate' | 'tsardom' | 'agartha' | 'khem' | 'wisdom';
-export const RACE_IDS: readonly RaceId[] = ['albion', 'electorate', 'tsardom', 'agartha', 'khem', 'wisdom'];
+export type RaceId = 'albion' | 'electorate' | 'tsardom' | 'agartha' | 'khem' | 'wisdom' | 'brine' | 'undermere' | 'sidereal';
+export const RACE_IDS: readonly RaceId[] = ['albion', 'electorate', 'brine', 'tsardom', 'agartha', 'undermere', 'khem', 'wisdom', 'sidereal'];
 
 export interface RacePalette {
   skin: number;
@@ -129,10 +129,66 @@ export const RACES: Record<RaceId, RaceDef> = {
     cityNames: ['Innsmere', 'Dunwold', 'Kadathra', 'Yhe-Vanth', 'Ulthor', 'Nox Abyssal', 'Morrowmouth', 'Gloamreach', 'Saltgrave', 'Carcosin'],
     ascendantTitles: ['Hierophant of the Sign', 'Herald of the Sunken Star', 'Voice of the Outer Dark'],
   },
+  brine: {
+    id: 'brine',
+    name: 'The Brine Court of Ys',
+    short: 'Brine Court',
+    adjective: 'Drowned',
+    plane: 0,
+    growth: 0.21,
+    description: 'When the Rending split the floor of the sea, the drowned came home. The Court rules from sunken Ys under a queen who has not drawn breath in nine hundred years: drowned sailors, harpooners, sirens, coral giants and the beasts of the abyss. They come in with the tide, and take the coasts back.',
+    palette: { skin: 0x8aa8a0, cloth: 0x1e4a4e, metal: 0x8a9a7a, accent: 0xe8d8a8, wall: 0x5a7a76, roof: 0x2a5a5e },
+    style: 'ziggurat',
+    luminaryHat: 'tiara',
+    buildingNames: { wonder: 'The Abyssal Throne', barracks: 'Drowning Pools', stables: 'Eel Pens', shrine: 'Pearl Shrine', temple: 'Temple of the Tide', navalyard: 'Coral Docks', archery: 'Harpoon Galleries', palisade: 'Coral Reef Wall', walls: 'Breakwater Ramparts' },
+    cityNames: ['Ys', 'Lyonesse', 'Kelpmarrow', 'Tidewrack', 'Coralhold', 'Brinespire', 'Drownwater', 'Pearlhaven', 'Wreckmere', 'Saltmourn'],
+    ascendantTitles: ['Queen of the Drowned', 'the Brine Regent', 'Voice of the Tide'],
+  },
+  undermere: {
+    id: 'undermere',
+    name: 'The Stolen City of Undermere',
+    short: 'Undermere',
+    adjective: 'Undermere',
+    plane: 1,
+    growth: 0.25,
+    description: 'In the winter of 1862 a whole port vanished from the coast of Albion in a single night: docks, gasworks, cathedral and all. It turned up under the earth on the shore of the Lightless Sea, by arrangement with persons unknown. Forty years on it is the strangest port in any world: kiln-men load the ships, devils keep the accounts, and lamp-oil is dearer than gold.',
+    palette: { skin: 0xd8c4b0, cloth: 0x2a2a34, metal: 0xb89a5a, accent: 0xe8d070, wall: 0x6a5a50, roof: 0x2a2a30 },
+    style: 'victorian',
+    luminaryHat: 'tophat',
+    buildingNames: { wonder: 'The Brass Embassy', barracks: 'Constabulary', stables: 'Bat-Lofts', shrine: 'Chapel of Lost Things', temple: 'Lamplighters’ Guild', navalyard: 'Blackwater Docks', archery: 'The Rookeries', academy: 'University Below', station: 'Underground Railway' },
+    cityNames: ['Undermere', 'Lanternside', 'Saint Wren-in-the-Dark', 'Coalhaven', 'Lampblack', 'Spindle Wharf', 'Mirrorgate', 'Candlemas', 'Ashbourne Under', 'Gaslight Reach'],
+    ascendantTitles: ['Lord Mayor Below', 'the Lantern-Bearer', 'Master of the Lightless Docks'],
+  },
+  sidereal: {
+    id: 'sidereal',
+    name: 'The Sidereal Company',
+    short: 'Sidereal Co.',
+    adjective: 'Company',
+    plane: 2,
+    growth: 0.24,
+    description: 'Chartered by royal warrant in 1889 to run steam locomotives across the luminiferous aether, the Company has become a nation in all but name. It mints its own coin, keeps its own time (Company Time runs three minutes fast, to encourage punctuality), burns star-coal, and hangs its debtors from the signal gantries.',
+    palette: { skin: 0xe0c0a0, cloth: 0x1e4a32, metal: 0xd0a850, accent: 0xe8e0d0, wall: 0x8a8478, roof: 0x3a4a3a },
+    style: 'victorian',
+    luminaryHat: 'captain',
+    buildingNames: { wonder: 'The Grand Celestial Terminus', barracks: 'Company Barracks', stables: 'Comet Stables', shrine: 'Chapel of the Fixed Stars', temple: 'The Observatory', station: 'Star-Line Station', archery: 'Rifle Range', academy: 'Company College' },
+    cityNames: ['Meridian', 'Terminus', 'Greenwich Above', 'Halcyon Junction', 'Perihelion', 'Signal Gantry', 'Brass Hours', 'Starcoal Yards', 'Zodiac Halt', 'Apogee'],
+    ascendantTitles: ['Chairman of the Board', 'Director-General of the Heavens', 'Keeper of Company Time'],
+  },
 };
 
 /** Relation of A toward B, from -2 (hostile) to +2 (kin). Symmetric. */
 const REL: Record<string, number> = {
+  'albion|brine': -2,
+  'albion|undermere': -1,
+  'albion|sidereal': 1,
+  'brine|wisdom': 1,
+  'brine|undermere': -1,
+  'brine|electorate': -1,
+  'undermere|agartha': -1,
+  'undermere|sidereal': 1,
+  'undermere|tsardom': 0,
+  'sidereal|khem': -1,
+  'sidereal|wisdom': -2,
   'albion|electorate': -2,
   'albion|tsardom': 0,
   'albion|agartha': 0,

@@ -57,7 +57,35 @@ export function moveArmy(state: GameState, armyId: number, path: number[]): Move
   return r;
 }
 
+/**
+ * Move along a path; a move cut short on a friendly army's hex (passing
+ * through, then blocked) joins that army, or steps back if there is no room.
+ */
 function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: number[]): MoveResult {
+  const r = moveArmyInner(state, armyId, path, trail);
+  if (r.stop === 'engage' || r.stop === 'captured' || r.stop === 'merged') return r;
+  const army = state.armies[r.armyId];
+  if (!army) return r;
+  const other = Object.values(state.armies).find((a) => a.id !== army.id && a.plane === army.plane && a.tile === army.tile);
+  if (!other || other.owner !== army.owner) return r;
+  if (other.units.length + army.units.length <= MAX_STACK) {
+    other.units.push(...army.units);
+    other.sleeping = false;
+    delete state.armies[army.id];
+    return { ...r, stop: 'merged', armyId: other.id };
+  }
+  // No room: back to the last hex where it stood alone.
+  for (let k = trail.length - 2; k >= 0; k--) {
+    const t = trail[k];
+    if (!Object.values(state.armies).some((a) => a.id !== army.id && a.plane === army.plane && a.tile === t)) {
+      army.tile = t;
+      break;
+    }
+  }
+  return r;
+}
+
+function moveArmyInner(state: GameState, armyId: number, path: number[], trail: number[]): MoveResult {
   const army = state.armies[armyId];
   if (!army) return { steps: 0, stop: 'blocked', armyId };
   trail.push(army.tile);

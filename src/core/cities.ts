@@ -7,7 +7,7 @@ import { allCities, cityAt, gridOf, newId, pushEvent, seamAt, siteAt } from './s
 import type { City, GameState, QueueItem } from './types';
 import { NEUTRAL } from './types';
 import { ALL_RULES, type ChapterRules } from './campaign';
-import { unitCostFor } from './data/factions';
+import { factionHas, unitCostFor } from './data/factions';
 
 export const MIN_CITY_DISTANCE = 4;
 
@@ -51,7 +51,9 @@ export function cityUnitOptions(city: City, r: ChapterRules = ALL_RULES): { def:
 
 /** Production cost of a queue item for a Power of faction `race` (faction traits make some troops cheaper). */
 export function itemCost(item: QueueItem, race?: RaceId): number {
-  return item.kind === 'unit' ? unitCostFor(unitDef(item.id), race) : BUILDINGS[item.id].cost;
+  if (item.kind === 'unit') return unitCostFor(unitDef(item.id), race);
+  // The Brass Embassy's contractors build cheap (the terms are another matter).
+  return Math.round(BUILDINGS[item.id].cost * (factionHas(race, 'brass_embassy') ? 0.8 : 1));
 }
 
 export function itemName(item: QueueItem, race: RaceId): string {

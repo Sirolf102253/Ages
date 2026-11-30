@@ -4,9 +4,10 @@ import { endTurn } from '../src/core/turn';
 import { runAITurn } from '../src/core/ai/strategic';
 import { validateState } from '../src/core/validate';
 import { citiesOf } from '../src/core/state';
+import type { RaceId } from '../src/core/data/races';
 
-function play(seed: number, turns: number) {
-  const s = testGame(seed, ['albion', 'tsardom', 'khem', 'electorate'], true);
+function play(seed: number, turns: number, races: RaceId[] = ['albion', 'tsardom', 'khem', 'electorate']) {
+  const s = testGame(seed, races, true);
   const stats: string[] = [];
   let firstErr: string[] = [];
   while (s.turn <= turns && s.winner == null) {
@@ -30,4 +31,11 @@ describe('AI soak', () => {
       expect(total).toBeGreaterThan(4);
     }, 120000);
   }
+
+  it('the sea-going nations hold together too (the Brine Court, Undermere, the Sidereal Company)', () => {
+    const { s, stats, firstErr } = play(404, 90, ['brine', 'undermere', 'sidereal', 'agartha']);
+    console.log(`seed 404: turn ${s.turn}, winner ${s.winner}\n${stats.join('\n')}`);
+    expect(firstErr).toEqual([]);
+    for (const p of s.players.slice(0, 3)) expect(citiesOf(s, p.id).length + (p.alive ? 0 : 1)).toBeGreaterThan(0);
+  }, 240000);
 });

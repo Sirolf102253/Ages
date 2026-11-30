@@ -30,7 +30,7 @@ describe('faction traits', () => {
       expect(FACTION_TRAITS[r]).toHaveLength(3);
       for (const t of FACTION_TRAITS[r]) all.add(t.id);
     }
-    expect(all.size).toBe(18);
+    expect(all.size).toBe(RACE_IDS.length * 3);
   });
 
   it('some troops come cheaper to some factions', () => {

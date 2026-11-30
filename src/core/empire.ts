@@ -690,6 +690,7 @@ export function incomeOf(state: EmpireState, pid: number): { gold: number; aethe
   // Faction traits that touch the purse.
   const race = state.powers[pid]?.race;
   if (factionHas(race, 'lombard_street')) gold *= 1.15;
+  if (factionHas(race, 'dividends')) gold *= 1.1;
   if (factionHas(race, 'foundries')) gold *= 1.1;
   if (factionHas(race, 'vril_mastery')) aether *= 1.25;
   gold = Math.round(gold);

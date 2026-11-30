@@ -131,8 +131,10 @@ export function armyMaxMoves(state: GameState, army: Army): number {
 export function unitMaxMoves(state: GameState, u: Unit): number {
   const d = unitDef(u.def);
   const cossack = d.race === 'tsardom' && d.model.arch === 'cavalry' && factionHas('tsardom', 'cossack_hosts') ? 3 : 0;
-  const navy = d.race === 'navy' && factionHas(state.players[u.owner]?.race, 'rule_the_waves') ? 2 : 0;
-  return d.moves + cossack + navy + (u.hero ? heroStats(u.hero).moves : 0);
+  const owner = state.players[u.owner]?.race;
+  const navy = d.race === 'navy' && factionHas(owner, 'rule_the_waves') ? 2 : 0;
+  const company = factionHas(owner, 'company_time') ? 2 : 0;
+  return d.moves + cossack + navy + company + (u.hero ? heroStats(u.hero).moves : 0);
 }
 
 /** Extra movement for every unit in a stack: heroes' staff work, and Khem's solar barques in the Aether. */

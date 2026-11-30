@@ -65,6 +65,9 @@ const THREADS: Record<RaceId, Partial<Record<Thread, number>>> = {
   agartha: { geomancy: 3, alchemy: 2 },
   khem: { necromancy: 3, alchemy: 2 },
   wisdom: { mesmerism: 3, necromancy: 2 },
+  brine: { necromancy: 2, druidry: 2, mesmerism: 1 },
+  undermere: { alchemy: 2, mesmerism: 2, galvanism: 1 },
+  sidereal: { galvanism: 3, geomancy: 2 },
 };
 
 /** Keep the veterans marching with the hero at a chapter's end. */

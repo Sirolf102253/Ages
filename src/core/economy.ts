@@ -103,7 +103,10 @@ export function cityYields(state: GameState, city: City): CityYields {
 
   const taxRate = city.owner === NEUTRAL ? 1 : TAX_RATES[state.players[city.owner].taxRate].gold;
   const palace = city.isCapital ? 3 : 0;
-  const gold = (city.pop * taxRate + tgold + palace + sumEffect(city, 'gold')) * (1 + (sumEffect(city, 'goldPct') + (factionHas(ownerRace, 'lombard_street') ? 15 : 0)) / 100) * (1 - u * 0.5);
+  // Coastal trade for the sea-going nations.
+  const tithe = city.coastal ? (factionHas(ownerRace, 'sea_tithe') ? 3 : 0) + (factionHas(ownerRace, 'two_worlds_port') ? 2 : 0) : 0;
+  const goldPct = (factionHas(ownerRace, 'lombard_street') ? 15 : 0) + (factionHas(ownerRace, 'dividends') ? 10 : 0);
+  const gold = (city.pop * taxRate + tgold + palace + tithe + sumEffect(city, 'gold')) * (1 + (sumEffect(city, 'goldPct') + goldPct) / 100) * (1 - u * 0.5);
   const mana = sumEffect(city, 'mana') + tmana * 0.5;
   const lore = 1 + sumEffect(city, 'lore') + (city.isCapital ? 2 : 0);
 

@@ -393,6 +393,8 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   };
   for (const uid of attUnits) b.units.push(toBUnit(state, uid, 0));
   for (const uid of defUnits) b.units.push(toBUnit(state, uid, 1));
+  // Terror of the Deep: the Brine Court's ships.
+  for (const u of b.units) if (has(u, 'naval') && !has(u, 'fear') && factionHas(b.sides[u.side].race, 'deep_terror')) u.abilities.push('fear');
   deploy(b, 0);
   deploy(b, 1);
   // Esprit de corps: troops near such a hero go in Inspired.
@@ -437,7 +439,7 @@ export function adjacentEnemies(b: Battle, u: BUnit, pos = u.pos): BUnit[] {
 
 /** Planar battlefield conditions. */
 function planePenalty(b: Battle, u: BUnit): { attack: number; defense: number; range: number } {
-  if (b.plane === EMBERDEEP && !has(u, 'darksight') && !u.status.lit && !lanternNear(b, u)) return { attack: -1, defense: 0, range: -1 };
+  if (b.plane === EMBERDEEP && !has(u, 'darksight') && !u.status.lit && !lanternNear(b, u) && !factionHas(b.sides[u.side].race, 'lamplight')) return { attack: -1, defense: 0, range: -1 };
   if (b.plane === SKEIN && !has(u, 'astral') && !has(u, 'flying')) return { attack: 0, defense: -1, range: 0 };
   return { attack: 0, defense: 0, range: 0 };
 }

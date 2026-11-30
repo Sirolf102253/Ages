@@ -19,6 +19,9 @@ export const FACTION_CLASSES: Record<RaceId, HeroClassId[]> = {
   agartha: ['occultist', 'engineer', 'spiritualist'],
   khem: ['occultist', 'alienist', 'spiritualist'],
   wisdom: ['alienist', 'occultist', 'duellist', 'anarchist', 'spiritualist'],
+  brine: ['duellist', 'spiritualist', 'occultist', 'hunter'],
+  undermere: ['duellist', 'alienist', 'anarchist', 'engineer', 'spiritualist'],
+  sidereal: ['aeronaut', 'engineer', 'officer'],
 };
 
 /** Portrait tags that suit a faction's Luminary. */
@@ -29,6 +32,9 @@ const FACTION_LOOK: Record<RaceId, string[]> = {
   agartha: ['mystic', 'young', ''],
   khem: ['dark', 'old', 'mystic'],
   wisdom: ['mystic', 'dark'],
+  brine: ['dark', 'mystic', 'old'],
+  undermere: ['', 'rough', 'noble'],
+  sidereal: ['noble', 'military', ''],
 };
 
 /** The Companions, with the class and likeness that fit each. */
