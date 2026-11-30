@@ -370,3 +370,38 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .objectives .obj { display: flex; gap: 6px; align-items: baseline; }
 .objectives .obj.done { color: var(--good); }
 .objectives { position: absolute; left: 10px; top: 290px; }
+
+/* Empire mode */
+.empire { position: absolute; inset: 0; pointer-events: auto; background: radial-gradient(circle at 50% 45%, #1c1914, #08070a 80%); }
+.emp-map { position: absolute; left: 10px; right: 390px; top: 62px; bottom: 170px; display: flex; align-items: center; justify-content: center; }
+.emp-map svg { width: 100%; height: 100%; }
+.emp-map .prov { cursor: pointer; transition: filter 0.15s; }
+.emp-map .prov:hover { filter: brightness(1.25); }
+.emp-map .prov.sel { stroke: #e8c25a; stroke-width: 3; }
+.emp-map .prov.inv { stroke: #d0503a; stroke-width: 2.6; stroke-dasharray: 6 4; }
+.emp-map .prov.mar { stroke: #8ab86a; stroke-width: 2.4; stroke-dasharray: 3 3; }
+.emp-map .prov-name { font: italic 12px 'IM Fell English', Georgia, serif; fill: #e8dcc0; paint-order: stroke; stroke: #120d08; stroke-width: 3px; }
+.emp-map .prov-res { font: 700 10px var(--font); fill: #e8c25a; paint-order: stroke; stroke: #120d08; stroke-width: 2.5px; }
+.emp-map .prov-lvl { font: 700 10px var(--font); fill: #c86a5a; paint-order: stroke; stroke: #120d08; stroke-width: 2.5px; text-anchor: end; }
+.emp-top { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; align-items: center; gap: 16px; padding: 6px 12px; }
+.emp-powers { margin-left: auto; display: flex; gap: 12px; font-size: 12px; }
+.emp-power { display: flex; align-items: center; gap: 5px; }
+.emp-power i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.emp-power.dead { opacity: 0.4; text-decoration: line-through; }
+.emp-side { position: absolute; right: 10px; top: 62px; bottom: 170px; width: 370px; padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.emp-prov-head { display: flex; align-items: center; gap: 8px; }
+.emp-prov-head .title { font-size: 20px; }
+.emp-units { display: flex; flex-wrap: wrap; gap: 4px; }
+.emp-unit { width: 64px; display: flex; flex-direction: column; align-items: center; font-size: 10px; text-align: center; position: relative; cursor: pointer; padding-bottom: 4px; }
+.emp-unit img { width: 48px; height: 48px; }
+.emp-unit i { position: absolute; bottom: 0; left: 6px; height: 3px; background: var(--good); border-radius: 2px; max-width: 52px; }
+.emp-builds { display: flex; flex-wrap: wrap; gap: 4px; }
+.emp-recruit { display: flex; flex-direction: column; gap: 3px; }
+.emp-rec { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.emp-rec img { width: 34px; height: 34px; }
+.emp-rec.off { opacity: 0.55; }
+.emp-bottom { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 150px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; padding-right: 190px; }
+.emp-end { position: absolute !important; right: 22px !important; bottom: 8px !important; left: auto !important; top: auto !important; }
+.emp-end .turn-btn { width: 132px; height: 132px; }
+.emp-log { position: absolute; left: 20px; top: 70px; width: 340px; padding: 6px 10px; font-size: 11px; display: flex; flex-direction: column; gap: 2px; opacity: 0.92; pointer-events: none; }
+.emp-flash { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); padding: 8px 14px; z-index: 30; }

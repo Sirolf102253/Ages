@@ -20,6 +20,8 @@ import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_
 
 export interface MenuHooks {
   newGame(opts: NewGameOptions): void;
+  /** Empire mode: continue or begin. */
+  empire(): void;
   load(state: GameState): void;
   quality(): Quality;
   setQuality(q: Quality): void;
@@ -343,6 +345,7 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
       ? h('button', { class: 'btn primary', onclick: () => { const st = loadGame(latest.slot); if (st) hooks.load(st); } }, icon(I.next), `Continue — ${latest.name}`)
       : null,
     h('button', { class: `btn ${latest ? '' : 'primary'}`, onclick: () => campaignsModal(hooks) }, icon(I.flag), 'Campaign'),
+    h('button', { class: 'btn', onclick: () => hooks.empire() }, icon(I.city), 'Empire'),
     h('button', { class: 'btn', onclick: () => newGameScreen(hooks) }, icon(I.star), 'New Game'),
     h('button', { class: 'btn', onclick: () => loadModal((s) => hooks.load(s)) }, icon(I.book), 'Load Game'),
     h('button', { class: 'btn', onclick: () => hallModal({ race: 'albion' }) }, icon(I.star), 'Hall of Heroes'),

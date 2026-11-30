@@ -24,6 +24,8 @@ import { recordProgress } from './hall';
 import { completeChapter } from './campaigns';
 import { campaignDef } from '../core/data/campaigns';
 import { campaignScreen } from '../ui/campaign';
+import { EmpireScreen, empireSetup, loadEmpire } from '../ui/empire';
+import { seasonName, type EmpireState } from '../core/empire';
 
 function storedQuality(): Quality | null {
   try {
@@ -65,6 +67,7 @@ export class App {
   private closeMenu: (() => void) | null = null;
   private session: Session | null = null;
   private hooks: MenuHooks;
+  private empire: EmpireScreen | null = null;
 
   private perfHud: HTMLElement | null = null;
 
@@ -76,6 +79,7 @@ export class App {
     this.engine.dynamicResolution = storedFlag('ages.dynres', true);
     this.hooks = {
       newGame: (o) => this.newGame(o),
+      empire: () => this.openEmpire(),
       load: (s) => this.withLoading('Consulting the archives…', () => this.startSession(s)),
       quality: () => this.engine.quality,
       setQuality: (q) => {
@@ -141,7 +145,26 @@ export class App {
 
   // ───────────────────────── menu ─────────────────────────
 
+  /** Empire mode: continue the saved empire, or set up a new one. */
+  private openEmpire() {
+    const saved = loadEmpire();
+    const start = (es: EmpireState) => {
+      document.querySelectorAll('.modal-back').forEach((m) => m.remove());
+      this.closeMenu?.();
+      this.closeMenu = null;
+      this.endSession();
+      this.empire = new EmpireScreen(this.engine, this.ui, this.labels, es, () => this.showMenu());
+    };
+    if (!saved || saved.winner != null) return empireSetup({ start });
+    openModal('Empire', h('div', { class: 'muted' }, `Your empire stands at ${seasonName(saved.turn)}.`), [
+      { label: 'Continue', primary: true, onClick: () => start(saved) },
+      { label: 'Begin anew', onClick: () => { setTimeout(() => empireSetup({ start }), 0); } },
+    ], { width: '420px' });
+  }
+
   showMenu() {
+    this.empire?.dispose();
+    this.empire = null;
     this.endSession();
     const seed = 1000 + Math.floor(Math.random() * 9000);
     const demo = createGame({
