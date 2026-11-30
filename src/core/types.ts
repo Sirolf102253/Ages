@@ -1,3 +1,4 @@
+import type { Proposal, Relation } from './diplomacy';
 import type { RngState } from './rng';
 import type { PlaneId, TerrainId } from './data/terrain';
 import type { RaceId } from './data/races';
@@ -101,6 +102,8 @@ export interface PlayerAIMemory {
   /** army id → target key */
   targets: Record<number, string>;
   aggression: number;
+  /** Goodwill bought with gifts and tribute: player id → points (decays). */
+  gifts?: Record<number, number>;
 }
 
 export interface Player {
@@ -133,6 +136,8 @@ export interface Player {
   companionOffer: string | null;
   /** Great Work progress; -1 when not begun. */
   greatWork: number;
+  /** Standing among the Powers, 0–100: broken treaties cost dearly. */
+  reputation: number;
   /** Last computed per-turn income for UI. */
   income: { gold: number; mana: number; lore: number; upkeepGold: number; upkeepMana: number };
 }
@@ -144,7 +149,8 @@ export interface GameEvent {
   kind:
     | 'info' | 'city-founded' | 'city-captured' | 'city-lost' | 'city-grew' | 'built' | 'trained'
     | 'research' | 'battle' | 'tide-warning' | 'tide' | 'site' | 'unbound' | 'reformed'
-    | 'eliminated' | 'victory' | 'revolt' | 'desertion' | 'spell' | 'companion' | 'greatwork';
+    | 'eliminated' | 'victory' | 'revolt' | 'desertion' | 'spell' | 'companion' | 'greatwork'
+    | 'diplomacy';
   text: string;
   plane?: PlaneId;
   tile?: number;
@@ -179,5 +185,9 @@ export interface GameState {
   victory?: 'conquest' | 'greatwork';
   /** Companions already taken into anyone's service (each is unique). */
   companionsHired: string[];
+  /** Relations between each pair of players, keyed "a|b" with a < b. */
+  diplomacy: Record<string, Relation>;
+  /** Offers and demands awaiting a human player's answer. */
+  proposals: Proposal[];
   settings: GameSettings;
 }

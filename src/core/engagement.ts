@@ -6,7 +6,7 @@ import type { PlaneId } from './data/terrain';
 import { isCargo, raceUnits, transportCapacity, unitDef } from './data/units';
 import { destroyCity, transferCity } from './cities';
 import { pick, randInt } from './rng';
-import { armiesAt, armyAt, cityAt, citiesOf, createArmy, createUnit, gridOf, pushEvent, removeUnit, siteAt, terrainAt } from './state';
+import { armiesAt, armyAt, atWar, cityAt, citiesOf, createArmy, createUnit, gridOf, pushEvent, removeUnit, siteAt, terrainAt } from './state';
 import type { Army, GameState, Site } from './types';
 import { MAX_STACK, NEUTRAL, UNBOUND_TURNS } from './types';
 import { updateVision } from './vision';
@@ -156,7 +156,7 @@ export function visitSite(state: GameState, army: Army): void {
     if (!site.looted) lootRuin(state, site, army.owner);
     return;
   }
-  if (site.owner !== army.owner) {
+  if (site.owner !== army.owner && atWar(state, army.owner, site.owner)) {
     const prev = site.owner;
     site.owner = army.owner;
     site.level = 0;

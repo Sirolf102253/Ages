@@ -259,3 +259,19 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .update-log { max-height: 260px; min-height: 80px; overflow: auto; margin: 0; padding: 8px; background: rgba(0, 0, 0, 0.45); border-radius: 6px; font: 11px/1.45 ui-monospace, monospace; color: #b8ae96; white-space: pre-wrap; word-break: break-all; }
 .vol-row { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; font-size: 13px; }
 .vol-row input[type='range'] { width: 100%; accent-color: var(--gold-2); }
+
+/* Foreign Office */
+.diplo { display: flex; flex-direction: column; gap: 8px; }
+.diplo-self { margin-bottom: 4px; }
+.diplo-row { display: flex; gap: 14px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0, 0, 0, 0.18); }
+.diplo-row.dead { opacity: 0.45; }
+.diplo-portrait { width: 84px; height: 84px; border-radius: 8px; border: 2px solid var(--line-strong); background: radial-gradient(circle at 50% 40%, #3a3026, #120e0a); object-fit: cover; flex: none; }
+.diplo-portrait.unknown { display: flex; align-items: center; justify-content: center; font-size: 34px; color: var(--muted); }
+.diplo-info { flex: 1; gap: 3px; }
+.diplo-tags { flex-wrap: wrap; gap: 2px; margin-top: 3px; }
+.tag.stance.war { background: rgba(150, 40, 30, 0.35); border-color: rgba(200, 70, 50, 0.6); }
+.tag.stance.peace { background: rgba(60, 110, 70, 0.3); border-color: rgba(90, 150, 100, 0.55); }
+.diplo-actions { gap: 6px; align-items: flex-end; flex: none; }
+.diplo-actions select { background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid var(--line-strong); border-radius: 5px; padding: 4px 6px; font: inherit; }
+.diplo-status { min-height: 1.4em; margin-top: 4px; }
+.dispatch-head { font-family: var(--display, serif); font-size: 20px; letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 1px double var(--line-strong); padding-bottom: 4px; }

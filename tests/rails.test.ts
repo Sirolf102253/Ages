@@ -6,7 +6,7 @@ import { layRails, connected } from '../src/core/rails';
 import { armyAt, cityAt, createArmy, createUnit, gridOf } from '../src/core/state';
 import { findPath, reachableThisTurn } from '../src/core/movement';
 import { beginPlayerTurn } from '../src/core/turn';
-import { migrateState } from '../src/core/migrate';
+import { migrateState, STATE_VERSION } from '../src/core/migrate';
 import type { GameState } from '../src/core/types';
 
 /** Two free settle-able Surface tiles 6–8 hexes apart, far from other cities. */
@@ -73,7 +73,7 @@ describe('railways', () => {
     old.version = 2;
     for (const p of old.planes) delete (p as Partial<typeof p>).rail;
     const m = migrateState(old);
-    expect(m.version).toBe(3);
+    expect(m.version).toBe(STATE_VERSION);
     expect(m.planes.every((p) => p.rail.length === p.terrain.length)).toBe(true);
   });
 });

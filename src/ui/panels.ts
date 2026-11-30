@@ -8,7 +8,7 @@ import { cityYields, rushCost, turnsToBuild } from '../core/economy';
 import { armyPower } from '../core/ai/strategic';
 import { isFleet } from '../core/movement';
 import { estimateOdds } from '../core/combat/battleAI';
-import { LEVEL_NAMES, armyAt, armyMoves, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitName } from '../core/state';
+import { LEVEL_NAMES, armyAt, armyMoves, atPeace, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitName } from '../core/state';
 import type { Unit } from '../core/types';
 import type { Controller } from '../game/controller';
 import { portrait } from '../render/portraits';
@@ -136,7 +136,8 @@ export class ArmyPanel {
       const units = army.units.map((id) => s.units[id]);
       const row = h('div', { class: 'units' });
       for (const u of units) row.appendChild(unitCard(c, u, false, () => {}));
-      lines.push(h('div', null, h('span', null, `${ownerName(s, army.owner)} · strength ${pw.toFixed(0)}`), mine ? h('span', { class: 'muted' }, ` · your selected army: ${armyPower(s, mine).toFixed(0)} (≈${Math.round(estimateOdds(armyPower(s, mine), pw) * 100)}% odds)`) : null));
+      const peace = army.owner !== c.human && atPeace(s, c.human, army.owner);
+      lines.push(h('div', null, h('span', null, `${ownerName(s, army.owner)} · strength ${pw.toFixed(0)}`), peace ? h('span', { class: 'good' }, ' · at peace with you') : army.owner !== c.human && army.owner >= 0 ? h('span', { class: 'bad' }, ' · at war with you') : null, mine && !peace ? h('span', { class: 'muted' }, ` · your selected army: ${armyPower(s, mine).toFixed(0)} (≈${Math.round(estimateOdds(armyPower(s, mine), pw) * 100)}% odds)`) : null));
       lines.push(row);
     } else if (army) lines.push(h('div', { class: 'muted' }, 'Something stirs here, beyond your sight.'));
     this.el.append(...lines);

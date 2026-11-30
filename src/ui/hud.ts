@@ -32,6 +32,7 @@ export class Hud {
   onMenu: () => void = () => {};
   onResearch: () => void = () => {};
   onSpellbook: () => void = () => {};
+  onDiplomacy: () => void = () => {};
 
   constructor(private c: Controller, host: HTMLElement) {
     this.root = h('div', { class: 'hud' }, this.top, this.work, this.planes, this.mini, this.end, this.notes, this.corner, this.status, this.bannerHost);
@@ -43,6 +44,7 @@ export class Hud {
       h('button', { class: 'btn icon', title: 'Menu (Esc)', onclick: () => this.onMenu() }, icon(I.menu)),
       h('button', { class: 'btn icon', title: 'Research (R)', onclick: () => this.onResearch() }, icon(I.flask)),
       h('button', { class: 'btn icon', title: 'Grimoire (B)', onclick: () => this.onSpellbook() }, icon(I.book)),
+      h('button', { class: 'btn icon', title: 'Foreign Office (P)', onclick: () => this.onDiplomacy() }, icon(I.treaty)),
     );
     c.onChange(() => this.render());
     this.render();

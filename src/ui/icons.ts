@@ -33,5 +33,6 @@ export const I = {
   coinStack: svg('<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'),
   eye: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   run: svg('<path d="M13 4a2 2 0 100 .1M10 21l2-6-3-3 2-5 4 3 3 1M7 12l-2 5"/>'),
+  treaty: svg('<path d="M6 3h9l3 3v15H6z" fill="currentColor" fill-opacity=".15"/><path d="M9 8h6M9 11h6M9 14h3"/><circle cx="15" cy="17" r="2.2" fill="currentColor" fill-opacity=".5"/>'),
   auto: svg('<path d="M4 4l16 8-16 8 4-8z" fill="currentColor" fill-opacity=".2"/>'),
 };

@@ -17,6 +17,7 @@ import { updateAllVision } from './vision';
 import { STATE_VERSION } from './migrate';
 import { placeKeystones } from './greatwork';
 import { playerCastingSkill } from './economy';
+import { DEFAULT_REPUTATION, initDiplomacy } from './diplomacy';
 
 export interface PlayerSetup {
   name: string;
@@ -483,6 +484,8 @@ export function createGame(opts: NewGameOptions): GameState {
     events: [],
     winner: null,
     companionsHired: [],
+    diplomacy: {},
+    proposals: [],
     settings: { mapWidth: width, mapHeight: height, difficulty: opts.difficulty ?? 1 },
   };
 
@@ -515,10 +518,12 @@ export function createGame(opts: NewGameOptions): GameState {
       ai: ps.isAI ? { roles: {}, targets: {}, aggression: 0.5 + rand(rng) * 0.5 } : null,
       companionOffer: null,
       greatWork: -1,
+      reputation: DEFAULT_REPUTATION,
       income: { gold: 0, mana: 0, lore: 0, upkeepGold: 0, upkeepMana: 0 },
     };
     state.players.push(p);
   });
+  initDiplomacy(state);
 
   const capitals = placeCapitals(state, rng);
 

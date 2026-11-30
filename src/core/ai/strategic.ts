@@ -15,9 +15,10 @@ import { applyBattleOutcome, type Engagement } from '../engagement';
 import { companionCost, hireCompanion } from '../companions';
 import { GREAT_WORK_SPELL, keystonesHeld } from '../greatwork';
 import { costField, findPath, pathFromField } from '../movement';
+import { aiDiplomacy } from '../diplomacy';
 import { autoResolve, estimateOdds } from '../combat/battleAI';
 import { rand } from '../rng';
-import { armiesOf, armyAt, armyMoves, armyUnits, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
+import { armiesOf, armyAt, armyMoves, armyUnits, atWar, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
 import type { Army, City, GameState, Player, Site } from '../types';
 import { MAX_STACK, NEUTRAL } from '../types';
 
@@ -183,7 +184,8 @@ function enemiesNear(state: GameState, pid: number, plane: PlaneId, tile: number
   let pow = 0;
   for (const a of Object.values(state.armies)) {
     if (a.owner === pid || a.plane !== plane || a.guard) continue;
-    if (grid.distance(a.tile, tile) <= radius) pow += armyPower(state, a);
+    // Powers at peace may still turn on us; keep a wary eye on them.
+    if (grid.distance(a.tile, tile) <= radius) pow += armyPower(state, a) * (atWar(state, pid, a.owner) ? 1 : 0.3);
   }
   return pow;
 }
@@ -252,11 +254,11 @@ function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
   const threat = (owner: number) => (owner >= 0 && owner !== p.id && state.players[owner].greatWork >= 0 ? 2.5 : 1);
   const siteValue = (s: Site) => (s.kind === 'keystone' ? 300 : s.kind === 'ruin' ? (s.looted ? 10 : 45 + s.level * 15) : 60 + s.yield * 6) * threat(s.owner);
   for (const c of Object.values(state.cities)) {
-    if (c.plane !== plane || c.owner === p.id || !explored[c.tile]) continue;
+    if (c.plane !== plane || !atWar(state, p.id, c.owner) || !explored[c.tile]) continue;
     out.push({ tile: c.tile, value: ((c.owner === NEUTRAL ? 90 : 120) + c.pop * 10 + (c.isCapital ? 60 : 0)) * threat(c.owner), power: defensePower(state, plane, c.tile), kind: 'city' });
   }
   for (const a of Object.values(state.armies)) {
-    if (a.plane !== plane || a.owner === p.id) continue;
+    if (a.plane !== plane || !atWar(state, p.id, a.owner)) continue;
     if (cityAt(state, plane, a.tile)) continue;
     const site = siteAt(state, plane, a.tile);
     if (site) {
@@ -270,7 +272,7 @@ function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
   }
   for (const s of Object.values(state.sites)) {
     if (s.plane !== plane || !explored[s.tile] || armyAt(state, plane, s.tile)) continue;
-    if (s.kind === 'ruin' ? !s.looted : s.owner !== p.id) out.push({ tile: s.tile, value: s.kind === 'keystone' ? siteValue(s) : 35 + s.yield * 4, power: 0, kind: 'site' });
+    if (s.kind === 'ruin' ? !s.looted : s.owner !== p.id && atWar(state, p.id, s.owner)) out.push({ tile: s.tile, value: s.kind === 'keystone' ? siteValue(s) : 35 + s.yield * 4, power: 0, kind: 'site' });
   }
   return out;
 }
@@ -503,6 +505,7 @@ function* mergeStragglers(state: GameState, p: Player): Generator<AIStep, void, 
 export function* aiTurn(state: GameState, pid: number): Generator<AIStep, void, void> {
   const p = state.players[pid];
   if (!p.alive || !p.ai) return;
+  aiDiplomacy(state, p);
   manageEconomy(state, p);
   manageCities(state, p);
   castSpells(state, p);

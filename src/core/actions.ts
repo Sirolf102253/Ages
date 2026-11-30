@@ -11,7 +11,7 @@ import { buildingProblem, createCity, itemCost, settleProblem, unitProblem } fro
 import { inDomain, rushCost } from './economy';
 import { applyBattleOutcome, makeEngagement, resolveSharedTile, visitSite, type Engagement } from './engagement';
 import { armyStepCost, canEmbark, canLandOn, findPath, isFleet, stackCanStand } from './movement';
-import { armyDefs, armyAt, armyMoves, armyOfUnit, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, seamAt, seamOtherPlane, terrainAt } from './state';
+import { armyDefs, armyAt, armyMoves, atPeace, atWar, armyOfUnit, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, seamAt, seamOtherPlane, terrainAt } from './state';
 import type { Army, GameState, QueueItem } from './types';
 import { MAX_STACK } from './types';
 import { updateVision } from './vision';
@@ -28,11 +28,20 @@ export interface MoveResult {
   armyId: number;
 }
 
-function isHostile(state: GameState, owner: number, plane: PlaneId, tile: number): boolean {
+/** Is there an army or city of someone `owner` is at war with on this hex? */
+export function isHostile(state: GameState, owner: number, plane: PlaneId, tile: number): boolean {
   const a = armyAt(state, plane, tile);
-  if (a && a.owner !== owner) return true;
+  if (a && atWar(state, owner, a.owner)) return true;
   const c = cityAt(state, plane, tile);
-  return !!c && c.owner !== owner;
+  return !!c && atWar(state, owner, c.owner);
+}
+
+/** Is this hex held by a Power `owner` is at peace with (so it may not be entered)? */
+export function isForbidden(state: GameState, owner: number, plane: PlaneId, tile: number): boolean {
+  const a = armyAt(state, plane, tile);
+  if (a && atPeace(state, owner, a.owner)) return true;
+  const c = cityAt(state, plane, tile);
+  return !!c && atPeace(state, owner, c.owner);
 }
 
 /** Move an army along a path (tiles excluding its current tile). */
@@ -59,6 +68,7 @@ function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: nu
     if (grid.distance(army.tile, tile) !== 1) return { steps, stop: 'blocked', armyId };
     if (armyMoves(state, army) <= 0) return { steps, stop: 'noMoves', armyId };
     const cost = armyStepCost(state, army, army.plane, army.tile, tile);
+    if (isForbidden(state, army.owner, army.plane, tile)) return { steps, stop: 'blocked', armyId };
     const hostile = isHostile(state, army.owner, army.plane, tile);
     if (cost == null) {
       // Ships can't go ashore, but may bombard defenders on an adjacent shore hex.
@@ -211,6 +221,7 @@ export function enterSeam(state: GameState, armyId: number): MoveResult | Action
 function shiftPlane(state: GameState, army: Army, to: PlaneId, cost: number): MoveResult | ActionResult {
   const t = terrainAt(state, to, army.tile);
   if (!stackCanStand(state, army.units, t)) return fail(`Some units cannot stand on ${t.name}`);
+  if (isForbidden(state, army.owner, to, army.tile)) return fail('That hex is held by a Power you are at peace with');
   if (isHostile(state, army.owner, to, army.tile)) {
     const defender = armyAt(state, to, army.tile);
     const eng = makeEngagement(state, army, to, army.tile);
@@ -362,9 +373,10 @@ export function strategicCastProblem(state: GameState, pid: number, spellId: str
       const t = terrainAt(state, target.plane, a.tile);
       if (!stackCanStand(state, a.units, t)) return `Some units cannot stand on ${t.name} there`;
       const other = armyAt(state, target.plane, a.tile);
+      if (other && atPeace(state, pid, other.owner)) return 'The destination is held by a Power you are at peace with';
       if (other && other.owner !== pid) return 'The destination is occupied by an enemy';
       if (other && other.units.length + a.units.length > MAX_STACK) return 'The destination army is too large';
-      if (cityAt(state, target.plane, a.tile) && cityAt(state, target.plane, a.tile)!.owner !== pid) return 'Cannot threadwalk into an enemy city';
+      if (cityAt(state, target.plane, a.tile) && cityAt(state, target.plane, a.tile)!.owner !== pid) return 'Cannot threadwalk into a foreign city';
     }
   } else if (s.stTarget === 'ownCity') {
     const c = target.cityId != null ? state.cities[target.cityId] : undefined;

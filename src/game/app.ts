@@ -18,6 +18,7 @@ import { Controller } from './controller';
 import { BattleController } from './battleController';
 import { exportSave, saveGame } from './saves';
 import { audio } from '../audio/audio';
+import { diplomacyModal, proposalsModal } from '../ui/diplomacy';
 
 function storedQuality(): Quality | null {
   try {
@@ -220,10 +221,12 @@ export class App {
         }),
       researchDone: () => researchModal(c.state, c.human, (id) => c.setResearch(id)),
       companionOffer: () => setTimeout(() => companionModal(c.state, c.human, () => c.hireCompanion()), 400),
+      proposals: () => proposalsModal(c),
     };
     hud.onMenu = () => this.gameMenu();
     hud.onResearch = () => researchModal(c.state, c.human, (id) => c.setResearch(id));
     hud.onSpellbook = () => spellbookModal(c.state, c.human, (id) => c.beginCast(id));
+    hud.onDiplomacy = () => diplomacyModal(c);
     const unbind = this.bindInput(c, hud);
     const miniTimer = setInterval(() => hud.tickMinimap(), 250);
     this.session = {
@@ -365,6 +368,7 @@ export class App {
       else if (k === 'z') c.sleep();
       else if (k === 'r') hud.onResearch();
       else if (k === 'b') hud.onSpellbook();
+      else if (k === 'p') hud.onDiplomacy();
       else if (k === ' ') {
         e.preventDefault();
         const a = c.selectedArmy();

@@ -8,7 +8,7 @@
 import type { PlaneId, TerrainDef } from './data/terrain';
 import { TERRAIN } from './data/terrain';
 import { canCarry, hasAbility, isCargo, unitDef, type UnitDef } from './data/units';
-import { armyDefs, armyMoves, armyMaxMoves, gridOf, siteAt } from './state';
+import { armyDefs, armyMoves, armyMaxMoves, atWar, gridOf, siteAt } from './state';
 import type { Army, GameState } from './types';
 import { MAX_STACK } from './types';
 
@@ -73,6 +73,8 @@ export interface OccupancyMap {
   count: Int32Array;
   /** has enemy city/army/guarded site */
   hostile: Uint8Array;
+  /** held by a Power at peace with `owner`: may not be entered */
+  blocked: Uint8Array;
 }
 
 export function occupancy(state: GameState, plane: PlaneId, owner: number): OccupancyMap {
@@ -81,19 +83,25 @@ export function occupancy(state: GameState, plane: PlaneId, owner: number): Occu
   const own = new Int32Array(n).fill(-99);
   const count = new Int32Array(n);
   const hostile = new Uint8Array(n);
+  const blocked = new Uint8Array(n);
+  const mark = (tile: number, o: number) => {
+    if (o === owner) return;
+    if (atWar(state, owner, o)) hostile[tile] = 1;
+    else blocked[tile] = 1;
+  };
   for (const a of Object.values(state.armies)) {
     if (a.plane !== plane) continue;
     if (army[a.tile] < 0) army[a.tile] = a.id;
     own[a.tile] = a.owner;
     count[a.tile] += a.units.length;
-    if (a.owner !== owner) hostile[a.tile] = 1;
+    mark(a.tile, a.owner);
   }
   for (const c of Object.values(state.cities)) {
     if (c.plane !== plane) continue;
     if (own[c.tile] === -99) own[c.tile] = c.owner;
-    if (c.owner !== owner) hostile[c.tile] = 1;
+    mark(c.tile, c.owner);
   }
-  return { army, owner: own, count, hostile };
+  return { army, owner: own, count, hostile, blocked };
 }
 
 export class MinHeap {
@@ -206,7 +214,7 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
       const c = tcostFrom(tile, from);
       if (c == null) return null;
       if (occ) {
-        if (occ.hostile[tile]) return null;
+        if (occ.hostile[tile] || occ.blocked[tile]) return null;
         const site = siteAt(state, plane, tile);
         if (site && site.level > 0 && !site.looted && occ.army[tile] >= 0) return null;
       }
@@ -215,6 +223,7 @@ function makeStepFn(state: GameState, army: Army, opts: PathOptions) {
     /** cost if this is the final tile */
     final(tile: number, from = -1): number | null {
       if (opts.explored && !opts.explored[tile]) return null;
+      if (occ?.blocked[tile]) return null;
       const c = tcostFrom(tile, from);
       if (c == null) {
         // A fleet may bombard a hostile hex on the shore.

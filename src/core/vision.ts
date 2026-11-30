@@ -3,6 +3,7 @@ import { cityTier } from './data/buildings';
 import { BUILDINGS } from './data/buildings';
 import { armyHas, gridOf } from './state';
 import type { GameState, Player } from './types';
+import { checkContact } from './diplomacy';
 
 export function armyVisionRadius(state: GameState, armyId: number): number {
   const a = state.armies[armyId];
@@ -49,6 +50,7 @@ export function updateVision(state: GameState, p: Player): void {
     const exp = p.explored[plane];
     for (let i = 0; i < vis.length; i++) if (vis[i]) exp[i] = 1;
   }
+  checkContact(state, p);
 }
 
 export function updateAllVision(state: GameState): void {

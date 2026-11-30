@@ -190,8 +190,21 @@ export function armiesOf(state: GameState, owner: number): Army[] {
   return Object.values(state.armies).filter((a) => a.owner === owner);
 }
 
-export function isEnemy(a: number, b: number): boolean {
-  return a !== b; // everyone is at war (diplomacy is planned for later)
+export function relKey(a: number, b: number): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+/** Are owners a and b at war? Independents (NEUTRAL) are at war with everyone. */
+export function atWar(state: GameState, a: number, b: number): boolean {
+  if (a === b) return false;
+  if (a === NEUTRAL || b === NEUTRAL) return true;
+  const r = state.diplomacy?.[relKey(a, b)];
+  return !r || r.stance === 'war';
+}
+
+/** Two owners at peace: neither may enter the other's hexes. */
+export function atPeace(state: GameState, a: number, b: number): boolean {
+  return a !== b && !atWar(state, a, b);
 }
 
 export function ownerName(state: GameState, owner: number): string {

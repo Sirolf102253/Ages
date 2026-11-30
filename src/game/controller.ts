@@ -14,7 +14,8 @@ import { hireCompanion } from '../core/companions';
 import { applyBattleOutcome, type BattleOutcome, type Engagement } from '../core/engagement';
 import { autoResolve } from '../core/combat/battleAI';
 import { findPath, reachableThisTurn, type PathResult } from '../core/movement';
-import { armiesOf, armyAt, armyMoves, armyOfUnit, cityAt, gridOf, seamAt } from '../core/state';
+import { armiesOf, armyAt, armyMoves, armyOfUnit, atPeace, cityAt, gridOf, seamAt } from '../core/state';
+import type { DiploResult } from '../core/diplomacy';
 import { beginPlayerTurn, endTurn } from '../core/turn';
 import { updateAllVision } from '../core/vision';
 import { turnDate } from '../core/calendar';
@@ -46,6 +47,8 @@ export interface Prompter {
   choosePlane(options: PlaneId[]): Promise<PlaneId | null>;
   researchDone(): void;
   companionOffer(): void;
+  /** Offers and demands from other Powers await an answer. */
+  proposals(): void;
 }
 
 export class Controller {
@@ -274,7 +277,11 @@ export class Controller {
     const splitting = this.sel.units.size > 0 && this.sel.units.size < a.units.length;
     const mover = splitting ? { ...a, units: [...this.sel.units] } : a;
     const path = findPath(this.state, mover, tile);
-    if (!path) return;
+    if (!path) {
+      const other = armyAt(this.state, a.plane, tile)?.owner ?? cityAt(this.state, a.plane, tile)?.owner;
+      if (other != null && atPeace(this.state, this.human, other)) this.prompter.banner(`You are at peace with ${this.state.players[other].name}. Declare war in Diplomacy (P) first.`);
+      return;
+    }
     this.busy = true;
     const res = splitting ? A.moveUnits(this.state, a.id, [...this.sel.units], tile) : A.orderMove(this.state, a.id, tile);
     if ('ok' in res) {
@@ -503,6 +510,15 @@ export class Controller {
     const researched = this.state.events.some((e) => e.turn === this.state.turn && e.kind === 'research' && e.to === this.human);
     if (researched && !this.me.researching) this.prompter.researchDone();
     if (this.me.companionOffer) this.prompter.companionOffer();
+    if (this.state.proposals.some((x) => x.to === this.human)) this.prompter.proposals();
+  }
+
+  /** Run a diplomatic action for the human and refresh everything. */
+  diplo(fn: (s: GameState) => DiploResult): DiploResult {
+    const r = fn(this.state);
+    this.view.sync();
+    this.changed();
+    return r;
   }
 
   private async playAI(pid: number) {

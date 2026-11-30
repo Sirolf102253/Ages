@@ -5,8 +5,9 @@
 import type { GameState } from './types';
 import { placeKeystones } from './greatwork';
 import { spawnGuards } from './mapgen';
+import { initDiplomacy } from './diplomacy';
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 /** Oldest save version we can still load. */
 export const MIN_STATE_VERSION = 2;
 
@@ -19,6 +20,10 @@ export function migrateState(s: GameState): GameState {
     }
     if (!s.companionsHired) s.companionsHired = [];
     placeKeystones(s, s.rng, (plane, tile, level) => spawnGuards(s, plane, tile, level));
+  }
+  if (s.version < 4) {
+    // Before diplomacy everyone was at war with everyone, and knew it.
+    initDiplomacy(s, 'war', true);
   }
   s.version = STATE_VERSION;
   return s;
