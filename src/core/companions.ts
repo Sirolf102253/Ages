@@ -8,6 +8,8 @@ import { pick, rand } from './rng';
 import { armyAt, cityAt, createArmy, createUnit, gridOf, pushEvent, terrainAt } from './state';
 import type { GameState } from './types';
 import { MAX_STACK } from './types';
+import { heroForUnit } from './heroGen';
+import { unitMaxHp } from './state';
 
 /** Chance per turn that a Luminary with a capital receives an offer. */
 export const OFFER_CHANCE = 0.12;
@@ -78,6 +80,8 @@ export function hireCompanion(state: GameState, pid: number): { ok: true; unitId
   const tile = spawnTile(state, pid, def);
   p.gold -= cost;
   const u = createUnit(state, def.id, pid);
+  u.hero = heroForUnit(state, def.id, pid);
+  u.hp = unitMaxHp(u);
   const there = armyAt(state, cap.plane, tile);
   if (there) there.units.push(u.id);
   else createArmy(state, pid, cap.plane, tile, [u.id]);

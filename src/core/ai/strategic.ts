@@ -16,6 +16,7 @@ import { companionCost, hireCompanion } from '../companions';
 import { GREAT_WORK_SPELL, keystonesHeld } from '../greatwork';
 import { costField, findPath, pathFromField } from '../movement';
 import { aiDiplomacy } from '../diplomacy';
+import { aiDevelopHero, aiEquip } from '../heroes';
 import { cityWallLevel } from '../siege';
 import { autoResolve, estimateOdds } from '../combat/battleAI';
 import { rand } from '../rng';
@@ -517,6 +518,8 @@ export function* aiTurn(state: GameState, pid: number): Generator<AIStep, void, 
   const p = state.players[pid];
   if (!p.alive || !p.ai) return;
   aiDiplomacy(state, p);
+  for (const u of Object.values(state.units)) if (u.owner === pid && u.hero && (u.hero.attrPoints || u.hero.skillPoints)) aiDevelopHero(state.rng, u.hero);
+  aiEquip(state, pid);
   manageEconomy(state, p);
   manageCities(state, p);
   castSpells(state, p);

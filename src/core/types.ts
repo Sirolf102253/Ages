@@ -1,4 +1,5 @@
 import type { Proposal, Relation } from './diplomacy';
+import type { HeroData } from './heroes';
 import type { RngState } from './rng';
 import type { PlaneId, TerrainId } from './data/terrain';
 import type { RaceId } from './data/races';
@@ -79,6 +80,8 @@ export interface Unit {
   name?: string;
   /** Race for appearance (Ascendant). */
   race?: RaceId;
+  /** A hero's character: attributes, skills, level and equipment. */
+  hero?: HeroData;
 }
 
 export type SiteKind = 'wellspring' | 'mine' | 'ruin' | 'shrine' | 'keystone';
@@ -149,6 +152,10 @@ export interface Player {
   greatWork: number;
   /** Standing among the Powers, 0–100: broken treaties cost dearly. */
   reputation: number;
+  /** Items not worn by any hero. */
+  vault: string[];
+  /** The Luminary's character, kept while they are unbound. */
+  luminary?: HeroData;
   /** Last computed per-turn income for UI. */
   income: { gold: number; mana: number; lore: number; upkeepGold: number; upkeepMana: number };
 }
@@ -161,7 +168,7 @@ export interface GameEvent {
     | 'info' | 'city-founded' | 'city-captured' | 'city-lost' | 'city-grew' | 'built' | 'trained'
     | 'research' | 'battle' | 'tide-warning' | 'tide' | 'site' | 'unbound' | 'reformed'
     | 'eliminated' | 'victory' | 'revolt' | 'desertion' | 'spell' | 'companion' | 'greatwork'
-    | 'diplomacy';
+    | 'diplomacy' | 'hero';
   text: string;
   plane?: PlaneId;
   tile?: number;

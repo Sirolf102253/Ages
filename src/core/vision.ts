@@ -4,6 +4,7 @@ import { BUILDINGS } from './data/buildings';
 import { armyHas, gridOf } from './state';
 import type { GameState, Player } from './types';
 import { checkContact } from './diplomacy';
+import { heroStats } from './heroes';
 
 export function armyVisionRadius(state: GameState, armyId: number): number {
   const a = state.armies[armyId];
@@ -15,7 +16,12 @@ export function armyVisionRadius(state: GameState, armyId: number): number {
   if (t.id === 'mountain') r += 2;
   if (armyHas(state, a, 'flying')) r += 1;
   if (armyHas(state, a, 'scout')) r += 2;
-  return r;
+  let extra = 0;
+  for (const id of a.units) {
+    const h = state.units[id]?.hero;
+    if (h) extra = Math.max(extra, heroStats(h).vision);
+  }
+  return r + extra;
 }
 
 /** Recompute `visible` for a player and fold it into `explored`. */

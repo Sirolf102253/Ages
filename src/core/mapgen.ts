@@ -10,7 +10,7 @@ import { RACES, RACE_IDS, type RaceId } from './data/races';
 import { STARTING_SPELL, THREADS, THREAD_INFO, type Thread } from './data/spells';
 import { raceUnits, settlerFor } from './data/units';
 import { createCity } from './cities';
-import { createArmy, createUnit, gridOf } from './state';
+import { createArmy, createUnit, gridOf, unitMaxHp } from './state';
 import type { GameState, PlaneState, Player, Seam, Site, SiteKind } from './types';
 import { NEUTRAL, TIDE_INTERVAL } from './types';
 import { updateAllVision } from './vision';
@@ -18,6 +18,8 @@ import { STATE_VERSION } from './migrate';
 import { placeKeystones } from './greatwork';
 import { playerCastingSkill } from './economy';
 import { DEFAULT_REPUTATION, initDiplomacy } from './diplomacy';
+import { heroForUnit } from './heroGen';
+import type { HeroData } from './heroes';
 
 export interface PlayerSetup {
   name: string;
@@ -25,6 +27,8 @@ export interface PlayerSetup {
   isAI: boolean;
   color: number;
   threads: Partial<Record<Thread, number>>;
+  /** The Luminary's character (designed by the player, or from the Hall of Heroes); generated if absent. */
+  hero?: HeroData;
 }
 
 export interface NewGameOptions {
@@ -519,6 +523,7 @@ export function createGame(opts: NewGameOptions): GameState {
       companionOffer: null,
       greatWork: -1,
       reputation: DEFAULT_REPUTATION,
+      vault: [],
       income: { gold: 0, mana: 0, lore: 0, upkeepGold: 0, upkeepMana: 0 },
     };
     state.players.push(p);
@@ -554,6 +559,10 @@ export function createGame(opts: NewGameOptions): GameState {
     const asc = createUnit(state, 'ascendant', p.id);
     asc.name = p.name;
     asc.race = p.race;
+    const setup = opts.players[i];
+    asc.hero = setup.hero ? structuredClone(setup.hero) : heroForUnit(state, 'ascendant', p.id, p.name);
+    asc.hero.name = p.name;
+    asc.hp = unitMaxHp(asc);
     p.ascendantId = asc.id;
     const roster = raceUnits(p.race);
     const melee = roster.find((u) => u.tier === 1 && u.requires.includes('barracks'))!;

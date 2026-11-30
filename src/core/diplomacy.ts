@@ -12,6 +12,7 @@
 import { RACES, raceRelation } from './data/races';
 import { hasAbility, unitDef, unitPower } from './data/units';
 import { rand } from './rng';
+import { heroStats } from './heroes';
 import { atWar, gridOf, pushEvent, relKey } from './state';
 import type { GameState, Player } from './types';
 import { NEUTRAL } from './types';
@@ -156,6 +157,10 @@ export function attitude(state: GameState, p: Player, q: Player): number {
   if (r?.stance === 'war') a -= 15;
   else if (r) a += Math.min(15, (state.turn - r.since) * 0.5);
   if (q.greatWork >= 0) a -= 45;
+  // Charming, well-connected heroes in q's service.
+  let charm = 0;
+  for (const u of Object.values(state.units)) if (u.owner === q.id && u.hero) charm = Math.max(charm, heroStats(u.hero).diplomacy);
+  a += charm;
   return Math.max(-100, Math.min(100, Math.round(a)));
 }
 

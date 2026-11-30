@@ -10,6 +10,7 @@ import { armiesAt, gridOf } from './state';
 import type { City, GameState, Player } from './types';
 import { NEUTRAL } from './types';
 import { isBesieged } from './siege';
+import { heroStats } from './heroes';
 
 export const TAX_RATES = [
   { name: 'Low', gold: 0.5, unrest: 0 },
@@ -96,7 +97,7 @@ export function cityYields(state: GameState, city: City): CityYields {
   const maxPop = 2 + food * 0.8 + sumEffect(city, 'maxPop');
 
   const baseProd = 2 + city.pop * 0.8 + tprod + sumEffect(city, 'prod');
-  const prod = baseProd * (1 + sumEffect(city, 'prodPct') / 100) * (1 - u * 0.6);
+  const prod = baseProd * (1 + (sumEffect(city, 'prodPct') + heroCityProd(state, city)) / 100) * (1 - u * 0.6);
 
   const taxRate = city.owner === NEUTRAL ? 1 : TAX_RATES[state.players[city.owner].taxRate].gold;
   const palace = city.isCapital ? 3 : 0;
@@ -173,6 +174,11 @@ export function playerIncome(state: GameState, p: Player): Income {
     const d = unitDef(u.def);
     upkeepGold += d.upkeepGold;
     upkeepMana += d.upkeepMana;
+    if (u.hero) {
+      const st = heroStats(u.hero);
+      gold += st.gold;
+      lore += st.lore;
+    }
   }
   // Difficulty bonus for AI
   if (p.isAI) {
@@ -190,7 +196,23 @@ export function playerCastingSkill(state: GameState, p: Player): number {
     if (c.owner !== p.id) continue;
     s += cityYields(state, c).casting;
   }
-  return s + Math.floor(state.turn / 10) * 2;
+  // The Luminary's own learning and regalia.
+  const asc = p.ascendantId != null ? state.units[p.ascendantId] : undefined;
+  if (asc?.hero) s += heroStats(asc.hero).casting;
+  return Math.max(5, s + Math.floor(state.turn / 10) * 2);
+}
+
+/** % production a hero standing in the city adds (Industrialist). */
+function heroCityProd(state: GameState, city: City): number {
+  let best = 0;
+  for (const a of armiesAt(state, city.plane, city.tile)) {
+    if (a.owner !== city.owner) continue;
+    for (const id of a.units) {
+      const h = state.units[id]?.hero;
+      if (h) best = Math.max(best, heroStats(h).cityProd);
+    }
+  }
+  return best;
 }
 
 /** Domain: tiles within each owned city's domain radius on a plane. */

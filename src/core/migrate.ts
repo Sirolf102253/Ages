@@ -6,8 +6,10 @@ import type { GameState } from './types';
 import { placeKeystones } from './greatwork';
 import { spawnGuards } from './mapgen';
 import { initDiplomacy } from './diplomacy';
+import { UNITS } from './data/units';
+import { heroForUnit } from './heroGen';
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 /** Oldest save version we can still load. */
 export const MIN_STATE_VERSION = 2;
 
@@ -24,6 +26,14 @@ export function migrateState(s: GameState): GameState {
   if (s.version < 4) {
     // Before diplomacy everyone was at war with everyone, and knew it.
     initDiplomacy(s, 'war', true);
+  }
+  if (s.version < 5) {
+    // Heroes: an empty strongroom; Luminaries and Companions gain characters when next seen.
+    for (const p of s.players) if (!p.vault) p.vault = [];
+    for (const u of Object.values(s.units)) {
+      const d = UNITS[u.def];
+      if (!u.hero && d && (d.abilities.includes('ascendant') || d.abilities.includes('companion'))) u.hero = heroForUnit(s, u.def, u.owner, u.name);
+    }
   }
   s.version = STATE_VERSION;
   return s;

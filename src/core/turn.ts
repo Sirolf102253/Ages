@@ -12,7 +12,8 @@ import { cityUnrest, cityYields, garrisonCount, playerCastingSkill, playerIncome
 import { checkElimination, spawnRebels } from './engagement';
 import { canUnitStand } from './movement';
 import { placeSeam } from './mapgen';
-import { armyAt, armyUnits, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, terrainAt, unitMaxHp } from './state';
+import { armyAt, armyHeroMoves, armyUnits, cityAt, createArmy, createUnit, gridOf, pushEvent, removeUnit, terrainAt, unitDefOf, unitMaxHp } from './state';
+import { heroStats } from './heroes';
 import type { City, GameState, Player } from './types';
 import { MAX_STACK, NEUTRAL, TIDE_INTERVAL, TIDE_WARNING } from './types';
 import { updateVision } from './vision';
@@ -117,16 +118,20 @@ function healUnits(state: GameState, p: Player): void {
     if (a.owner !== p.id) continue;
     const units = armyUnits(state, a);
     const inCity = cityAt(state, a.plane, a.tile)?.owner === p.id;
-    const healer = units.some((u) => hasAbility(unitDef(u.def), 'healer'));
+    const healer = units.some((u) => hasAbility(unitDefOf(u), 'healer'));
+    // Heroes' field surgeons and mechanics, and their staff work.
+    let heroHeal = 0;
+    for (const u of units) if (u.hero) heroHeal = Math.max(heroHeal, heroStats(u.hero).armyHeal);
+    const armyMoves = armyHeroMoves(state, a);
     const terr = TERRAIN[state.planes[a.plane].terrain[a.tile]];
     for (const u of units) {
-      const d = unitDef(u.def);
+      const d = unitDefOf(u);
       const max = unitMaxHp(u);
-      let heal = 1 + (inCity ? 3 : 0) + (healer ? 2 : 0);
+      let heal = 1 + (inCity ? 3 : 0) + (healer ? 2 : 0) + heroHeal;
       if (hasAbility(d, 'regenerate') || u.xp >= 60) heal = max;
       u.hp = Math.min(max, u.hp + heal);
       if (terr.id === 'magma' && !hasAbility(d, 'fireImmune') && !hasAbility(d, 'flying')) u.hp = Math.max(1, u.hp - 4);
-      u.moves = d.moves;
+      u.moves = d.moves + armyMoves;
     }
   }
 }
@@ -148,6 +153,11 @@ function reformAscendant(state: GameState, p: Player): void {
   const asc = createUnit(state, 'ascendant', p.id);
   asc.name = p.name;
   asc.race = p.race;
+  if (p.luminary) {
+    asc.hero = p.luminary;
+    p.luminary = undefined;
+    asc.hp = unitMaxHp(asc);
+  }
   p.ascendantId = asc.id;
   if (army && army.owner === p.id) army.units.push(asc.id);
   else army = createArmy(state, p.id, cap.plane, cap.tile, [asc.id]);

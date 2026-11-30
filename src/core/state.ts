@@ -8,6 +8,7 @@ import { TERRAIN } from './data/terrain';
 import { canCarry, hasAbility, isCargo, unitDef, type UnitDef } from './data/units';
 import type { Army, City, GameEvent, GameState, Player, Unit } from './types';
 import { NEUTRAL } from './types';
+import { heroStats } from './heroes';
 
 const gridCache = new WeakMap<GameState, Grid>();
 
@@ -74,10 +75,24 @@ export function armyUnits(state: GameState, army: Army): Unit[] {
 }
 
 export function armyDefs(state: GameState, army: Army): UnitDef[] {
-  return armyUnits(state, army).map((u) => unitDef(u.def));
+  return armyUnits(state, army).map((u) => unitDefOf(u));
+}
+
+/**
+ * A unit's definition as the rules should see it: for a hero, with the
+ * abilities, movement and ranged attack its skills and items grant.
+ */
+export function unitDefOf(u: Unit): UnitDef {
+  const d = unitDef(u.def);
+  if (!u.hero) return d;
+  const st = heroStats(u.hero);
+  const abilities = [...d.abilities];
+  for (const a of st.abilities) if (!abilities.includes(a)) abilities.push(a);
+  return { ...d, abilities, moves: d.moves + st.moves, hp: d.hp + st.hp };
 }
 
 export function armyHas(state: GameState, army: Army, ability: Parameters<typeof hasAbility>[1]): boolean {
+  if (army.units.some((id) => state.units[id]?.hero && unitDefOf(state.units[id]).abilities.includes(ability))) return true;
   return armyDefs(state, army).some((d) => hasAbility(d, ability));
 }
 
@@ -109,14 +124,26 @@ export function armyMoves(state: GameState, army: Army): number {
 export function armyMaxMoves(state: GameState, army: Army): number {
   let m = Infinity;
   for (const u of pacers(state, army)) m = Math.min(m, unitMaxMoves(state, u));
-  return m === Infinity ? 0 : m;
+  return m === Infinity ? 0 : m + armyHeroMoves(state, army);
 }
 
 export function unitMaxMoves(_state: GameState, u: Unit): number {
-  return unitDef(u.def).moves;
+  return unitDef(u.def).moves + (u.hero ? heroStats(u.hero).moves : 0);
+}
+
+/** Extra movement heroes give every unit in their stack (Logistics, Staff College). */
+export function armyHeroMoves(state: GameState, army: Army): number {
+  let m = 0;
+  for (const id of army.units) {
+    const h = state.units[id]?.hero;
+    if (h) m = Math.max(m, heroStats(h).armyMoves);
+  }
+  return m;
 }
 
 export function unitLevel(u: Unit): number {
+  // Heroes grow through their attributes and skills instead.
+  if (u.hero) return 0;
   if (u.xp >= 60) return 3;
   if (u.xp >= 30) return 2;
   if (u.xp >= 12) return 1;
@@ -128,11 +155,11 @@ export const LEVEL_NAMES = ['Recruit', 'Veteran', 'Elite', 'Champion'];
 export function unitMaxHp(u: Unit): number {
   const d = unitDef(u.def);
   const lvl = unitLevel(u);
-  return d.hp + (lvl >= 2 ? 2 : 0) + (lvl >= 3 ? 2 : 0);
+  return d.hp + (lvl >= 2 ? 2 : 0) + (lvl >= 3 ? 2 : 0) + (u.hero ? heroStats(u.hero).hp : 0);
 }
 
 export function unitName(u: Unit): string {
-  return u.name ?? unitDef(u.def).name;
+  return u.hero?.name ?? u.name ?? unitDef(u.def).name;
 }
 
 export function createUnit(state: GameState, defId: string, owner: number): Unit {

@@ -5,7 +5,9 @@
 import type { PlaneId } from './data/terrain';
 import { isCargo, raceUnits, transportCapacity, unitDef } from './data/units';
 import { destroyCity, transferCity } from './cities';
-import { pick, randInt } from './rng';
+import { pick, rand, randInt } from './rng';
+import { gainHeroXp, grantItem, rollItem } from './heroes';
+import type { Rarity } from './data/items';
 import { armiesAt, armyAt, atWar, cityAt, citiesOf, createArmy, createUnit, gridOf, pushEvent, removeUnit, siteAt, terrainAt } from './state';
 import type { Army, GameState, Site } from './types';
 import { MAX_STACK, NEUTRAL, UNBOUND_TURNS } from './types';
@@ -80,6 +82,8 @@ export function unbindAscendant(state: GameState, unitId: number): void {
   const u = state.units[unitId];
   if (!u) return;
   const p = state.players[u.owner];
+  // The Luminary's character outlives the body: experience, skills and equipment return with them.
+  if (p && u.hero) p.luminary = u.hero;
   removeUnit(state, unitId);
   if (!p) return;
   p.ascendantId = null;
@@ -145,6 +149,8 @@ export function lootRuin(state: GameState, site: Site, pid: number): string {
     }
   }
   pushEvent(state, { to: pid, kind: 'site', text: `Explored ${site.name}: found ${text}.`, plane: site.plane, tile: site.tile });
+  // A relic for a hero, more often in the deeper ruins.
+  if (rand(state.rng) < 0.35 + 0.12 * lvl) grantItem(state, pid, rollItem(state.rng, Math.min(4, 1 + lvl) as Rarity), `In ${site.name}`);
   return text;
 }
 
@@ -197,6 +203,7 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
       u.hp = hp;
       const gain = o.xp[id] ?? 0;
       u.xp += unitDef(u.def).abilities.includes('companion') ? gain * 2 : gain;
+      if (u.hero) gainHeroXp(state, u, gain * 2);
     }
   }
   // Troops at sea whose ships went down are lost with them.
@@ -237,6 +244,11 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
       if (prevOwner !== NEUTRAL) checkElimination(state, prevOwner);
     }
     const site = e.siteId != null ? state.sites[e.siteId] : undefined;
+    // Monsters guard hoards: beating them may turn up something for your heroes.
+    if (e.defender === NEUTRAL && e.attacker !== NEUTRAL) {
+      const lvl = site?.level ?? 1;
+      if (rand(state.rng) < 0.2 + 0.12 * lvl) grantItem(state, e.attacker, rollItem(state.rng, Math.min(4, 1 + lvl) as Rarity), `Among the spoils at ${what}`);
+    }
     if (site) site.level = 0;
     visitSite(state, att);
   } else {

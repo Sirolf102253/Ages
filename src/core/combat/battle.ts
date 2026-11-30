@@ -8,13 +8,15 @@ import { makeRng, rand, randInt, shuffle, type RngState } from '../rng';
 import { EMBERDEEP, SKEIN, TERRAIN, type BattleCover, type PlaneId, type TerrainId } from '../data/terrain';
 import { ARCANE_KINDS, hasAbility, isCargo, isShooter, unitDef, type Ability, type RangedDef } from '../data/units';
 import { ACTIVE_INFO, statusMods, stuns, unitActives, type ActiveId, type StatusId } from '../data/abilities';
+import type { AuraId } from '../data/heroes';
+import { heroStats, type HeroStats } from '../heroes';
 import { SPELLS, type CombatEffect } from '../data/spells';
 import { cityYields } from '../economy';
 import { BUILDINGS } from '../data/buildings';
 import { cityWallLevel } from '../siege';
 import { isFleet } from '../movement';
 import type { BattleOutcome, Engagement } from '../engagement';
-import { unitLevel, unitMaxHp, unitName } from '../state';
+import { unitDefOf, unitLevel, unitMaxHp, unitName } from '../state';
 import type { GameState } from '../types';
 import { NEUTRAL } from '../types';
 
@@ -90,6 +92,8 @@ export interface BUnit {
   cooldowns: Partial<Record<ActiveId, number>>;
   /** Heavy blows: 3+ melee hits stun. */
   stuns: boolean;
+  /** Hero auras over allies within 2 hexes. */
+  auras: AuraId[];
 }
 
 export interface BattleSide {
@@ -106,6 +110,8 @@ export interface BattleSide {
   retreated: boolean;
   /** Side-wide defence bonus (terrain for defender, walls). */
   defenseBonus: number;
+  /** % off the aether cost of rituals (the Luminary's skills and items). */
+  spellDiscount?: number;
 }
 
 export type BattleFx =
@@ -207,8 +213,30 @@ function wallBonus(buildings: string[]): number {
 
 function toBUnit(state: GameState, uid: number, side: 0 | 1): BUnit {
   const u = state.units[uid];
-  const d = unitDef(u.def);
+  const d = unitDefOf(u);
   const lvl = unitLevel(u);
+  const bu = baseBUnit(u, d, lvl, uid, side);
+  if (u.hero) applyHero(bu, heroStats(u.hero));
+  return bu;
+}
+
+/** A hero's attributes, skills and equipment on the battlefield. */
+function applyHero(bu: BUnit, st: HeroStats) {
+  bu.attack += st.attack;
+  bu.defense += st.defense;
+  bu.damage += st.damage;
+  bu.resistance += st.resistance;
+  bu.speed += st.speed;
+  if (st.ranged && (!bu.ranged || st.ranged.attack * st.ranged.damage > bu.ranged.attack * bu.ranged.damage)) {
+    bu.ranged = { ...st.ranged };
+    bu.ammo = st.ranged.ammo;
+  }
+  if (bu.ranged) bu.ranged = { ...bu.ranged, attack: bu.ranged.attack + st.rangedAttack, damage: bu.ranged.damage + st.rangedDamage, range: bu.ranged.range + st.range };
+  for (const a of st.actives) if (!bu.actives.includes(a)) bu.actives.push(a);
+  bu.auras = [...st.auras];
+}
+
+function baseBUnit(u: GameState['units'][number], d: ReturnType<typeof unitDef>, lvl: number, uid: number, side: 0 | 1): BUnit {
   return {
     uid,
     side,
@@ -239,6 +267,7 @@ function toBUnit(state: GameState, uid: number, side: 0 | 1): BUnit {
     actives: unitActives(d),
     cooldowns: {},
     stuns: stuns(d),
+    auras: [],
   };
 }
 
@@ -339,6 +368,14 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   for (const uid of defUnits) b.units.push(toBUnit(state, uid, 1));
   deploy(b, 0);
   deploy(b, 1);
+  // Esprit de corps: troops near such a hero go in Inspired.
+  for (const u of liveUnits(b)) if (underAura(b, u, 'morale')) u.status.inspired = 1;
+  // Ritualists cast for less.
+  for (const side of [0, 1] as const) {
+    const s = b.sides[side];
+    const asc = s.ascendantUid != null ? state.units[s.ascendantUid] : undefined;
+    if (asc?.hero) s.spellDiscount = Math.min(50, heroStats(asc.hero).spellDiscount);
+  }
   startSideTurn(b, 0);
   checkEnd(b);
   return b;
@@ -381,13 +418,19 @@ function planePenalty(b: Battle, u: BUnit): { attack: number; defense: number; r
 /** Command aura: +1 attack within 2 hexes of another allied unit with Leader. */
 export const LEADER_RADIUS = 2;
 export function leaderBonus(b: Battle, u: BUnit): number {
-  return b.units.some((o) => o.alive && o.side === u.side && o.uid !== u.uid && has(o, 'leader') && bgrid.distance(o.pos, u.pos) <= LEADER_RADIUS) ? 1 : 0;
+  return b.units.some((o) => o.alive && o.side === u.side && o.uid !== u.uid && (has(o, 'leader') || o.auras.includes('command')) && bgrid.distance(o.pos, u.pos) <= LEADER_RADIUS) ? 1 : 0;
+}
+
+/** Is an allied hero within 2 hexes projecting this aura (on itself too)? */
+export function underAura(b: Battle, u: BUnit, aura: AuraId): boolean {
+  return b.units.some((o) => o.alive && o.side === u.side && o.auras.includes(aura) && bgrid.distance(o.pos, u.pos) <= LEADER_RADIUS);
 }
 
 /** Ranged attack value of `a` shooting `d` from `from`, all modifiers included. */
 export function effRangedAttack(b: Battle, a: BUnit, d: BUnit, from = a.pos): number {
   if (!a.ranged) return 0;
   let atk = a.ranged.attack + a.buffs.attack + planePenalty(b, a).attack + leaderBonus(b, a) + statusMods(a.status).attack;
+  if (['bullet', 'shell', 'grenade'].includes(a.ranged.kind) && underAura(b, a, 'gunnery')) atk += 1;
   if (bgrid.distance(from, d.pos) > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
   if (has(d, 'elusive')) atk -= 3;
   return atk;
@@ -405,6 +448,7 @@ export function effAttack(b: Battle, u: BUnit, charging = false): number {
 
 export function effDefense(b: Battle, u: BUnit): number {
   let d = u.defense + u.buffs.defense + planePenalty(b, u).defense + b.sides[u.side].defenseBonus + statusMods(u.status).defense;
+  if (underAura(b, u, 'drill')) d += 1;
   if (b.tiles[u.pos]?.kind === 'rough' && !has(u, 'flying')) d += 1;
   if (u.defending) d += 2;
   return d;
@@ -902,6 +946,7 @@ export function inflict(b: Battle, u: BUnit, st: StatusId, turns: number): boole
   if (st === 'burning' && has(u, 'fireImmune')) return false;
   if (st === 'poisoned' && (has(u, 'undead') || unitDef(u.def).model.arch === 'golem')) return false;
   if (st === 'shaken' && (u.status.inspired || has(u, 'fear'))) return false;
+  if ((st === 'shaken' || st === 'suppressed') && underAura(b, u, 'discipline')) return false;
   if (st === 'entangled' && has(u, 'flying')) return false;
   const fresh = !u.status[st];
   u.status[st] = Math.max(u.status[st] ?? 0, turns);
@@ -995,6 +1040,11 @@ export function defendUnit(b: Battle, uid: number): boolean {
   return true;
 }
 
+/** Aether a ritual costs this side (after the Luminary's discount). */
+export function spellCost(b: Battle, side: 0 | 1, spellId: string): number {
+  return Math.max(1, Math.round(SPELLS[spellId].mana * (1 - (b.sides[side].spellDiscount ?? 0) / 100)));
+}
+
 export function spellProblem(b: Battle, side: 0 | 1, spellId: string, targetUid?: number): string | null {
   const s = b.sides[side];
   const sp = SPELLS[spellId];
@@ -1005,8 +1055,9 @@ export function spellProblem(b: Battle, side: 0 | 1, spellId: string, targetUid?
   if (!asc || !asc.alive) return 'Your Luminary has fallen';
   if (s.castThisTurn) return 'Already cast a spell this round';
   if (!s.spells.includes(spellId)) return 'Spell not known';
-  if (s.mana < sp.mana) return 'Not enough aether';
-  if (s.castingLeft < sp.mana) return 'Casting skill exhausted';
+  const cost = spellCost(b, side, spellId);
+  if (s.mana < cost) return 'Not enough aether';
+  if (s.castingLeft < cost) return 'Casting skill exhausted';
   if (sp.target === 'enemy' || sp.target === 'ally') {
     const t = targetUid != null ? getUnit(b, targetUid) : undefined;
     if (!t || !t.alive) return 'Choose a target';
@@ -1028,9 +1079,10 @@ export function castCombatSpell(b: Battle, side: 0 | 1, spellId: string, targetU
   const s = b.sides[side];
   const sp = SPELLS[spellId];
   const eff = sp.combat!;
-  s.mana -= sp.mana;
-  s.castingLeft -= sp.mana;
-  s.manaSpent += sp.mana;
+  const cost = spellCost(b, side, spellId);
+  s.mana -= cost;
+  s.castingLeft -= cost;
+  s.manaSpent += cost;
   s.castThisTurn = true;
   const caster = s.ascendantUid != null ? getUnit(b, s.ascendantUid) : undefined;
   const hits: { uid: number; dmg?: number; heal?: number; killed?: boolean }[] = [];
