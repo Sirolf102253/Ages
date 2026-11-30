@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { BF_H, BF_W, battleGrid, isFortification, type Battle, type BattleFx, type BUnit } from '../core/combat/battle';
 import { buildFortification, buildRubble, type FortKind } from './fortifications';
+import { ACTIVE_INFO, STATUS_INFO, type StatusId } from '../core/data/abilities';
 import { hash2 } from '../core/rng';
 import { TERRAIN, type PlaneId } from '../core/data/terrain';
 import { SPELLS, THREAD_INFO } from '../core/data/spells';
@@ -46,6 +47,8 @@ interface UnitObj {
   hp: HTMLDivElement;
   hpFill: HTMLElement;
   dead: boolean;
+  badges: HTMLDivElement;
+  badgeKey: string;
 }
 
 export class BattleView {
@@ -360,7 +363,10 @@ if (gW.x + gW.y + gW.z > 0.0) {
     fill.style.background = u.side === 0 ? '#e6c27a' : '#ef6b56';
     hp.appendChild(fill);
     this.labels.appendChild(hp);
-    this.units.set(u.uid, { root, fig, hp, hpFill: fill, dead: !u.alive });
+    const badges = document.createElement('div');
+    badges.className = 'status-badges';
+    this.labels.appendChild(badges);
+    this.units.set(u.uid, { root, fig, hp, hpFill: fill, dead: !u.alive, badges, badgeKey: '' });
     if (!u.alive) root.visible = false;
   }
 
@@ -418,11 +424,12 @@ if (gW.x + gW.y + gW.z > 0.0) {
     return new Promise((done) => this.tweens.push({ t: 0, dur, fn, done }));
   }
 
-  private floatText(pos: THREE.Vector3, text: string, cls = '') {
+  private floatText(pos: THREE.Vector3, text: string, cls = '', color?: string) {
     const p = this.engine.project(pos);
     const el = document.createElement('div');
     el.className = `float-num ${cls}`;
     el.textContent = text;
+    if (color) el.style.color = color;
     el.style.left = `${p.x}px`;
     el.style.top = `${p.y}px`;
     this.labels.appendChild(el);
@@ -528,6 +535,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
     });
     o.root.visible = false;
     o.hp.style.display = 'none';
+    o.badges.style.display = 'none';
   }
 
   async playFx(list: BattleFx[], fast = false): Promise<void> {
@@ -671,6 +679,29 @@ if (gW.x + gW.y + gW.z > 0.0) {
           await this.wait(0.1 * sp);
           break;
         }
+        case 'ability': {
+          const at = this.unitPos(fx.uid);
+          this.floatText(at.clone().setY(2.0), ACTIVE_INFO[fx.ability].name, 'ability');
+          this.glowFx.emit({ pos: at.clone().setY(0.15), count: 18, spread: 0.45, vel: new THREE.Vector3(0, 0.8, 0), velSpread: 0.25, life: [0.4, 0.8], size: [0.12, 0.02], color: 0xffd890, intensity: 2.2 });
+          if (fx.ability === 'rally') audio.bell(0, 0.4);
+          await this.wait(0.3 * sp);
+          break;
+        }
+        case 'status': {
+          const info = STATUS_INFO[fx.status];
+          const at = this.unitPos(fx.uid);
+          if (fx.dmg != null) {
+            if (fx.status === 'burning') this.smokeFx.emit({ pos: at.clone().setY(0.6), count: 6, spread: 0.25, vel: new THREE.Vector3(0, 0.7, 0), velSpread: 0.2, life: [0.8, 1.4], size: [0.2, 0.6], color: 0x2a2420, alpha: 0.5 });
+            if (fx.status === 'burning') this.glowFx.emit({ pos: at.clone().setY(0.5), count: 10, spread: 0.25, vel: new THREE.Vector3(0, 0.9, 0), velSpread: 0.3, life: [0.3, 0.6], size: [0.25, 0.05], color: 0xffa040, color2: 0xff4010, intensity: 2.6 });
+            this.floatText(at.clone().setY(1.6), `-${fx.dmg}`, '', info.color);
+            this.flash(fx.uid, fx.status === 'burning' ? 0xff7a2a : 0x7fb04a);
+            if (fx.killed) void this.die(fx.uid);
+            await this.wait(0.25 * sp);
+          } else if (fx.gained) {
+            this.floatText(at.clone().setY(1.9), info.name, 'status', info.color);
+          }
+          break;
+        }
         case 'tower': {
           const f = this.forts.get(fx.pos);
           const from = (f?.top ?? this.tileWorld(fx.pos).setY(1.6)).clone();
@@ -772,6 +803,20 @@ if (gW.x + gW.y + gW.z > 0.0) {
       o.hp.style.left = `${p.x}px`;
       o.hp.style.top = `${p.y}px`;
       o.hpFill.style.width = `${(u.hp / u.maxHp) * 100}%`;
+      const key = Object.keys(u.status).join(',');
+      if (key !== o.badgeKey) {
+        o.badgeKey = key;
+        o.badges.replaceChildren(...(Object.keys(u.status) as StatusId[]).map((st) => {
+          const b = document.createElement('span');
+          b.textContent = STATUS_INFO[st].badge;
+          b.style.background = STATUS_INFO[st].color;
+          b.title = STATUS_INFO[st].name;
+          return b;
+        }));
+      }
+      o.badges.style.display = p.visible && key ? '' : 'none';
+      o.badges.style.left = `${p.x}px`;
+      o.badges.style.top = `${p.y + 6}px`;
       if (o.fig.userData.flying) o.fig.position.y = 0.25 + Math.sin(this.time * 2 + u.uid) * 0.06;
     }
   }
@@ -780,7 +825,10 @@ if (gW.x + gW.y + gW.z > 0.0) {
     this.unhook();
     this.glowFx.dispose();
     this.smokeFx.dispose();
-    for (const o of this.units.values()) o.hp.remove();
+    for (const o of this.units.values()) {
+      o.hp.remove();
+      o.badges.remove();
+    }
     for (const f of this.forts.values()) f.bar.remove();
     this.labels.querySelectorAll('.float-num').forEach((e) => e.remove());
   }

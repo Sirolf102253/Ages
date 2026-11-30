@@ -7,6 +7,7 @@ import { Grid } from '../hex';
 import { makeRng, rand, randInt, shuffle, type RngState } from '../rng';
 import { EMBERDEEP, SKEIN, TERRAIN, type BattleCover, type PlaneId, type TerrainId } from '../data/terrain';
 import { ARCANE_KINDS, hasAbility, isCargo, isShooter, unitDef, type Ability, type RangedDef } from '../data/units';
+import { ACTIVE_INFO, statusMods, stuns, unitActives, type ActiveId, type StatusId } from '../data/abilities';
 import { SPELLS, type CombatEffect } from '../data/spells';
 import { cityYields } from '../economy';
 import { BUILDINGS } from '../data/buildings';
@@ -82,6 +83,13 @@ export interface BUnit {
   xp: number;
   alive: boolean;
   ascendant: boolean;
+  /** Lingering effects → turns left. */
+  status: Partial<Record<StatusId, number>>;
+  /** Activated abilities and their cooldowns (turns until ready again). */
+  actives: ActiveId[];
+  cooldowns: Partial<Record<ActiveId, number>>;
+  /** Heavy blows: 3+ melee hits stun. */
+  stuns: boolean;
 }
 
 export interface BattleSide {
@@ -110,6 +118,8 @@ export type BattleFx =
   | { t: 'regen'; uid: number; amount: number }
   | { t: 'breach'; uid: number; pos: number; dmg: number; destroyed: boolean; ranged: boolean; kind?: string }
   | { t: 'tower'; pos: number; target: number; hits: number; strikes: number; dmg: number; killed: boolean }
+  | { t: 'ability'; uid: number; ability: ActiveId; target?: number }
+  | { t: 'status'; uid: number; status: StatusId; dmg?: number; killed?: boolean; gained?: boolean }
   | { t: 'turn'; side: 0 | 1; round: number }
   | { t: 'end'; winner: 0 | 1; reason: string };
 
@@ -225,6 +235,10 @@ function toBUnit(state: GameState, uid: number, side: 0 | 1): BUnit {
     xp: 0,
     alive: u.hp > 0,
     ascendant: d.abilities.includes('ascendant'),
+    status: {},
+    actives: unitActives(d),
+    cooldowns: {},
+    stuns: stuns(d),
   };
 }
 
@@ -364,22 +378,23 @@ function planePenalty(b: Battle, u: BUnit): { attack: number; defense: number; r
   return { attack: 0, defense: 0, range: 0 };
 }
 
-/** +1 attack while another living unit on the same side has Leader. */
+/** Command aura: +1 attack within 2 hexes of another allied unit with Leader. */
+export const LEADER_RADIUS = 2;
 export function leaderBonus(b: Battle, u: BUnit): number {
-  return b.units.some((o) => o.alive && o.side === u.side && o.uid !== u.uid && has(o, 'leader')) ? 1 : 0;
+  return b.units.some((o) => o.alive && o.side === u.side && o.uid !== u.uid && has(o, 'leader') && bgrid.distance(o.pos, u.pos) <= LEADER_RADIUS) ? 1 : 0;
 }
 
 /** Ranged attack value of `a` shooting `d` from `from`, all modifiers included. */
 export function effRangedAttack(b: Battle, a: BUnit, d: BUnit, from = a.pos): number {
   if (!a.ranged) return 0;
-  let atk = a.ranged.attack + a.buffs.attack + planePenalty(b, a).attack + leaderBonus(b, a);
+  let atk = a.ranged.attack + a.buffs.attack + planePenalty(b, a).attack + leaderBonus(b, a) + statusMods(a.status).attack;
   if (bgrid.distance(from, d.pos) > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
   if (has(d, 'elusive')) atk -= 3;
   return atk;
 }
 
 export function effAttack(b: Battle, u: BUnit, charging = false): number {
-  let a = u.attack + u.buffs.attack + planePenalty(b, u).attack + leaderBonus(b, u);
+  let a = u.attack + u.buffs.attack + planePenalty(b, u).attack + leaderBonus(b, u) + statusMods(u.status).attack;
   if (charging && has(u, 'charge')) a += 2;
   for (const e of adjacentEnemies(b, u)) if (has(e, 'fear')) {
     a -= 1;
@@ -389,7 +404,7 @@ export function effAttack(b: Battle, u: BUnit, charging = false): number {
 }
 
 export function effDefense(b: Battle, u: BUnit): number {
-  let d = u.defense + u.buffs.defense + planePenalty(b, u).defense + b.sides[u.side].defenseBonus;
+  let d = u.defense + u.buffs.defense + planePenalty(b, u).defense + b.sides[u.side].defenseBonus + statusMods(u.status).defense;
   if (b.tiles[u.pos]?.kind === 'rough' && !has(u, 'flying')) d += 1;
   if (u.defending) d += 2;
   return d;
@@ -640,6 +655,183 @@ export function attackStructure(b: Battle, uid: number, pos: number): boolean {
   return true;
 }
 
+// ───────────────────────── activated abilities ─────────────────────────
+
+export function activeReady(u: BUnit, id: ActiveId): boolean {
+  return u.actives.includes(id) && !((u.cooldowns[id] ?? 0) > 0);
+}
+
+/** Why `u` can't use `id` on `target` (from `from`) right now, or null if it can. */
+export function activeProblem(b: Battle, u: BUnit, id: ActiveId, target?: BUnit, from = u.pos): string | null {
+  if (!u.alive || u.side !== b.active || b.over) return 'Not now';
+  if (u.acted) return 'Already acted this turn';
+  if (!u.actives.includes(id)) return 'Unknown ability';
+  const cd = u.cooldowns[id] ?? 0;
+  if (cd > 0) return `Ready again in ${cd} turn${cd > 1 ? 's' : ''}`;
+  if (ACTIVE_INFO[id].target === 'self') return null;
+  if (!target || !target.alive || target.side === u.side) return 'Choose an enemy';
+  const dist = bgrid.distance(from, target.pos);
+  switch (id) {
+    case 'volley':
+    case 'snipe':
+    case 'suppress':
+    case 'barrage':
+      if (!u.ranged || u.ammo <= 0) return 'Out of ammunition';
+      if (adjacentEnemies(b, u, from).length > 0) return 'Engaged in melee';
+      return dist <= effRange(b, u) ? null : 'Out of range';
+    case 'web':
+      return dist <= 3 ? null : 'Out of range';
+    case 'firebreath':
+      return dist <= 2 ? null : 'Out of range';
+    case 'bayonet':
+    case 'overrun':
+      return has(u, 'settler') ? 'Cannot fight' : dist === 1 ? null : 'Must be next to the target';
+    default:
+      return null;
+  }
+}
+
+/** Enemies `u` could use `id` on this activation, each with the hex to act from (melee abilities may step up first). */
+export function activeTargets(b: Battle, u: BUnit, id: ActiveId): Map<number, number> {
+  const out = new Map<number, number>();
+  if (ACTIVE_INFO[id].target === 'self' || !activeReady(u, id) || u.acted) return out;
+  const froms = ACTIVE_INFO[id].reach === 'melee' ? [u.pos, ...reachable(b, u).keys()] : [u.pos];
+  for (const e of liveUnits(b, (1 - u.side) as 0 | 1)) {
+    for (const f of froms) {
+      if (!activeProblem(b, u, id, e, f)) {
+        out.set(e.uid, f);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+interface ShotOpts {
+  strikes?: number;
+  attack?: number;
+  /** Ignores wall cover and elusiveness. */
+  aimed?: boolean;
+  kind?: string;
+  /** Costs no ammunition (part of a larger action). */
+  free?: boolean;
+}
+
+/** One shot from `a` at `d`, with modifiers; returns the damage dealt. */
+function shot(b: Battle, a: BUnit, d: BUnit, o: ShotOpts = {}): number {
+  const kind = o.kind ?? a.ranged?.kind ?? 'bullet';
+  if (!o.free) a.ammo = Math.max(0, a.ammo - 1);
+  const strikes = o.strikes ?? a.ranged?.damage ?? 4;
+  let atk = (a.ranged ? effRangedAttack(b, a, d) : a.attack) + (o.attack ?? 0);
+  if (o.aimed && has(d, 'elusive')) atk += 3;
+  const arcane = (ARCANE_KINDS as readonly string[]).includes(kind);
+  const def = arcane ? effResistance(d) : o.aimed ? effDefense(b, d) : rangedDefenseOf(d, b, kind, a.pos);
+  const hits = kind === 'fire' && has(d, 'fireImmune') ? 0 : roll(b, atk, def, strikes);
+  const dmg = Math.min(hits, d.hp);
+  const killed = damageUnit(b, d, dmg);
+  a.xp += killed ? 4 : 1;
+  b.fx.push({ t: 'ranged', uid: a.uid, target: d.uid, hits, strikes, dmg, killed, kind });
+  if (!killed) rangedRiders(b, a, d, hits, dmg);
+  return dmg;
+}
+
+/** Strike a fortification for `strikes` at `attack`, multiplied; pushes a breach effect. */
+function hitStructure(b: Battle, u: BUnit, pos: number, strikes: number, attack: number, mult: number, ranged: boolean) {
+  const t = b.tiles[pos];
+  if (!isFortification(t) || !b.walls) return;
+  const hits = roll(b, attack, WALL_DEFENSE[b.walls.level], strikes);
+  const dmg = Math.min(t.hp!, hits * mult);
+  t.hp = t.hp! - dmg;
+  const destroyed = t.hp <= 0;
+  if (destroyed) b.tiles[pos] = { kind: 'rough', deco: 'rubble' };
+  b.fx.push({ t: 'breach', uid: u.uid, pos, dmg, destroyed, ranged, kind: ranged ? u.ranged?.kind : undefined });
+}
+
+/** Use an activated ability. Melee abilities step up to the target first if they must. */
+export function useActive(b: Battle, uid: number, id: ActiveId, targetUid?: number): boolean {
+  const u = getUnit(b, uid);
+  if (!u) return false;
+  let t = targetUid != null ? getUnit(b, targetUid) : undefined;
+  if (ACTIVE_INFO[id].reach === 'melee') {
+    if (!t) return false;
+    const from = activeTargets(b, u, id).get(t.uid);
+    if (from == null) return false;
+    if (from !== u.pos) moveUnit(b, uid, from);
+  }
+  if (activeProblem(b, u, id, t)) return false;
+  b.fx.push({ t: 'ability', uid, ability: id, target: targetUid });
+  b.log.push(`${u.name}: ${ACTIVE_INFO[id].name}!`);
+  const enemiesNear = (pos: number, r: number) => liveUnits(b, (1 - u.side) as 0 | 1).filter((e) => bgrid.distance(e.pos, pos) <= r);
+  switch (id) {
+    case 'volley':
+      shot(b, u, t!, { strikes: Math.round((u.ranged?.damage ?? 4) * 1.5), attack: -1 });
+      break;
+    case 'snipe':
+      shot(b, u, t!, { attack: 3, aimed: true });
+      break;
+    case 'suppress': {
+      const pos = t!.pos;
+      shot(b, u, t!);
+      for (const e of enemiesNear(pos, 1)) inflict(b, e, 'suppressed', 2);
+      break;
+    }
+    case 'barrage': {
+      const pos = t!.pos;
+      const half = Math.max(2, Math.round((u.ranged?.damage ?? 6) / 2));
+      shot(b, u, t!, { aimed: true });
+      for (const n of bgrid.neighbors(pos)) {
+        const e = unitAt(b, n);
+        if (e && e.side !== u.side) shot(b, u, e, { strikes: half, aimed: true, free: true });
+        else if (u.side === 0 && isFortification(b.tiles[n])) hitStructure(b, u, n, half, u.ranged?.attack ?? 6, 2, true);
+      }
+      for (const e of enemiesNear(pos, 1)) inflict(b, e, 'shaken', 1);
+      break;
+    }
+    case 'bayonet':
+    case 'overrun': {
+      const bonus = id === 'bayonet' ? 2 : 3;
+      const before = t!.hp;
+      const fxAt = b.fx.length;
+      u.buffs.attack += bonus;
+      meleeAttack(b, uid, t!.uid);
+      u.buffs.attack -= bonus;
+      t = getUnit(b, t!.uid);
+      if (t && t.alive) {
+        const strike = b.fx.slice(fxAt).find((f) => f.t === 'melee' && f.uid === uid && !f.retaliation) as Extract<BattleFx, { t: 'melee' }> | undefined;
+        if (id === 'bayonet' && t.hp < before) inflict(b, t, 'shaken', 2);
+        if (id === 'overrun' && strike && strike.hits >= 3) inflict(b, t, 'stunned', 1);
+      }
+      u.cooldowns[id] = ACTIVE_INFO[id].cooldown;
+      return true;
+    }
+    case 'rally':
+      for (const a of liveUnits(b, u.side)) if (bgrid.distance(a.pos, u.pos) <= 2) inflict(b, a, 'inspired', 2);
+      break;
+    case 'terror':
+      for (const e of enemiesNear(u.pos, 2)) inflict(b, e, 'shaken', 2);
+      break;
+    case 'web':
+      b.fx.push({ t: 'ranged', uid, target: t!.uid, hits: 0, strikes: 0, dmg: 0, killed: false, kind: 'web' });
+      inflict(b, t!, 'entangled', 1);
+      inflict(b, t!, 'poisoned', 2);
+      break;
+    case 'firebreath': {
+      const pos = t!.pos;
+      for (const e of enemiesNear(pos, 1)) {
+        const dmg = shot(b, u, e, { strikes: 5, attack: 6 - (e.uid === t!.uid ? 0 : 1), kind: 'fire', free: true });
+        if (dmg > 0 && e.alive) inflict(b, e, 'burning', 2);
+      }
+      break;
+    }
+  }
+  u.cooldowns[id] = ACTIVE_INFO[id].cooldown;
+  u.acted = true;
+  u.movesLeft = 0;
+  u.defending = false;
+  checkEnd(b);
+  return true;
+}
+
 /** Every standing tower fires on the nearest attacker in range at the start of the defenders' turn. */
 function towersFire(b: Battle) {
   if (!b.walls || b.walls.level < 2) return;
@@ -698,6 +890,27 @@ function strikeMelee(b: Battle, a: BUnit, d: BUnit, charging: boolean, retaliati
   a.xp += killed ? 4 : 1;
   b.fx.push({ t: 'melee', uid: a.uid, target: d.uid, hits, strikes, dmg, killed, retaliation });
   b.log.push(`${a.name} ${retaliation ? 'strikes back at' : 'attacks'} ${d.name}: ${hits}/${strikes} hits, ${dmg} damage.`);
+  if (!killed && d.alive) {
+    if (has(a, 'poison') && hits > 0 && !has(d, 'undead')) inflict(b, d, 'poisoned', 2);
+    if (a.stuns && hits >= 3) inflict(b, d, 'stunned', 1);
+  }
+}
+
+/** Put a status on a unit (refreshing its duration). Returns whether it took. */
+export function inflict(b: Battle, u: BUnit, st: StatusId, turns: number): boolean {
+  if (!u.alive) return false;
+  if (st === 'burning' && has(u, 'fireImmune')) return false;
+  if (st === 'poisoned' && (has(u, 'undead') || unitDef(u.def).model.arch === 'golem')) return false;
+  if (st === 'shaken' && (u.status.inspired || has(u, 'fear'))) return false;
+  if (st === 'entangled' && has(u, 'flying')) return false;
+  const fresh = !u.status[st];
+  u.status[st] = Math.max(u.status[st] ?? 0, turns);
+  if (st === 'inspired') {
+    delete u.status.shaken;
+    delete u.status.suppressed;
+  }
+  if (fresh) b.fx.push({ t: 'status', uid: u.uid, status: st, gained: true });
+  return true;
 }
 
 export function meleeAttack(b: Battle, uid: number, targetUid: number): boolean {
@@ -738,17 +951,30 @@ export function rangedAttack(b: Battle, uid: number, targetUid: number): boolean
   a.xp += killed ? 4 : 1;
   b.fx.push({ t: 'ranged', uid, target: targetUid, hits, strikes: a.ranged.damage, dmg, killed, kind: a.ranged.kind });
   b.log.push(`${a.name} shoots ${d.name}: ${dmg} damage.`);
+  if (!killed) rangedRiders(b, a, d, hits, dmg);
   a.acted = true;
   a.movesLeft = 0;
   checkEnd(b);
   return true;
 }
 
+/** What a shot does besides damage: fire sets alight, machine guns pin down, shells shake. */
+function rangedRiders(b: Battle, a: BUnit, d: BUnit, hits: number, dmg: number) {
+  if (!a.ranged || !d.alive) return;
+  if (a.ranged.kind === 'fire' && hits > 0 && rand(b.rng) < 0.5) inflict(b, d, 'burning', 2);
+  if (unitDef(a.def).model.arch === 'gunteam' && hits >= 2) inflict(b, d, 'suppressed', 1);
+  if (a.ranged.kind === 'shell' && dmg >= 3) inflict(b, d, 'shaken', 1);
+}
+
 export function healAlly(b: Battle, uid: number, targetUid: number): boolean {
   const a = getUnit(b, uid);
   const t = getUnit(b, targetUid);
   if (!a || !t || !a.alive || !t.alive || a.side !== b.active || t.side !== a.side || a.acted) return false;
-  if (!has(a, 'healer') || bgrid.distance(a.pos, t.pos) > 1 || t.hp >= t.maxHp || a.uid === t.uid) return false;
+  const ailing = !!(t.status.poisoned || t.status.burning);
+  if (!has(a, 'healer') || bgrid.distance(a.pos, t.pos) > 1 || (t.hp >= t.maxHp && !ailing) || a.uid === t.uid) return false;
+  // A medic treats poison and burns first; a poisoned unit can't otherwise mend.
+  delete t.status.poisoned;
+  delete t.status.burning;
   const amount = Math.min(5, t.maxHp - t.hp);
   t.hp += amount;
   a.acted = true;
@@ -829,6 +1055,7 @@ export function castCombatSpell(b: Battle, side: 0 | 1, spellId: string, targetU
         const strikes = eff.chain ? Math.max(2, eff.strikes - i * 2) : eff.strikes;
         const dmg = spellDamage(b, t, eff, strikes);
         const killed = damageUnit(b, t, dmg);
+        if (!killed && eff.element === 'fire' && dmg > 0) inflict(b, t, 'burning', 2);
         if (eff.slow) t.buffs.speed -= 1;
         if (eff.lifesteal && caster) caster.hp = Math.min(caster.maxHp, caster.hp + dmg);
         hits.push({ uid: t.uid, dmg, killed });
@@ -886,8 +1113,26 @@ function startSideTurn(b: Battle, side: 0 | 1) {
     u.acted = false;
     u.moved = 0;
     u.defending = false;
-    u.movesLeft = Math.max(1, u.speed + u.buffs.speed);
-    if (has(u, 'regenerate') && u.hp < u.maxHp) {
+    u.movesLeft = Math.max(1, u.speed + u.buffs.speed + statusMods(u.status).speed);
+    for (const k of Object.keys(u.cooldowns) as ActiveId[]) {
+      u.cooldowns[k] = (u.cooldowns[k] ?? 0) - 1;
+      if (u.cooldowns[k]! <= 0) delete u.cooldowns[k];
+    }
+    // Lingering harm.
+    for (const [st, dmg] of [['burning', 2], ['poisoned', 1]] as const) {
+      if (!u.status[st] || !u.alive) continue;
+      const d = Math.min(dmg, u.hp);
+      const killed = damageUnit(b, u, d);
+      b.fx.push({ t: 'status', uid: u.uid, status: st, dmg: d, killed });
+    }
+    if (!u.alive) continue;
+    if (u.status.stunned) {
+      u.acted = true;
+      u.movesLeft = 0;
+      b.log.push(`${u.name} is stunned.`);
+    }
+    if (u.status.entangled) u.movesLeft = 0;
+    if (has(u, 'regenerate') && u.hp < u.maxHp && !u.status.poisoned) {
       const amount = Math.min(2, u.maxHp - u.hp);
       u.hp += amount;
       b.fx.push({ t: 'regen', uid: u.uid, amount });
@@ -895,11 +1140,23 @@ function startSideTurn(b: Battle, side: 0 | 1) {
   }
   for (const u of liveUnits(b)) if (u.side !== side) u.retaliated = false;
   b.fx.push({ t: 'turn', side, round: b.round });
+  checkEnd(b);
   if (side === 1) towersFire(b);
+}
+
+/** Statuses run down at the end of their bearer's turn. */
+function tickStatuses(b: Battle, side: 0 | 1) {
+  for (const u of liveUnits(b, side)) {
+    for (const k of Object.keys(u.status) as StatusId[]) {
+      u.status[k] = (u.status[k] ?? 0) - 1;
+      if (u.status[k]! <= 0) delete u.status[k];
+    }
+  }
 }
 
 export function endSideTurn(b: Battle): void {
   if (b.over) return;
+  tickStatuses(b, b.active);
   if (b.active === 1) {
     b.round++;
     if (b.round > MAX_ROUNDS) {

@@ -6,6 +6,7 @@ import * as B from '../core/combat/battle';
 import { aiPlaySide } from '../core/combat/battleAI';
 import { SPELLS } from '../core/data/spells';
 import { ABILITY_INFO, unitDef } from '../core/data/units';
+import { ACTIVE_INFO, STATUS_INFO, type ActiveId, type StatusId } from '../core/data/abilities';
 import { PLANES, TERRAIN } from '../core/data/terrain';
 import type { BattleOutcome, Engagement } from '../core/engagement';
 import type { GameState } from '../core/types';
@@ -50,6 +51,8 @@ class BattleSession {
   private selected: number | null = null;
   private hover = -1;
   private spellMode: string | null = null;
+  /** An activated ability waiting for its target. */
+  private abilityMode: ActiveId | null = null;
   private humanSide: 0 | 1;
   private endTurnResolve: (() => void) | null = null;
   private auto = false;
@@ -118,7 +121,13 @@ class BattleSession {
         this.selectNext(true);
       } else if (k === 'escape') {
         this.spellMode = null;
-        this.refresh();
+        this.abilityMode = null;
+        this.render();
+      } else {
+        // Ability hotkeys (Q, W, R) for the selected unit.
+        const sel = this.unit(this.selected);
+        const id = sel?.actives.find((a) => ACTIVE_INFO[a].key === k);
+        if (sel && id) void this.startAbility(id);
       }
     }) as EventListener);
     this.on(canvas, 'wheel', ((e: WheelEvent) => {
@@ -182,6 +191,23 @@ class BattleSession {
     const target = B.unitAt(b, tile);
     if (this.spellMode) {
       if (target) await this.castSpell(this.spellMode, target.uid);
+      return;
+    }
+    if (this.abilityMode) {
+      const sel0 = this.unit(this.selected);
+      const id = this.abilityMode;
+      this.abilityMode = null;
+      if (sel0 && target && target.side !== this.humanSide && B.activeTargets(b, sel0, id).has(target.uid)) {
+        this.acting = true;
+        try {
+          B.useActive(b, sel0.uid, id, target.uid);
+          await this.view.playFx(this.drain());
+        } finally {
+          this.acting = false;
+        }
+        this.selectNext(true);
+      }
+      this.render();
       return;
     }
     const sel = this.unit(this.selected);
@@ -275,6 +301,27 @@ class BattleSession {
     }
   }
 
+  private async startAbility(id: ActiveId) {
+    const sel = this.unit(this.selected);
+    if (!this.myTurn || !sel || !B.activeReady(sel, id) || sel.acted) return;
+    this.spellMode = null;
+    if (ACTIVE_INFO[id].target === 'self') {
+      this.acting = true;
+      try {
+        B.useActive(this.b, sel.uid, id);
+        await this.view.playFx(this.drain());
+      } finally {
+        this.acting = false;
+      }
+      this.selectNext(true);
+      this.render();
+      return;
+    }
+    if (B.activeTargets(this.b, sel, id).size === 0) return;
+    this.abilityMode = this.abilityMode === id ? null : id;
+    this.render();
+  }
+
   private async retreat() {
     if (!this.myTurn) return;
     if (!(await confirmModal('Retreat?', 'Your units withdraw. Those in contact with the enemy suffer a parting blow, and the battle is lost.', 'Retreat'))) return;
@@ -300,6 +347,8 @@ class BattleSession {
       const sp = SPELLS[this.spellMode];
       const side = sp.target === 'ally' ? this.humanSide : ((1 - this.humanSide) as 0 | 1);
       spell = B.liveUnits(b, side).map((u) => u.pos);
+    } else if (this.myTurn && this.abilityMode && sel) {
+      for (const [uid] of B.activeTargets(b, sel, this.abilityMode)) spell.push(B.getUnit(b, uid)!.pos);
     } else if (this.myTurn && sel && B.unitCanAct(b, sel)) {
       reach = [...B.reachable(b, sel).keys()];
       const melee = B.meleeOptions(b, sel);
@@ -338,6 +387,11 @@ class BattleSession {
         const t = h('span', { class: 'tag' }, ABILITY_INFO[a].name);
         tip(t, ABILITY_INFO[a].desc);
         return t;
+      }), ...(Object.entries(sel.status) as [StatusId, number][]).map(([st, n]) => {
+        const info = STATUS_INFO[st];
+        const t = h('span', { class: 'tag status', style: { borderColor: info.color, color: info.color } }, `${info.name} ${n}`);
+        tip(t, `<div class="tt-title">${info.name}</div>${info.desc}<br>${n} more turn${n > 1 ? 's' : ''}.`);
+        return t;
       }));
       this.bottom.append(h('div', { class: 'binfo' }, h('img', { src: portrait(sel.def, owner, race) }), h('div', { class: 'col', style: { gap: '4px' } }, h('b', { class: 'title' }, sel.name), h('span', { class: 'muted', style: { fontSize: '11px' } }, d.desc), stats, abil)));
     }
@@ -352,6 +406,17 @@ class BattleSession {
     );
     const side0 = b.sides[this.humanSide];
     const spells = side0.ascendantUid != null && B.getUnit(b, side0.ascendantUid)?.alive ? side0.spells : [];
+    // The selected unit's activated abilities.
+    if (sel && sel.side === this.humanSide) {
+      for (const id of sel.actives) {
+        const info = ACTIVE_INFO[id];
+        const cd = sel.cooldowns[id] ?? 0;
+        const usable = my && !sel.acted && cd === 0 && (info.target === 'self' || B.activeTargets(b, sel, id).size > 0);
+        const btn = h('button', { class: `btn small ability ${this.abilityMode === id ? 'active' : ''}`, disabled: !usable, onclick: () => void this.startAbility(id) }, `${info.name} (${info.key.toUpperCase()})`, cd ? h('span', { class: 'cd' }, ` ${cd}`) : null);
+        tip(btn, `<div class="tt-title">${info.name}</div>${info.desc}<br>Cooldown ${info.cooldown} turns.${cd ? `<br><b class="bad">Ready in ${cd} turn${cd > 1 ? 's' : ''}.</b>` : ''}`);
+        row2.appendChild(btn);
+      }
+    }
     for (const id of spells) {
       const sp = SPELLS[id];
       const prob = B.spellProblem(b, this.humanSide, id, sp.target === 'enemy' || sp.target === 'ally' ? -1 : undefined);
@@ -367,6 +432,7 @@ class BattleSession {
     );
     acts.append(row1, row2);
     if (!my) acts.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', textAlign: 'center' } }, this.auto ? 'Auto-battling…' : `${b.sides[b.active].name} is acting…`));
+    else if (this.abilityMode) acts.appendChild(h('div', { class: 'warn', style: { fontSize: '12px', textAlign: 'center' } }, `Choose a target for ${ACTIVE_INFO[this.abilityMode].name} (Esc to cancel)`));
     else if (this.spellMode) acts.appendChild(h('div', { class: 'warn', style: { fontSize: '12px', textAlign: 'center' } }, `Choose a target for ${SPELLS[this.spellMode].name} (Esc to cancel)`));
     this.bottom.appendChild(acts);
 

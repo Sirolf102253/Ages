@@ -10,7 +10,9 @@ import {
   adjacentEnemies, attackStructure, battleGrid, battleOutcome, breachMode, canShoot, castCombatSpell, createBattle, defendUnit,
   effResistance, endSideTurn, expectedBreach, expectedMelee, expectedRanged, has, healAlly, hitChance, isFortification, liveUnits,
   meleeAttack, meleeOptions, moveUnit, passable, rangedAttack, reachable, retreat, spellProblem, type Battle, type BUnit,
+  activeProblem, activeReady, activeTargets, useActive,
 } from './battle';
+import type { ActiveId } from '../data/abilities';
 
 const grid = battleGrid();
 
@@ -174,12 +176,61 @@ function actRanged(b: Battle, u: BUnit): boolean {
   }
   if (!best) return false;
   if (best.pos !== u.pos) moveUnit(b, u.uid, best.pos);
+  // A ready shooting ability: area fire picks the thickest cluster, the rest the chosen target.
+  for (const id of ['barrage', 'suppress', 'volley', 'snipe'] as ActiveId[]) {
+    if (!activeReady(u, id)) continue;
+    let target = best.target;
+    if (id === 'barrage' || id === 'suppress') {
+      let bv = -1;
+      for (const e of liveUnits(b, (1 - u.side) as 0 | 1)) {
+        if (activeProblem(b, u, id, e)) continue;
+        const cluster = liveUnits(b, (1 - u.side) as 0 | 1).filter((o) => grid.distance(o.pos, e.pos) <= 1 && !(id === 'suppress' && o.status.suppressed)).length;
+        const v = cluster * 2 + expectedRanged(b, u, e) * (threat(e) / 6);
+        if (v > bv) {
+          bv = v;
+          target = e;
+        }
+      }
+    }
+    if (!activeProblem(b, u, id, target)) return useActive(b, u.uid, id, target.uid);
+  }
   return rangedAttack(b, u.uid, best.target.uid);
+}
+
+/** Leaders rally the wavering, horrors terrify crowds, spiders and drakes use their gifts. */
+function actSpecial(b: Battle, u: BUnit): boolean {
+  const allies = liveUnits(b, u.side);
+  const enemies = liveUnits(b, (1 - u.side) as 0 | 1);
+  if (activeReady(u, 'rally')) {
+    const near = allies.filter((a) => grid.distance(a.pos, u.pos) <= 2);
+    const wavering = near.filter((a) => a.status.shaken || a.status.suppressed).length;
+    const fresh = near.filter((a) => !a.acted && !a.status.inspired && a.uid !== u.uid).length;
+    if (wavering >= 1 || (fresh >= 3 && enemies.some((e) => grid.distance(e.pos, u.pos) <= 5))) return useActive(b, u.uid, 'rally');
+  }
+  if (activeReady(u, 'terror')) {
+    const n = enemies.filter((e) => grid.distance(e.pos, u.pos) <= 2 && !e.status.inspired && !e.status.shaken).length;
+    if (n >= 2) return useActive(b, u.uid, 'terror');
+  }
+  for (const id of ['firebreath', 'web'] as ActiveId[]) {
+    if (!activeReady(u, id)) continue;
+    let best: BUnit | null = null;
+    let bv = 0;
+    for (const [tid] of activeTargets(b, u, id)) {
+      const e = enemies.find((x) => x.uid === tid)!;
+      const v = id === 'web' ? (e.status.entangled ? 0 : threat(e) * (e.ranged ? 0.6 : 1)) : enemies.filter((o) => grid.distance(o.pos, e.pos) <= 1 && !o.abilities.includes('fireImmune')).length * 4;
+      if (v > bv) {
+        bv = v;
+        best = e;
+      }
+    }
+    if (best && bv >= (id === 'web' ? 5 : 4)) return useActive(b, u.uid, id, best.uid);
+  }
+  return false;
 }
 
 function actHeal(b: Battle, u: BUnit): boolean {
   if (!has(u, 'healer')) return false;
-  const wounded = liveUnits(b, u.side).filter((a) => a.uid !== u.uid && a.maxHp - a.hp >= 5 && grid.distance(a.pos, u.pos) === 1);
+  const wounded = liveUnits(b, u.side).filter((a) => a.uid !== u.uid && (a.maxHp - a.hp >= 5 || a.status.poisoned || a.status.burning) && grid.distance(a.pos, u.pos) === 1);
   wounded.sort((a, c) => threat(c) - threat(a));
   if (wounded[0]) return healAlly(b, u.uid, wounded[0].uid);
   return false;
@@ -215,6 +266,7 @@ function actUnit(b: Battle, u: BUnit): void {
     return;
   }
   if (actHeal(b, u)) return;
+  if (actSpecial(b, u)) return;
   const adj = adjacentEnemies(b, u);
   // Artillery outside sealed walls pounds the gate rather than the troops behind it.
   if (b.walls && u.side === 0 && u.ranged && u.ammo > 0 && has(u, 'siege') && sealed(b, u) && actBreach(b, u)) return;
@@ -232,6 +284,7 @@ function actUnit(b: Battle, u: BUnit): void {
   const threshold = u.ranged && u.ammo > 0 ? 0.5 : -1.5;
   if (best && best.val > threshold) {
     if (best.from !== u.pos) moveUnit(b, u.uid, best.from);
+    for (const id of ['overrun', 'bayonet'] as ActiveId[]) if (activeReady(u, id) && useActive(b, u.uid, id, best.target)) return;
     if (meleeAttack(b, u.uid, best.target)) return;
   }
   // Behind intact walls the attackers must breach them; the defenders sit tight.
