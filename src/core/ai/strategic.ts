@@ -16,6 +16,7 @@ import { companionCost, hireCompanion } from '../companions';
 import { GREAT_WORK_SPELL, keystonesHeld } from '../greatwork';
 import { costField, findPath, pathFromField } from '../movement';
 import { aiDiplomacy } from '../diplomacy';
+import { cityWallLevel } from '../siege';
 import { autoResolve, estimateOdds } from '../combat/battleAI';
 import { rand } from '../rng';
 import { armiesOf, armyAt, armyMoves, armyUnits, atWar, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
@@ -41,7 +42,8 @@ function defensePower(state: GameState, plane: PlaneId, tile: number): number {
   const a = armyAt(state, plane, tile);
   let p = a ? armyPower(state, a) : 0;
   const c = cityAt(state, plane, tile);
-  if (c) p *= 1 + cityYields(state, c).defense * 0.12;
+  // Battered walls count for less.
+  if (c) p *= 1 + Math.max(0, cityYields(state, c).defense - (cityWallLevel(c.buildings) ? 3 * (c.siege?.damage ?? 0) : 0)) * 0.12;
   const t = TERRAIN[state.planes[plane].terrain[tile]];
   p *= 1 + t.defense * 0.06;
   return p;
@@ -304,7 +306,10 @@ function chooseTarget(state: GameState, p: Player, army: Army, field: Float64Arr
   for (const t of gatherTargets(state, p, army)) {
     const cost = field[t.tile];
     if (!isFinite(cost)) continue;
-    const odds = t.power > 0 ? estimateOdds(myPower, t.power) : 1;
+    let odds = t.power > 0 ? estimateOdds(myPower, t.power) : 1;
+    // A walled city too strong to storm may still be besieged until its walls come down.
+    const walled = t.kind === 'city' ? cityAt(state, army.plane, t.tile) : undefined;
+    if (odds < minOdds && walled && cityWallLevel(walled.buildings) && !hasAsc) odds = Math.max(odds, estimateOdds(myPower * 1.35, t.power) - 0.1);
     if (odds < minOdds) continue;
     const turns = cost / maxMoves;
     consider(t, (t.value * odds * odds) / (1 + turns));
@@ -409,6 +414,12 @@ function* actField(state: GameState, p: Player, army: Army): Generator<AIStep, v
         return;
       }
     }
+  }
+  // Hold a siege until the walls are down (or we're strong enough to storm them).
+  for (const c of Object.values(state.cities)) {
+    if (c.plane !== army.plane || grid.distance(c.tile, army.tile) !== 1 || !atWar(state, p.id, c.owner) || !cityWallLevel(c.buildings)) continue;
+    const odds = estimateOdds(armyPower(state, army), defensePower(state, c.plane, c.tile));
+    if (odds < 0.72 && (c.siege?.damage ?? 0) < 0.6 && enemiesNear(state, p.id, army.plane, army.tile, 3) <= defensePower(state, c.plane, c.tile) * 1.1 + armyPower(state, army) * 0.5) return;
   }
   // Seam crossing intent.
   const seam = seamAt(state, army.plane, army.tile);

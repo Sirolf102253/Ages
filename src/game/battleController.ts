@@ -204,6 +204,12 @@ class BattleSession {
         }
       } else if (target && target.side === this.humanSide && B.has(sel, 'healer')) {
         B.healAlly(b, sel.uid, target.uid);
+      } else if (!target && B.isFortification(b.tiles[tile])) {
+        // Batter the wall, gate or tower — stepping up to it first if need be.
+        const from = this.breachFrom(sel, tile);
+        if (from == null) return;
+        if (from !== sel.pos) B.moveUnit(b, sel.uid, from);
+        B.attackStructure(b, sel.uid, tile);
       } else if (!target) {
         if (!B.moveUnit(b, sel.uid, tile)) return;
       }
@@ -217,7 +223,21 @@ class BattleSession {
   }
 
   private hasAttackOption(u: B.BUnit): boolean {
-    return B.meleeOptions(this.b, u).size > 0 || B.liveUnits(this.b, (1 - u.side) as 0 | 1).some((e) => B.canShoot(this.b, u, e));
+    return B.meleeOptions(this.b, u).size > 0 || B.liveUnits(this.b, (1 - u.side) as 0 | 1).some((e) => B.canShoot(this.b, u, e)) || this.breachable(u).length > 0;
+  }
+
+  /** Where `u` could strike the fortification at `pos` from this activation (here first), or null. */
+  private breachFrom(u: B.BUnit, pos: number): number | null {
+    if (B.breachMode(this.b, u, pos)) return u.pos;
+    for (const from of B.reachable(this.b, u).keys()) if (B.breachMode(this.b, u, pos, from) === 'melee') return from;
+    return null;
+  }
+
+  private breachable(u: B.BUnit): number[] {
+    if (!this.b.walls || u.side !== 0) return [];
+    const out: number[] = [];
+    for (let i = 0; i < this.b.tiles.length; i++) if (B.isFortification(this.b.tiles[i]) && this.breachFrom(u, i) != null) out.push(i);
+    return out;
   }
 
   private defend() {
@@ -284,6 +304,7 @@ class BattleSession {
       reach = [...B.reachable(b, sel).keys()];
       const melee = B.meleeOptions(b, sel);
       for (const e of B.liveUnits(b, (1 - this.humanSide) as 0 | 1)) if (melee.has(e.uid) || B.canShoot(b, sel, e)) attack.push(e.pos);
+      attack.push(...this.breachable(sel));
     }
     this.view.highlight({ reach, attack, spell, hover: this.hover, selected: this.selected });
   }

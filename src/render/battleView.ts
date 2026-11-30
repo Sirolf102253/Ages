@@ -4,7 +4,8 @@
  * spell effects driven by the battle engine's fx stream.
  */
 import * as THREE from 'three';
-import { BF_H, BF_W, battleGrid, type Battle, type BattleFx, type BUnit } from '../core/combat/battle';
+import { BF_H, BF_W, battleGrid, isFortification, type Battle, type BattleFx, type BUnit } from '../core/combat/battle';
+import { buildFortification, buildRubble, type FortKind } from './fortifications';
 import { hash2 } from '../core/rng';
 import { TERRAIN, type PlaneId } from '../core/data/terrain';
 import { SPELLS, THREAD_INFO } from '../core/data/spells';
@@ -32,6 +33,13 @@ const LOOK: Record<PlaneId, SceneLook> = {
   2: { exposure: 1.4, bloomStrength: 0.6, bloomRadius: 0.55, bloomThreshold: 0.7 },
 };
 
+interface FortObj {
+  group: THREE.Group;
+  bar: HTMLDivElement;
+  fill: HTMLElement;
+  top: THREE.Vector3;
+}
+
 interface UnitObj {
   root: THREE.Group;
   fig: THREE.Object3D;
@@ -45,6 +53,7 @@ export class BattleView {
   private tiles!: THREE.InstancedMesh;
   private tileBase: THREE.Color[] = [];
   private units = new Map<number, UnitObj>();
+  private forts = new Map<number, FortObj>();
   private center = new THREE.Vector3();
   private tweens: { t: number; dur: number; fn: (k: number) => void; done: () => void }[] = [];
   private unhook: () => void;
@@ -87,7 +96,7 @@ export class BattleView {
 
     // hex tiles
     const hexGeo = new THREE.CylinderGeometry(0.998, 1.0, 0.4, 6, 1);
-    hexGeo.rotateY(Math.PI / 6);
+    // The grid is pointy-top along z, which is how CylinderGeometry already lies.
     hexGeo.translate(0, -0.2, 0);
     const tileMat = new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true });
     this.tiles = new THREE.InstancedMesh(hexGeo, tileMat, grid.size);
@@ -101,6 +110,7 @@ export class BattleView {
       // Battle hexes are seen up close with little scenery, so lift the map palette a touch.
       const base = new THREE.Color(terr.color).lerp(new THREE.Color(terr.color2), hash2(i, 9)).multiplyScalar(plane === 1 ? 1.55 : 1.4);
       if (t.kind === 'rough') base.multiplyScalar(0.85);
+      if (t.kind === 'wall' || t.kind === 'gate' || t.kind === 'tower' || t.deco === 'rubble') base.multiplyScalar(0.7);
       if (t.kind === 'hazard') base.setHex(0xff5a18);
       if (t.kind === 'water') base.setHex(0x22302c).lerp(new THREE.Color(0x182422), hash2(i, 11));
       this.tileBase.push(base);
@@ -178,6 +188,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
     // obstacles
     this.buildObstacles();
+    this.buildForts();
     // scenery ring
     this.buildScenery(plane);
     this.scene.add(this.markers, this.glowFx.points, this.smokeFx.points, this.boomLight);
@@ -238,6 +249,75 @@ if (gW.x + gW.y + gW.z > 0.0) {
         this.scene.add(mesh);
       }
     }
+  }
+
+  /** The city's walls, gate and towers (and rubble where the siege already brought them down). */
+  private buildForts() {
+    const b = this.b;
+    const w = b.walls;
+    if (!w) return;
+    const outward = new THREE.Vector3(-1, 0, 0);
+    const color = b.sides[1].color;
+    for (let r = 0; r < BF_H; r++) {
+      const i = grid.index(w.col, r);
+      const t = b.tiles[i];
+      const c = this.tileWorld(i);
+      if (t.deco === 'rubble') {
+        this.scene.add(buildRubble(w.level, c, i));
+        continue;
+      }
+      if (!isFortification(t)) continue;
+      const ends: THREE.Vector3[] = [];
+      for (const rr of [r - 1, r + 1]) {
+        if (rr < 0 || rr >= BF_H) continue;
+        ends.push(c.clone().add(this.tileWorld(grid.index(w.col, rr))).multiplyScalar(0.5));
+      }
+      // The ends of the line run on to the edge of the field.
+      if (r === 0) ends.push(c.clone().add(new THREE.Vector3(0, 0, -0.9)));
+      if (r === BF_H - 1) ends.push(c.clone().add(new THREE.Vector3(0, 0, 0.9)));
+      const group = buildFortification(t.kind as FortKind, w.level, c, ends, outward, color);
+      this.scene.add(group);
+      const bar = document.createElement('div');
+      bar.className = 'hpbar fort';
+      const fill = document.createElement('i');
+      fill.style.background = '#b8b0a0';
+      bar.appendChild(fill);
+      this.labels.appendChild(bar);
+      const top = (group.userData.top as THREE.Vector3 | undefined) ?? c.clone().setY(t.kind === 'gate' ? 1.4 : 1.2);
+      this.forts.set(i, { group, bar, fill, top });
+      this.damageLook(i);
+    }
+  }
+
+  /** Battered walls lean and darken; at 0 they collapse into rubble. */
+  private damageLook(pos: number) {
+    const f = this.forts.get(pos);
+    const t = this.b.tiles[pos];
+    if (!f || !t.maxHp) return;
+    const k = Math.max(0, (t.hp ?? 0) / t.maxHp);
+    f.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) m.scale.y = 0.82 + 0.18 * k;
+    });
+  }
+
+  private async collapse(pos: number) {
+    const f = this.forts.get(pos);
+    if (!f) return;
+    this.forts.delete(pos);
+    f.bar.remove();
+    const at = this.tileWorld(pos);
+    this.explode(at.clone().setY(0.5), true);
+    this.dust(at, 14, 0x8a8478);
+    this.smokeFx.emit({ pos: at.clone().setY(0.6), count: 18, spread: 0.5, vel: new THREE.Vector3(0, 0.5, 0), velSpread: 0.6, life: [1.6, 3], size: [0.4, 1.4], color: 0x7a7468, color2: 0xa8a294, alpha: 0.6, drag: 1.4 });
+    audio.fall(this.pan(at), true);
+    const y0 = f.group.position.y;
+    await this.tween(0.7, (k) => {
+      f.group.position.y = y0 - k * k * 1.5;
+      f.group.rotation.z = k * 0.12;
+    });
+    this.scene.remove(f.group);
+    this.scene.add(buildRubble(this.b.walls?.level ?? 2, at, pos));
   }
 
   private buildScenery(plane: PlaneId) {
@@ -553,6 +633,61 @@ if (gW.x + gW.y + gW.z > 0.0) {
           await this.wait(0.1 * sp);
           break;
         }
+        case 'breach': {
+          const f = this.forts.get(fx.pos);
+          const at = this.tileWorld(fx.pos);
+          const hit = (f?.top ?? at.clone().setY(0.8)).clone();
+          const a = this.units.get(fx.uid);
+          if (!fx.ranged && a) {
+            const from = a.root.position.clone();
+            const dir = at.clone().sub(from);
+            a.root.rotation.y = Math.atan2(dir.x, dir.z);
+            await this.tween(0.14 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.3 * k));
+            const heavy = ['hammer', 'axe'].includes(this.weaponOf(fx.uid)) || this.archOf(fx.uid) !== 'infantry';
+            audio.thud(this.pan(hit));
+            if (heavy) audio.clash(this.pan(hit), true);
+            this.sparks(hit.clone().setY(0.7), 0xd8d0c0, 7);
+            this.dust(at, 5, 0x8a8478);
+            await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.3 * (1 - k)));
+          } else if (a) {
+            const from = this.unitPos(fx.uid).setY(0.9);
+            const kind = fx.kind ?? 'shell';
+            this.muzzle(from, hit, kind === 'shell');
+            audio.cannon(this.pan(from), kind === 'shell');
+            const proj = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0x2a2a2a));
+            this.scene.add(proj);
+            const dist = from.distanceTo(hit);
+            await this.tween((0.22 + dist * 0.03) * sp, (k) => {
+              proj.position.lerpVectors(from, hit, k);
+              proj.position.y += Math.sin(k * Math.PI) * dist * 0.2;
+            });
+            this.scene.remove(proj);
+            audio.explosion(this.pan(hit), kind === 'shell');
+            this.explode(hit, kind === 'shell');
+          }
+          this.floatText(hit.clone().setY(hit.y + 0.6), fx.dmg ? `-${fx.dmg}` : 'glances off', fx.dmg ? '' : 'miss');
+          this.damageLook(fx.pos);
+          if (fx.destroyed) await this.collapse(fx.pos);
+          await this.wait(0.1 * sp);
+          break;
+        }
+        case 'tower': {
+          const f = this.forts.get(fx.pos);
+          const from = (f?.top ?? this.tileWorld(fx.pos).setY(1.6)).clone();
+          const to = this.unitPos(fx.target).setY(0.8);
+          this.muzzle(from, to, false);
+          audio.volley(this.pan(from), 4);
+          const proj = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffd070 }));
+          this.scene.add(proj);
+          await this.tween((0.1 + from.distanceTo(to) * 0.012) * sp, (k) => proj.position.lerpVectors(from, to, k));
+          this.scene.remove(proj);
+          if (fx.dmg) this.sparks(to, 0xffe8b0, 5);
+          this.flash(fx.target, 0xffd070);
+          this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
+          if (fx.killed) void this.die(fx.target);
+          await this.wait(0.1 * sp);
+          break;
+        }
         case 'spell': {
           const s = SPELLS[fx.spell];
           const color = THREAD_INFO[s.thread].color;
@@ -618,6 +753,14 @@ if (gW.x + gW.y + gW.z > 0.0) {
       }
     }
     this.selRing.rotation.z += dt;
+    for (const [pos, f] of this.forts) {
+      const t = this.b.tiles[pos];
+      const p = this.engine.project(f.top.clone().setY(f.top.y + 0.55));
+      f.bar.style.display = p.visible && t.maxHp ? '' : 'none';
+      f.bar.style.left = `${p.x}px`;
+      f.bar.style.top = `${p.y}px`;
+      f.fill.style.width = `${Math.max(0, ((t.hp ?? 0) / (t.maxHp ?? 1)) * 100)}%`;
+    }
     // HP bars
     for (const u of this.b.units) {
       const o = this.units.get(u.uid);
@@ -638,6 +781,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
     this.glowFx.dispose();
     this.smokeFx.dispose();
     for (const o of this.units.values()) o.hp.remove();
+    for (const f of this.forts.values()) f.bar.remove();
     this.labels.querySelectorAll('.float-num').forEach((e) => e.remove());
   }
 

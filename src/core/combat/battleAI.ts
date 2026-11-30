@@ -7,9 +7,9 @@ import { unitPower, unitDef } from '../data/units';
 import type { BattleOutcome, Engagement } from '../engagement';
 import type { GameState } from '../types';
 import {
-  adjacentEnemies, battleGrid, battleOutcome, canShoot, castCombatSpell, createBattle, defendUnit, effResistance, endSideTurn,
-  expectedMelee, expectedRanged, has, healAlly, hitChance, liveUnits, meleeAttack, meleeOptions, moveUnit, rangedAttack,
-  reachable, retreat, spellProblem, type Battle, type BUnit,
+  adjacentEnemies, attackStructure, battleGrid, battleOutcome, breachMode, canShoot, castCombatSpell, createBattle, defendUnit,
+  effResistance, endSideTurn, expectedBreach, expectedMelee, expectedRanged, has, healAlly, hitChance, isFortification, liveUnits,
+  meleeAttack, meleeOptions, moveUnit, passable, rangedAttack, reachable, retreat, spellProblem, type Battle, type BUnit,
 } from './battle';
 
 const grid = battleGrid();
@@ -26,10 +26,83 @@ export function sidePower(b: Battle, side: 0 | 1): number {
   return p;
 }
 
-function nearestEnemyDist(b: Battle, u: BUnit, pos: number): number {
+/**
+ * Walking distance from every hex to the nearest enemy for this unit, going
+ * round walls and obstacles (other units ignored). Unreachable hexes get 99.
+ */
+function walkField(b: Battle, u: BUnit): Int16Array {
+  const f = new Int16Array(b.tiles.length).fill(99);
+  const queue: number[] = [];
+  for (const e of liveUnits(b, (1 - u.side) as 0 | 1)) {
+    f[e.pos] = 0;
+    queue.push(e.pos);
+  }
+  for (let qi = 0; qi < queue.length; qi++) {
+    const cur = queue[qi];
+    for (const n of grid.neighbors(cur)) {
+      if (f[n] <= f[cur] + 1 || !passable(b, u, n)) continue;
+      f[n] = f[cur] + 1;
+      queue.push(n);
+    }
+  }
+  return f;
+}
+
+function nearestEnemyDist(b: Battle, u: BUnit, pos: number, field?: Int16Array): number {
+  if (field) return field[pos];
   let best = 99;
   for (const e of liveUnits(b, (1 - u.side) as 0 | 1)) best = Math.min(best, grid.distance(pos, e.pos));
   return best;
+}
+
+/** Are the walls still keeping the two sides apart (for ground troops)? */
+function sealed(b: Battle, u: BUnit): boolean {
+  if (!b.walls || has(u, 'flying')) return false;
+  return walkField(b, u)[u.pos] >= 99;
+}
+
+/** Storm the walls: batter the weakest stretch (the gate first) in reach, or march up to it. */
+function actBreach(b: Battle, u: BUnit): boolean {
+  if (!b.walls || u.side !== 0 || has(u, 'flying')) return false;
+  const forts: number[] = [];
+  for (let i = 0; i < b.tiles.length; i++) if (isFortification(b.tiles[i])) forts.push(i);
+  if (!forts.length) return false;
+  const value = (pos: number, mode: 'melee' | 'ranged') => {
+    const t = b.tiles[pos];
+    const dmg = expectedBreach(b, u, pos, mode);
+    return dmg / Math.max(1, t.hp!) + (t.kind === 'gate' ? 0.35 : 0) + (dmg >= t.hp! * 0.9 ? 0.5 : 0) - (t.kind === 'tower' ? 0.2 : 0);
+  };
+  // From here, or from somewhere reachable this turn.
+  let best: { from: number; pos: number; val: number } | null = null;
+  const froms = [u.pos, ...reachable(b, u).keys()];
+  for (const from of froms) {
+    for (const pos of forts) {
+      const mode = breachMode(b, u, pos, from);
+      if (!mode) continue;
+      const v = value(pos, mode) - (from === u.pos ? 0 : 0.05);
+      if (!best || v > best.val) best = { from, pos, val: v };
+    }
+  }
+  if (best) {
+    if (best.from !== u.pos) moveUnit(b, u.uid, best.from);
+    return attackStructure(b, u.uid, best.pos);
+  }
+  // Nothing in reach: close on the gate (or the most battered stretch).
+  const goal = forts.slice().sort((x, y) => (b.tiles[x].kind === 'gate' ? -10 : 0) + b.tiles[x].hp! - ((b.tiles[y].kind === 'gate' ? -10 : 0) + b.tiles[y].hp!))[0];
+  let bestPos = -1;
+  let bestD = grid.distance(u.pos, goal);
+  for (const [pos] of reachable(b, u)) {
+    const d = grid.distance(pos, goal);
+    if (d < bestD) {
+      bestD = d;
+      bestPos = pos;
+    }
+  }
+  if (bestPos < 0) return false;
+  moveUnit(b, u.uid, bestPos);
+  const mode = breachMode(b, u, goal);
+  if (mode) attackStructure(b, u.uid, goal);
+  return true;
 }
 
 function aiCast(b: Battle): void {
@@ -115,12 +188,13 @@ function actHeal(b: Battle, u: BUnit): boolean {
 function advance(b: Battle, u: BUnit): boolean {
   const r = reachable(b, u);
   if (r.size === 0) return false;
-  const here = nearestEnemyDist(b, u, u.pos);
+  const field = b.walls && !has(u, 'flying') ? walkField(b, u) : undefined;
+  const here = nearestEnemyDist(b, u, u.pos, field);
   const keepAway = !!u.ranged && u.ammo > 0;
   let bestPos = -1;
   let bestVal = -Infinity;
   for (const [pos] of r) {
-    const d = nearestEnemyDist(b, u, pos);
+    const d = nearestEnemyDist(b, u, pos, field);
     let val = keepAway ? -Math.abs(d - Math.max(2, (u.ranged?.range ?? 3) - 1)) : -d;
     if (keepAway && d <= 1) val -= 5;
     if (b.tiles[pos].kind === 'rough') val += 0.3;
@@ -142,6 +216,8 @@ function actUnit(b: Battle, u: BUnit): void {
   }
   if (actHeal(b, u)) return;
   const adj = adjacentEnemies(b, u);
+  // Artillery outside sealed walls pounds the gate rather than the troops behind it.
+  if (b.walls && u.side === 0 && u.ranged && u.ammo > 0 && has(u, 'siege') && sealed(b, u) && actBreach(b, u)) return;
   // Weak melee shooters stepping away from contact first.
   if (u.ranged && u.ammo > 0 && (adj.length === 0 || u.attack < 4)) {
     if (actRanged(b, u)) return;
@@ -157,6 +233,15 @@ function actUnit(b: Battle, u: BUnit): void {
   if (best && best.val > threshold) {
     if (best.from !== u.pos) moveUnit(b, u.uid, best.from);
     if (meleeAttack(b, u.uid, best.target)) return;
+  }
+  // Behind intact walls the attackers must breach them; the defenders sit tight.
+  if (b.walls && sealed(b, u)) {
+    if (u.side === 0) {
+      if (actBreach(b, u)) return;
+    } else if (!u.ranged || u.ammo <= 0) {
+      defendUnit(b, u.uid);
+      return;
+    }
   }
   // Defenders let attackers come to them in the opening rounds.
   if (u.side === 1 && b.round <= 2 && !u.ranged && b.sides[1].defenseBonus > 0) {

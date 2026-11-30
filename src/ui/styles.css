@@ -278,3 +278,12 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .diplo-actions select { background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid var(--line-strong); border-radius: 5px; padding: 4px 6px; font: inherit; }
 .diplo-status { min-height: 1.4em; margin-top: 4px; }
 .dispatch-head { font-family: var(--display, serif); font-size: 20px; letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 1px double var(--line-strong); padding-bottom: 4px; }
+
+/* Now playing */
+.now-playing { position: fixed; left: 50%; top: 74px; transform: translate(-50%, -6px); z-index: 30; pointer-events: none !important; padding: 7px 16px 8px; text-align: center; background: rgba(14, 10, 7, 0.82); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: var(--shadow); opacity: 0; transition: opacity 1.1s ease, transform 1.1s ease; max-width: 560px; }
+.now-playing.show { opacity: 1; transform: translate(-50%, 0); }
+.now-playing .np-label { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); }
+.now-playing .np-title { font-family: var(--italic); font-style: italic; font-size: 15px; color: var(--gold-2); }
+.now-playing .np-perf { font-size: 11px; color: var(--muted); }
+.hpbar.fort { width: 38px; height: 4px; opacity: 0.85; }
+.siege-note { font-size: 12px; padding: 6px 8px; border-left: 3px solid #a0402a; background: rgba(120, 30, 20, 0.2); color: #e8c0a8; border-radius: 3px; }

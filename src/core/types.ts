@@ -39,6 +39,17 @@ export interface City {
   riot: number;
   /** Next to ocean or shallows (can build a Naval Yard). */
   coastal: boolean;
+  /** Hostile armies have the city invested: walls crumble, supplies run short. */
+  siege?: Siege | null;
+}
+
+export interface Siege {
+  /** The besieging Power. */
+  by: number;
+  /** Consecutive seasons under siege. */
+  turns: number;
+  /** Fraction of the walls' strength battered down, 0…0.85. */
+  damage: number;
 }
 
 export interface Army {

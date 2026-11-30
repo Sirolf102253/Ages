@@ -9,6 +9,7 @@ import { unitDef } from './data/units';
 import { armiesAt, gridOf } from './state';
 import type { City, GameState, Player } from './types';
 import { NEUTRAL } from './types';
+import { isBesieged } from './siege';
 
 export const TAX_RATES = [
   { name: 'Low', gold: 0.5, unrest: 0 },
@@ -113,9 +114,12 @@ export function cityYields(state: GameState, city: City): CityYields {
   }
 
   const domain = 3 + sumEffect(city, 'domain') + (city.isCapital ? 1 : 0);
+  // A besieged city is cut off: half production, a little gold, no growth.
+  const sieged = isBesieged(city);
+  if (sieged) growth = Math.min(0, growth);
   return {
-    prod: Math.max(1, prod),
-    gold: Math.max(0, gold),
+    prod: Math.max(1, sieged ? prod * 0.5 : prod),
+    gold: Math.max(0, sieged ? gold * 0.6 : gold),
     mana,
     lore,
     growth,

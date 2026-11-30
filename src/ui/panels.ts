@@ -8,6 +8,7 @@ import { cityYields, rushCost, turnsToBuild } from '../core/economy';
 import { armyPower } from '../core/ai/strategic';
 import { isFleet } from '../core/movement';
 import { estimateOdds } from '../core/combat/battleAI';
+import { cityWallLevel, isBesieged, STARVE_AFTER, wallsStanding } from '../core/siege';
 import { LEVEL_NAMES, armyAt, armyMoves, atPeace, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitName } from '../core/state';
 import type { Unit } from '../core/types';
 import type { Controller } from '../game/controller';
@@ -128,6 +129,8 @@ export class ArmyPanel {
     info.push(`Move cost ${terr.move ?? '—'} · Defence +${terr.defense} · Food ${terr.food}`);
     if (site && site.kind === 'keystone') info.push(`Arcanum Keystone · +${site.yield} aether and lore · lets its holder perform the Great Work · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
     else if (site) info.push(site.kind === 'ruin' ? (site.looted ? 'Plundered ruin' : 'Unexplored ruin — treasure within') : `${site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`} per turn · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
+    if (city && cityWallLevel(city.buildings)) info.push(`${cityWallLevel(city.buildings) === 2 ? 'Bastion' : 'Earthworks'}: walls at ${Math.round(wallsStanding(city) * 100)}%`);
+    if (city && isBesieged(city)) info.push(`Besieged by ${ownerName(s, city.siege!.by)} for ${city.siege!.turns} season${city.siege!.turns > 1 ? 's' : ''}`);
     if (seam) info.push(`Rift to ${PLANES[seamOtherPlane(seam, it.plane)].name}${seam.anchored ? ' (anchored)' : ''}${seam.closing ? ' — closing soon!' : ''}`);
     lines.push(h('div', { class: 'muted' }, info.join(' · ')));
     if (army && visible) {
@@ -266,6 +269,14 @@ export class CityPanel {
     if (!city.buildings.length) bl.appendChild(h('span', { class: 'muted' }, 'None yet'));
     body.appendChild(bl);
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '11px' } }, `Defence bonus +${y.defense} · Sphere of influence ${y.domain}`));
+    const wl = cityWallLevel(city.buildings);
+    if (isBesieged(city) || (city.siege && wl)) {
+      const sg = city.siege!;
+      const lines = isBesieged(city)
+        ? [`Besieged by ${ownerName(this.c.state, sg.by)} for ${sg.turns} season${sg.turns > 1 ? 's' : ''}: production halved, no growth.`, wl ? `Walls battered to ${Math.round(wallsStanding(city) * 100)}%.` : '', sg.turns > STARVE_AFTER ? 'The garrison is starving.' : `Hunger sets in after ${STARVE_AFTER} seasons.`]
+        : [`Masons are repairing the walls (${Math.round(wallsStanding(city) * 100)}%).`];
+      body.appendChild(h('div', { class: 'siege-note' }, lines.filter(Boolean).join(' ')));
+    }
     void hex;
   }
 

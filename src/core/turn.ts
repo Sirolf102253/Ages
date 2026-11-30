@@ -20,6 +20,7 @@ import { layRails } from './rails';
 import { rollCompanionOffer } from './companions';
 import { advanceGreatWork } from './greatwork';
 import { diplomacyRound } from './diplomacy';
+import { updateSieges } from './siege';
 
 function completeItem(state: GameState, city: City, p: Player): boolean {
   const item = city.queue[0];
@@ -241,6 +242,7 @@ export function endTurn(state: GameState): void {
       state.turn++;
       weaveTide(state);
       diplomacyRound(state);
+      updateSieges(state);
     }
     if (state.players[next].alive) break;
   }

@@ -113,6 +113,7 @@ export function createCity(
 
 /** Change city ownership (conquest or revolt). */
 export function transferCity(state: GameState, city: City, newOwner: number): void {
+  city.siege = null;
   const old = city.owner;
   if (old !== NEUTRAL) {
     const op = state.players[old];

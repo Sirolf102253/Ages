@@ -9,6 +9,8 @@ import { EMBERDEEP, SKEIN, TERRAIN, type BattleCover, type PlaneId, type Terrain
 import { ARCANE_KINDS, hasAbility, isCargo, isShooter, unitDef, type Ability, type RangedDef } from '../data/units';
 import { SPELLS, type CombatEffect } from '../data/spells';
 import { cityYields } from '../economy';
+import { BUILDINGS } from '../data/buildings';
+import { cityWallLevel } from '../siege';
 import { isFleet } from '../movement';
 import type { BattleOutcome, Engagement } from '../engagement';
 import { unitLevel, unitMaxHp, unitName } from '../state';
@@ -23,12 +25,29 @@ export function battleGrid(): Grid {
   return bgrid;
 }
 
-export type BTileKind = 'open' | 'rough' | 'block' | 'hazard' | 'water';
+export type BTileKind = 'open' | 'rough' | 'block' | 'hazard' | 'water' | 'wall' | 'gate' | 'tower';
 export interface BTile {
   kind: BTileKind;
   /** Decoration for the renderer. */
-  deco: BattleCover | 'none';
+  deco: BattleCover | 'none' | 'rubble';
+  /** Fortifications (wall, gate, tower) have hit points; at 0 they fall to rubble. */
+  hp?: number;
+  maxHp?: number;
 }
+
+/** A city's fortifications on the battlefield: a line of wall across this column. */
+export interface BattleWalls {
+  col: number;
+  /** 1 = earthworks (palisade), 2 = bastion (walls). */
+  level: 1 | 2;
+}
+
+export const WALL_HP = { 1: { wall: 12, gate: 8, tower: 0 }, 2: { wall: 22, gate: 14, tower: 26 } } as const;
+/** Defence of fortifications against breaching strikes. */
+export const WALL_DEFENSE = { 1: 4, 2: 7 } as const;
+/** Bonus defence against shots fired over the wall at troops behind it. */
+export const WALL_COVER = 3;
+export const TOWER_RANGE = 4;
 
 export interface Buffs {
   attack: number;
@@ -89,6 +108,8 @@ export type BattleFx =
   | { t: 'heal'; uid: number; target: number; amount: number }
   | { t: 'defend'; uid: number }
   | { t: 'regen'; uid: number; amount: number }
+  | { t: 'breach'; uid: number; pos: number; dmg: number; destroyed: boolean; ranged: boolean; kind?: string }
+  | { t: 'tower'; pos: number; target: number; hits: number; strikes: number; dmg: number; killed: boolean }
   | { t: 'turn'; side: 0 | 1; round: number }
   | { t: 'end'; winner: 0 | 1; reason: string };
 
@@ -107,6 +128,8 @@ export interface Battle {
   terrain: TerrainId;
   cityName: string | null;
   engagement: Engagement;
+  /** Fortifications, when storming a walled city. */
+  walls: BattleWalls | null;
 }
 
 // ───────────────────────── construction ─────────────────────────
@@ -115,7 +138,7 @@ const DEPLOY_ROWS = [4, 3, 5, 2, 6, 1, 7, 0, 8];
 
 export type FieldMode = 'land' | 'sea' | 'shore';
 
-function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: FieldMode = 'land'): BTile[] {
+function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: FieldMode = 'land', walls: BattleWalls | null = null, wallDamage = 0): BTile[] {
   if (mode === 'sea') return Array.from({ length: BF_W * BF_H }, () => ({ kind: 'water' as BTileKind, deco: 'none' as const }));
   const tiles: BTile[] = Array.from({ length: BF_W * BF_H }, () => ({ kind: 'open', deco: 'none' }));
   const cover = TERRAIN[terrain].cover;
@@ -138,7 +161,22 @@ function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: Fie
     // The attacking fleet holds a strip of sea along the west edge.
     for (let i = 0; i < tiles.length; i++) if (bgrid.col(i) <= 2) tiles[i] = { kind: 'water', deco: 'none' };
   }
-  if (isCity) {
+  if (walls) {
+    // A wall across the field with a gate in the middle (and towers for a bastion).
+    // Consecutive rows of one column are always neighbours, so the line has no gaps.
+    const hp = WALL_HP[walls.level];
+    for (let r = 0; r < BF_H; r++) {
+      const kind: BTileKind = r === 4 ? 'gate' : walls.level === 2 && (r === 1 || r === 7) ? 'tower' : 'wall';
+      const max = hp[kind as 'wall' | 'gate' | 'tower'];
+      const cur = Math.round(max * (1 - wallDamage));
+      tiles[bgrid.index(walls.col, r)] = cur > 0 ? { kind, deco: 'none', hp: cur, maxHp: max } : { kind: 'rough', deco: 'rubble' };
+      // Keep the ground just inside and outside the wall clear.
+      for (const c of [walls.col - 1, walls.col + 1]) {
+        const i = bgrid.index(c, r);
+        if (tiles[i].kind === 'block' || tiles[i].kind === 'hazard') tiles[i] = { kind: 'open', deco: 'none' };
+      }
+    }
+  } else if (isCity) {
     // Rubble and barricades near the defender's edge.
     for (let r = 0; r < BF_H; r += 2) {
       const i = bgrid.index(BF_W - 3, r);
@@ -147,6 +185,15 @@ function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: Fie
   }
   return tiles;
 }
+
+/** The flat defence the city's fortification buildings would give. */
+function wallBonus(buildings: string[]): number {
+  let d = 0;
+  for (const id of ['palisade', 'walls']) if (buildings.includes(id)) d = Math.max(d, BUILDINGS[id]?.effects.defense ?? 0);
+  return d;
+}
+
+
 
 function toBUnit(state: GameState, uid: number, side: 0 | 1): BUnit {
   const u = state.units[uid];
@@ -251,10 +298,14 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
       defenseBonus,
     };
   };
-  const cityDef = city ? cityYields(state, city).defense : 0;
+  const mode: FieldMode = TERRAIN[terrain].water ? 'sea' : isFleet(attackerArmy.units.map((id) => unitDef(state.units[id].def))) ? 'shore' : 'land';
+  const wallLevel = city && mode === 'land' ? cityWallLevel(city.buildings) : 0;
+  const walls: BattleWalls | null = wallLevel ? { col: BF_W - 4, level: wallLevel } : null;
+  // On the battlefield the walls stand for themselves; only other city defences count as a flat bonus.
+  const cityDef = city ? Math.max(0, cityYields(state, city).defense - (walls ? wallBonus(city.buildings) : 0)) : 0;
   const terrDef = TERRAIN[terrain].defense;
   const b: Battle = {
-    tiles: makeField(rng, terrain, !!city, TERRAIN[terrain].water ? 'sea' : isFleet(attackerArmy.units.map((id) => unitDef(state.units[id].def))) ? 'shore' : 'land'),
+    tiles: makeField(rng, terrain, !!city, mode, walls, city?.siege?.damage ?? 0),
     units: [],
     sides: [sideFor(e.attacker, attUnits, 0), sideFor(e.defender, defUnits, terrDef + cityDef)],
     round: 1,
@@ -268,6 +319,7 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
     terrain,
     cityName: city?.name ?? null,
     engagement: e,
+    walls,
   };
   for (const uid of attUnits) b.units.push(toBUnit(state, uid, 0));
   for (const uid of defUnits) b.units.push(toBUnit(state, uid, 1));
@@ -367,12 +419,19 @@ function roll(b: Battle, attack: number, defense: number, strikes: number): numb
 function tileCost(b: Battle, u: BUnit, pos: number): number | null {
   const t = b.tiles[pos];
   if (has(u, 'naval')) return t.kind === 'water' ? 1 : null;
-  if (has(u, 'flying')) return 1; // flyers hop over anything
+  if (has(u, 'flying')) return 1; // flyers hop over anything, walls included
+  if (t.kind === 'wall' || t.kind === 'tower') return null;
+  if (t.kind === 'gate') return u.side === 1 ? 1 : null;
   if (t.kind === 'water') return null;
   if (t.kind === 'block') return null;
   if (t.kind === 'hazard') return has(u, 'fireImmune') ? 1 : null;
   if (t.kind === 'rough') return has(u, 'forester') || has(u, 'mountaineer') ? 1 : 2;
   return 1;
+}
+
+/** Could this unit ever walk through this hex (ignoring occupants and move points)? */
+export function passable(b: Battle, u: BUnit, pos: number): boolean {
+  return tileCost(b, u, pos) != null;
 }
 
 /** Can this unit stand on this tile's terrain at all (ignoring occupants)? */
@@ -386,7 +445,8 @@ function terrainOk(b: Battle, u: BUnit, pos: number): boolean {
 function canEndOn(b: Battle, u: BUnit, pos: number): boolean {
   const t = b.tiles[pos];
   if (!terrainOk(b, u, pos)) return false;
-  if (t.kind === 'block') return false;
+  if (t.kind === 'block' || t.kind === 'wall' || t.kind === 'tower') return false;
+  if (t.kind === 'gate' && u.side !== 1) return false;
   if (t.kind === 'hazard' && !has(u, 'fireImmune') && !has(u, 'flying')) return false;
   return !unitAt(b, pos);
 }
@@ -488,14 +548,115 @@ export function expectedMelee(b: Battle, a: BUnit, d: BUnit, charging = false): 
   return { dealt: Math.min(dealt, d.hp), taken: Math.min(taken, a.hp) };
 }
 
-export function rangedDefenseOf(u: BUnit, b: Battle, kind: string): number {
-  return (ARCANE_KINDS as readonly string[]).includes(kind) ? effResistance(u) : effDefense(b, u);
+export function rangedDefenseOf(u: BUnit, b: Battle, kind: string, from?: number): number {
+  if ((ARCANE_KINDS as readonly string[]).includes(kind)) return effResistance(u);
+  return effDefense(b, u) + (from != null && behindWalls(b, u.pos, from) ? WALL_COVER : 0);
+}
+
+/** Is a target at `pos` sheltered by standing walls from a shot fired from `from`? */
+export function behindWalls(b: Battle, pos: number, from: number): boolean {
+  const w = b.walls;
+  if (!w) return false;
+  const tc = bgrid.col(pos);
+  const fc = bgrid.col(from);
+  if (!(tc >= w.col && fc < w.col)) return false;
+  // The stretch of wall in the target's rows must still stand.
+  const r = bgrid.row(pos);
+  for (const rr of [r - 1, r, r + 1]) {
+    if (rr < 0 || rr >= BF_H) continue;
+    if (isFortification(b.tiles[bgrid.index(w.col, rr)])) return true;
+  }
+  return false;
+}
+
+export function isFortification(t: BTile | undefined): boolean {
+  return !!t && (t.kind === 'wall' || t.kind === 'gate' || t.kind === 'tower') && (t.hp ?? 0) > 0;
 }
 
 export function expectedRanged(b: Battle, a: BUnit, d: BUnit, from = a.pos): number {
   if (!a.ranged) return 0;
   if (a.ranged.kind === 'fire' && has(d, 'fireImmune')) return 0;
-  return Math.min(d.hp, a.ranged.damage * hitChance(effRangedAttack(b, a, d, from), rangedDefenseOf(d, b, a.ranged.kind)));
+  return Math.min(d.hp, a.ranged.damage * hitChance(effRangedAttack(b, a, d, from), rangedDefenseOf(d, b, a.ranged.kind, from)));
+}
+
+// ───────────────────────── fortifications ─────────────────────────
+
+/** Can this unit's shots hurt stonework? (artillery, grenades, siege engines) */
+export function canBombard(u: BUnit): boolean {
+  return !!u.ranged && (u.ranged.kind === 'shell' || u.ranged.kind === 'grenade' || has(u, 'siege'));
+}
+
+/**
+ * How the attacker `u` could strike the fortification at `pos` from `from`:
+ * in melee from an adjacent hex, or with a bombarding shot within range.
+ */
+export function breachMode(b: Battle, u: BUnit, pos: number, from = u.pos): 'melee' | 'ranged' | null {
+  if (u.side !== 0 || u.acted || has(u, 'settler') || has(u, 'naval')) return null;
+  if (!isFortification(b.tiles[pos])) return null;
+  const d = bgrid.distance(from, pos);
+  if (d === 1) return 'melee';
+  if (canBombard(u) && u.ammo > 0 && adjacentEnemies(b, u, from).length === 0 && d <= effRange(b, u)) return 'ranged';
+  return null;
+}
+
+function breachStrikes(u: BUnit, mode: 'melee' | 'ranged'): { strikes: number; attack: number; mult: number } {
+  const ranged = mode === 'ranged' && u.ranged;
+  const strikes = ranged ? u.ranged!.damage : u.damage;
+  const attack = ranged ? u.ranged!.attack : u.attack;
+  return { strikes, attack: attack + u.buffs.attack, mult: has(u, 'siege') ? 3 : ranged && u.ranged!.kind === 'shell' ? 2 : 1 };
+}
+
+/** Expected damage to a fortification. */
+export function expectedBreach(b: Battle, u: BUnit, pos: number, mode: 'melee' | 'ranged'): number {
+  const t = b.tiles[pos];
+  if (!isFortification(t) || !b.walls) return 0;
+  const { strikes, attack, mult } = breachStrikes(u, mode);
+  return Math.min(t.hp!, strikes * hitChance(attack, WALL_DEFENSE[b.walls.level]) * mult);
+}
+
+/** Batter a wall, gate or tower. When it falls the hex becomes passable rubble. */
+export function attackStructure(b: Battle, uid: number, pos: number): boolean {
+  const u = getUnit(b, uid);
+  if (!u || !u.alive || u.side !== b.active || b.over || !b.walls) return false;
+  const mode = breachMode(b, u, pos);
+  if (!mode) return false;
+  const t = b.tiles[pos];
+  const { strikes, attack, mult } = breachStrikes(u, mode);
+  const hits = roll(b, attack, WALL_DEFENSE[b.walls.level], strikes);
+  const dmg = Math.min(t.hp!, hits * mult);
+  t.hp = t.hp! - dmg;
+  const destroyed = t.hp <= 0;
+  const what = t.kind === 'gate' ? 'the gate' : t.kind === 'tower' ? 'a tower' : 'the wall';
+  if (destroyed) {
+    b.tiles[pos] = { kind: 'rough', deco: 'rubble' };
+    b.log.push(`${u.name} breaches ${what}!`);
+  } else b.log.push(`${u.name} batters ${what}: ${dmg} damage.`);
+  if (mode === 'ranged') u.ammo--;
+  u.xp += destroyed ? 3 : 1;
+  u.acted = true;
+  u.movesLeft = 0;
+  u.defending = false;
+  b.fx.push({ t: 'breach', uid, pos, dmg, destroyed, ranged: mode === 'ranged', kind: mode === 'ranged' ? u.ranged!.kind : undefined });
+  return true;
+}
+
+/** Every standing tower fires on the nearest attacker in range at the start of the defenders' turn. */
+function towersFire(b: Battle) {
+  if (!b.walls || b.walls.level < 2) return;
+  for (let pos = 0; pos < b.tiles.length; pos++) {
+    const t = b.tiles[pos];
+    if (t.kind !== 'tower' || (t.hp ?? 0) <= 0) continue;
+    const targets = liveUnits(b, 0).filter((u) => bgrid.distance(pos, u.pos) <= TOWER_RANGE).sort((x, y) => bgrid.distance(pos, x.pos) - bgrid.distance(pos, y.pos) || x.hp - y.hp);
+    const target = targets[0];
+    if (!target) continue;
+    const strikes = 4;
+    const hits = roll(b, 6, effDefense(b, target), strikes);
+    const dmg = Math.min(hits, target.hp);
+    const killed = damageUnit(b, target, dmg);
+    b.fx.push({ t: 'tower', pos, target: target.uid, hits, strikes, dmg, killed });
+    b.log.push(`A tower fires on ${target.name}: ${dmg} damage.`);
+  }
+  checkEnd(b);
 }
 
 // ───────────────────────── actions ─────────────────────────
@@ -570,7 +731,7 @@ export function rangedAttack(b: Battle, uid: number, targetUid: number): boolean
   a.ammo--;
   let hits = 0;
   if (!(a.ranged.kind === 'fire' && has(d, 'fireImmune'))) {
-    hits = roll(b, effRangedAttack(b, a, d), rangedDefenseOf(d, b, a.ranged.kind), a.ranged.damage);
+    hits = roll(b, effRangedAttack(b, a, d), rangedDefenseOf(d, b, a.ranged.kind, a.pos), a.ranged.damage);
   }
   const dmg = Math.min(hits, d.hp);
   const killed = damageUnit(b, d, dmg);
@@ -734,6 +895,7 @@ function startSideTurn(b: Battle, side: 0 | 1) {
   }
   for (const u of liveUnits(b)) if (u.side !== side) u.retaliated = false;
   b.fx.push({ t: 'turn', side, round: b.round });
+  if (side === 1) towersFire(b);
 }
 
 export function endSideTurn(b: Battle): void {
