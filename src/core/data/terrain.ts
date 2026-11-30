@@ -38,7 +38,7 @@ export const PLANES: readonly PlaneDef[] = [
 
 export type TerrainId =
   | 'ocean' | 'shallows' | 'grass' | 'plains' | 'forest' | 'hills' | 'mountain' | 'desert' | 'tundra' | 'swamp'
-  | 'cavern' | 'fungal' | 'crystal' | 'magma' | 'bedrock'
+  | 'cavern' | 'fungal' | 'crystal' | 'magma' | 'bedrock' | 'undersea'
   | 'starglass' | 'aethergrove' | 'cloudmoor' | 'shardspire' | 'void';
 
 export type BattleCover = 'none' | 'trees' | 'rocks' | 'crystals' | 'fungi' | 'spires' | 'reeds' | 'dunes' | 'magma';
@@ -91,6 +91,7 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   fungal: T({ id: 'fungal', name: 'Fungus Forest', plane: 1, move: 3, flyable: true, food: 3, prod: 0.3, mana: 0.2, gold: 0, defense: 1, settle: true, height: 0.14, color: 0x332a42, color2: 0x3e3150, cover: 'fungi', kind: 'wood' }),
   crystal: T({ id: 'crystal', name: 'Vril Crystals', plane: 1, move: 3, flyable: true, food: 0.5, prod: 0.5, mana: 1, gold: 0.5, defense: 1, settle: true, height: 0.2, color: 0x2a3548, color2: 0x344358, cover: 'crystals' }),
   magma: T({ id: 'magma', name: 'Magma Flow', plane: 1, move: 6, flyable: true, food: 0, prod: 1, mana: 0.5, gold: 0, defense: 0, settle: false, height: -0.18, color: 0x1e0e0b, color2: 0x2a120c, cover: 'magma' }),
+  undersea: T({ id: 'undersea', name: 'Lightless Sea', plane: 1, move: null, flyable: true, water: true, food: 1, prod: 0, mana: 0.4, gold: 0.4, defense: 0, settle: false, height: -0.9, color: 0x0c1416, color2: 0x101c20, cover: 'none' }),
   bedrock: T({ id: 'bedrock', name: 'Bedrock', plane: 1, move: null, flyable: false, food: 0, prod: 0, mana: 0, gold: 0, defense: 0, settle: false, height: 2.2, color: 0x221c1a, color2: 0x2c2420, cover: 'rocks' }),
 
   starglass: T({ id: 'starglass', name: 'Meteoric Plain', plane: 2, move: 2, flyable: true, food: 1.8, prod: 0.3, mana: 0.3, gold: 0, defense: 0, settle: true, height: 0.14, color: 0x5a5e70, color2: 0x686c7e, cover: 'none' }),

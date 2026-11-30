@@ -177,7 +177,7 @@ function actRanged(b: Battle, u: BUnit): boolean {
   if (!best) return false;
   if (best.pos !== u.pos) moveUnit(b, u.uid, best.pos);
   // A ready shooting ability: area fire picks the thickest cluster, the rest the chosen target.
-  for (const id of ['barrage', 'suppress', 'volley', 'snipe'] as ActiveId[]) {
+  for (const id of ['broadside', 'barrage', 'suppress', 'volley', 'snipe'] as ActiveId[]) {
     if (!activeReady(u, id)) continue;
     let target = best.target;
     if (id === 'barrage' || id === 'suppress') {
@@ -210,6 +210,24 @@ function actSpecial(b: Battle, u: BUnit): boolean {
   if (activeReady(u, 'terror')) {
     const n = enemies.filter((e) => grid.distance(e.pos, u.pos) <= 2 && !e.status.inspired && !e.status.shaken).length;
     if (n >= 2) return useActive(b, u.uid, 'terror');
+  }
+  // At sea: torpedoes at the worst threat, smoke when under the guns, lights in the dark.
+  if (activeReady(u, 'torpedo')) {
+    let best: BUnit | null = null;
+    for (const [tid] of activeTargets(b, u, 'torpedo')) {
+      const e = enemies.find((x) => x.uid === tid)!;
+      if (!best || threat(e) > threat(best)) best = e;
+    }
+    if (best) return useActive(b, u.uid, 'torpedo', best.uid);
+  }
+  if (activeReady(u, 'smoke') && !u.status.screened) {
+    const guns = enemies.filter((e) => e.ranged && e.ammo > 0 && grid.distance(e.pos, u.pos) <= (e.ranged.range ?? 0)).length;
+    if (guns >= 2 && u.hp < u.maxHp * 0.75) return useActive(b, u.uid, 'smoke');
+  }
+  if (activeReady(u, 'searchlight')) {
+    const dark = b.plane === 1 ? allies.filter((a) => grid.distance(a.pos, u.pos) <= 3 && !a.abilities.includes('darksight') && !a.status.lit).length : 0;
+    const hidden = enemies.filter((e) => grid.distance(e.pos, u.pos) <= 3 && (e.status.screened || b.tiles[e.pos]?.deco === 'fog')).length;
+    if (dark >= 2 || hidden >= 1) return useActive(b, u.uid, 'searchlight');
   }
   for (const id of ['firebreath', 'web'] as ActiveId[]) {
     if (!activeReady(u, id)) continue;
@@ -284,7 +302,7 @@ function actUnit(b: Battle, u: BUnit): void {
   const threshold = u.ranged && u.ammo > 0 ? 0.5 : -1.5;
   if (best && best.val > threshold) {
     if (best.from !== u.pos) moveUnit(b, u.uid, best.from);
-    for (const id of ['overrun', 'bayonet'] as ActiveId[]) if (activeReady(u, id) && useActive(b, u.uid, id, best.target)) return;
+    for (const id of ['ram', 'overrun', 'bayonet'] as ActiveId[]) if (activeReady(u, id) && useActive(b, u.uid, id, best.target)) return;
     if (meleeAttack(b, u.uid, best.target)) return;
   }
   // Behind intact walls the attackers must breach them; the defenders sit tight.

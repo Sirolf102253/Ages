@@ -128,7 +128,7 @@ export class MapView {
     u.mudAmount.value = [0.65, 0.5, 0.15][plane];
     const terrain = buildTerrainMesh(field, u);
     scene.add(terrain);
-    if (plane === 0) scene.add(buildWater(field, u));
+    if (field.waterLevel != null) scene.add(buildWater(field, u, 0.5, plane === 1 ? 0x0a1c22 : undefined));
     const props = new PropLayer(state, field, u);
     scene.add(props.group);
 

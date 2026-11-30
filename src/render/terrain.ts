@@ -22,7 +22,7 @@ const OUTSIDE: Record<PlaneId, TerrainId> = { 0: 'ocean', 1: 'bedrock', 2: 'void
 export const SURFACE: Record<TerrainId, [number, number]> = {
   ocean: [0, 0.1], shallows: [0, 0.1], grass: [1, 0], plains: [0.4, 0.05], forest: [0.85, 0.05], hills: [0.55, 0.3],
   mountain: [0.1, 0.85], desert: [0, 0.15], tundra: [0.2, 0.4], swamp: [0.5, 0],
-  cavern: [0, 0.45], fungal: [0.15, 0.2], crystal: [0, 0.6], magma: [0, 0.85], bedrock: [0, 0.9],
+  cavern: [0, 0.45], fungal: [0.15, 0.2], crystal: [0, 0.6], magma: [0, 0.85], bedrock: [0, 0.9], undersea: [0, 0.2],
   starglass: [0, 0.65], aethergrove: [0.35, 0.25], cloudmoor: [0.25, 0.2], shardspire: [0, 0.9], void: [0, 1],
 };
 
@@ -123,7 +123,8 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
     return wsum ? wt / wsum : 0;
   };
 
-  const waterLevel = plane === 0 ? 0 : null;
+  // The Surface has its oceans, and the Hollow Earth may have the Lightless Sea.
+  const waterLevel = plane === 0 || (plane === 1 && terr.some((t) => t === 'undersea')) ? 0 : null;
   return {
     plane,
     grid,

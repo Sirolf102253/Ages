@@ -34,7 +34,7 @@ export type BTileKind = 'open' | 'rough' | 'block' | 'hazard' | 'water' | 'wall'
 export interface BTile {
   kind: BTileKind;
   /** Decoration for the renderer. */
-  deco: BattleCover | 'none' | 'rubble';
+  deco: BattleCover | 'none' | 'rubble' | 'shoal' | 'fog';
   /** Fortifications (wall, gate, tower) have hit points; at 0 they fall to rubble. */
   hp?: number;
   maxHp?: number;
@@ -158,8 +158,28 @@ const DEPLOY_ROWS = [4, 3, 5, 2, 6, 1, 7, 0, 8];
 
 export type FieldMode = 'land' | 'sea' | 'shore';
 
+/** Open water with islets, shoals and fog banks (thicker fog on the dark seas below). */
+function seaField(rng: RngState, dark: boolean): BTile[] {
+  const tiles: BTile[] = Array.from({ length: BF_W * BF_H }, () => ({ kind: 'water' as BTileKind, deco: 'none' as const }));
+  const mid = shuffle(rng, Array.from({ length: BF_W * BF_H }, (_, i) => i).filter((i) => bgrid.col(i) >= 3 && bgrid.col(i) <= BF_W - 4));
+  let k = 0;
+  const islets = 1 + Math.floor(rand(rng) * 3);
+  for (let i = 0; i < islets && k < mid.length; i++, k++) tiles[mid[k]] = { kind: 'block', deco: 'rocks' };
+  const shoals = 4 + Math.floor(rand(rng) * 4);
+  for (let i = 0; i < shoals && k < mid.length; i++, k++) tiles[mid[k]] = { kind: 'water', deco: 'shoal' };
+  // Fog lies in banks: a seed hex and some of its neighbours.
+  const banks = (dark ? 2 : 0) + Math.floor(rand(rng) * 3);
+  for (let i = 0; i < banks && k < mid.length; i++, k++) {
+    const c = mid[k];
+    if (tiles[c].kind !== 'water') continue;
+    tiles[c] = { kind: 'water', deco: 'fog' };
+    for (const n of bgrid.neighbors(c)) if (tiles[n].kind === 'water' && tiles[n].deco === 'none' && rand(rng) < 0.55) tiles[n] = { kind: 'water', deco: 'fog' };
+  }
+  return tiles;
+}
+
 function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: FieldMode = 'land', walls: BattleWalls | null = null, wallDamage = 0): BTile[] {
-  if (mode === 'sea') return Array.from({ length: BF_W * BF_H }, () => ({ kind: 'water' as BTileKind, deco: 'none' as const }));
+  if (mode === 'sea') return seaField(rng, TERRAIN[terrain].plane === EMBERDEEP);
   const tiles: BTile[] = Array.from({ length: BF_W * BF_H }, () => ({ kind: 'open', deco: 'none' }));
   const cover = TERRAIN[terrain].cover;
   const counts: Record<string, [number, number]> = {
@@ -178,8 +198,8 @@ function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: Fie
     tiles[free[k]] = { kind: 'rough', deco: cover === 'none' ? 'reeds' : cover };
   }
   if (mode === 'shore') {
-    // The attacking fleet holds a strip of sea along the west edge.
-    for (let i = 0; i < tiles.length; i++) if (bgrid.col(i) <= 2) tiles[i] = { kind: 'water', deco: 'none' };
+    // The attacking fleet holds a strip of sea along the west edge, with shoals off the beach.
+    for (let i = 0; i < tiles.length; i++) if (bgrid.col(i) <= 2) tiles[i] = { kind: 'water', deco: bgrid.col(i) === 2 && rand(rng) < 0.35 ? 'shoal' : 'none' };
   }
   if (walls) {
     // A wall across the field with a gate in the middle (and towers for a bastion).
@@ -417,9 +437,19 @@ export function adjacentEnemies(b: Battle, u: BUnit, pos = u.pos): BUnit[] {
 
 /** Planar battlefield conditions. */
 function planePenalty(b: Battle, u: BUnit): { attack: number; defense: number; range: number } {
-  if (b.plane === EMBERDEEP && !has(u, 'darksight')) return { attack: -1, defense: 0, range: -1 };
+  if (b.plane === EMBERDEEP && !has(u, 'darksight') && !u.status.lit && !lanternNear(b, u)) return { attack: -1, defense: 0, range: -1 };
   if (b.plane === SKEIN && !has(u, 'astral') && !has(u, 'flying')) return { attack: 0, defense: -1, range: 0 };
   return { attack: 0, defense: 0, range: 0 };
+}
+
+/** Lamps and searchlights: an allied Lantern-bearer within 2 hexes drives back the dark. */
+function lanternNear(b: Battle, u: BUnit): boolean {
+  return b.units.some((o) => o.alive && o.side === u.side && has(o, 'lantern') && bgrid.distance(o.pos, u.pos) <= 2);
+}
+
+/** In a fog bank (and not caught in a searchlight)? */
+export function fogged(b: Battle, u: BUnit): boolean {
+  return b.tiles[u.pos]?.deco === 'fog' && !u.status.lit;
 }
 
 /** Command aura: +1 attack within 2 hexes of another allied unit with Leader. */
@@ -457,6 +487,9 @@ export function effRangedAttack(b: Battle, a: BUnit, d: BUnit, from = a.pos): nu
   if (a.ranged.kind === 'vril' && factionHas(b.sides[a.side].race, 'vril_mastery')) atk += 1;
   if (bgrid.distance(from, d.pos) > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
   if (has(d, 'elusive')) atk -= 3;
+  // Weather and smoke at sea.
+  if (fogged(b, d)) atk -= 2;
+  if (d.status.screened) atk -= 3;
   return atk;
 }
 
@@ -475,6 +508,8 @@ export function effDefense(b: Battle, u: BUnit): number {
   if (underAura(b, u, 'drill')) d += 1;
   if (thinRedLine(b, u)) d += 1;
   if (b.tiles[u.pos]?.kind === 'rough' && !has(u, 'flying')) d += 1;
+  // Among the shoals a ship is hard to bring guns to bear on.
+  if (b.tiles[u.pos]?.deco === 'shoal' && has(u, 'naval')) d += 1;
   if (u.defending) d += 2;
   return d;
 }
@@ -502,7 +537,7 @@ function roll(b: Battle, attack: number, defense: number, strikes: number): numb
 /** Tactical move cost into a tile, or null if it can't be entered. */
 function tileCost(b: Battle, u: BUnit, pos: number): number | null {
   const t = b.tiles[pos];
-  if (has(u, 'naval')) return t.kind === 'water' ? 1 : null;
+  if (has(u, 'naval')) return t.kind === 'water' ? (t.deco === 'shoal' ? 2 : 1) : null;
   if (has(u, 'flying')) return 1; // flyers hop over anything, walls included
   if (t.kind === 'wall' || t.kind === 'tower') return null;
   if (t.kind === 'gate') return u.side === 1 ? 1 : null;
@@ -741,10 +776,17 @@ export function activeProblem(b: Battle, u: BUnit, id: ActiveId, target?: BUnit,
   if (!target || !target.alive || target.side === u.side) return 'Choose an enemy';
   const dist = bgrid.distance(from, target.pos);
   switch (id) {
+    case 'torpedo':
+      if (!has(target, 'naval')) return 'Only at ships';
+      return dist <= 3 ? null : 'Out of range';
+    case 'ram':
+      if (!has(target, 'naval')) return 'Only at ships';
+      return dist === 1 ? null : 'Must be next to the target';
     case 'volley':
     case 'snipe':
     case 'suppress':
     case 'barrage':
+    case 'broadside':
       if (!u.ranged || u.ammo <= 0) return 'Out of ammunition';
       if (adjacentEnemies(b, u, from).length > 0) return 'Engaged in melee';
       return dist <= effRange(b, u) ? null : 'Out of range';
@@ -873,6 +915,48 @@ export function useActive(b: Battle, uid: number, id: ActiveId, targetUid?: numb
       u.cooldowns[id] = ACTIVE_INFO[id].cooldown;
       return true;
     }
+    case 'ram': {
+      const before = t!.hp;
+      u.buffs.attack += 3;
+      meleeAttack(b, uid, t!.uid);
+      u.buffs.attack -= 3;
+      const tt = getUnit(b, t!.uid);
+      if (tt && tt.alive && tt.hp < before) inflict(b, tt, 'holed', 3);
+      // Iron rammers take a knock of their own; the beasts of the deep do not.
+      if (u.alive && unitDef(u.def).race !== 'monster' && !['shoggoth', 'drake', 'beast'].includes(unitDef(u.def).model.arch)) damageUnit(b, u, Math.min(2, u.hp - 1));
+      u.cooldowns[id] = ACTIVE_INFO[id].cooldown;
+      checkEnd(b);
+      return true;
+    }
+    case 'broadside': {
+      const dmg = shot(b, u, t!, { strikes: Math.round((u.ranged?.damage ?? 4) * 1.8), attack: -1 });
+      const tt = getUnit(b, t!.uid);
+      if (dmg > 0 && tt?.alive) inflict(b, tt, 'shaken', 2);
+      break;
+    }
+    case 'torpedo': {
+      // Below the armour belt: fog, smoke and shoals are no help.
+      const hits = roll(b, 8 + statusMods(u.status).attack, Math.max(0, effDefense(b, t!) - 2), 6);
+      const dmg = Math.min(hits, t!.hp);
+      const killed = damageUnit(b, t!, dmg);
+      u.xp += killed ? 4 : 1;
+      b.fx.push({ t: 'ranged', uid, target: t!.uid, hits, strikes: 6, dmg, killed, kind: 'torpedo' });
+      if (!killed && hits > 0) inflict(b, t!, 'holed', 3);
+      break;
+    }
+    case 'smoke':
+      for (const a of liveUnits(b, u.side)) if (bgrid.distance(a.pos, u.pos) <= 1) inflict(b, a, 'screened', 2);
+      break;
+    case 'searchlight':
+      for (const a of liveUnits(b, u.side)) if (bgrid.distance(a.pos, u.pos) <= 3) inflict(b, a, 'lit', 2);
+      for (const e of enemiesNear(u.pos, 3)) {
+        if (e.status.screened) {
+          delete e.status.screened;
+          b.fx.push({ t: 'status', uid: e.uid, status: 'screened', gained: false } as BattleFx);
+        }
+        inflict(b, e, 'lit', 1);
+      }
+      break;
     case 'rally':
       for (const a of liveUnits(b, u.side)) if (bgrid.distance(a.pos, u.pos) <= 2) inflict(b, a, 'inspired', 2);
       break;
@@ -974,6 +1058,7 @@ export function inflict(b: Battle, u: BUnit, st: StatusId, turns: number): boole
   if (st === 'shaken' && (u.status.inspired || has(u, 'fear'))) return false;
   if ((st === 'shaken' || st === 'suppressed') && underAura(b, u, 'discipline')) return false;
   if (st === 'entangled' && has(u, 'flying')) return false;
+  if (st === 'holed' && !has(u, 'naval')) return false;
   const fresh = !u.status[st];
   u.status[st] = Math.max(u.status[st] ?? 0, turns);
   if (st === 'inspired') {
@@ -1197,7 +1282,7 @@ function startSideTurn(b: Battle, side: 0 | 1) {
       if (u.cooldowns[k]! <= 0) delete u.cooldowns[k];
     }
     // Lingering harm.
-    for (const [st, dmg] of [['burning', 2], ['poisoned', 1]] as const) {
+    for (const [st, dmg] of [['burning', 2], ['poisoned', 1], ['holed', 2]] as const) {
       if (!u.status[st] || !u.alive) continue;
       const d = Math.min(dmg, u.hp);
       const killed = damageUnit(b, u, d);

@@ -7,7 +7,8 @@ import { armyAt, cityAt, createArmy, createUnit, gridOf } from '../src/core/stat
 import { createCity, cityUnitOptions, buildingProblem } from '../src/core/cities';
 import { moveArmy } from '../src/core/actions';
 import { applyBattleOutcome } from '../src/core/engagement';
-import { createBattle, battleOutcome, liveUnits } from '../src/core/combat/battle';
+import { activeProblem, battleGrid, createBattle, battleOutcome, effRangedAttack, liveUnits, useActive } from '../src/core/combat/battle';
+import { unitActives } from '../src/core/data/abilities';
 import { runBattleToEnd } from '../src/core/combat/battleAI';
 import { beginPlayerTurn } from '../src/core/turn';
 import { validateState } from '../src/core/validate';
@@ -97,8 +98,74 @@ describe('navies', () => {
     const r = moveArmy(s, a.id, path!.path);
     expect(r.stop).toBe('engage');
     const b = createBattle(s, r.engagement!);
-    expect(b.tiles.every((t) => t.kind === 'water')).toBe(true);
+    // Open water, with a few islets in the middle, shoals and perhaps fog.
+    const water = b.tiles.filter((t) => t.kind === 'water').length;
+    expect(water / b.tiles.length).toBeGreaterThan(0.9);
+    expect(b.tiles.some((t) => t.deco === 'shoal')).toBe(true);
     runBattleToEnd(b);
     expect(b.over).toBe(true);
+  });
+
+  it('ships have their own actions: broadsides, torpedoes, rams, smoke and searchlights', () => {
+    expect(unitActives(UNITS.navy_dreadnought)).toEqual(expect.arrayContaining(['broadside', 'searchlight']));
+    expect(unitActives(UNITS.navy_torpedo)).toEqual(expect.arrayContaining(['torpedo', 'smoke']));
+    expect(unitActives(UNITS.navy_monitor)).toContain('ram');
+    expect(unitActives(UNITS.navy_troopship)).toEqual([]);
+  });
+
+  it('a torpedo holes a ship, which then takes on water every turn', () => {
+    const s = testGame(7);
+    const { sea, sea2 } = coast(s);
+    const a = createArmy(s, 0, 0, sea, [createUnit(s, 'navy_torpedo', 0).id]);
+    createArmy(s, 1, 0, sea2, [createUnit(s, 'navy_cruiser', 1).id]);
+    const r = moveArmy(s, a.id, findPath(s, a, sea2)!.path);
+    const b = createBattle(s, r.engagement!);
+    const bgrid = battleGrid();
+    const boat = liveUnits(b, 0)[0];
+    const cruiser = liveUnits(b, 1)[0];
+    // Bring them within torpedo range on open water.
+    const open = b.tiles.map((_t, i) => i).filter((i) => b.tiles[i].kind === 'water' && b.tiles[i].deco === 'none');
+    boat.pos = open.find((i) => open.some((j) => bgrid.distance(i, j) === 2))!;
+    cruiser.pos = open.find((j) => bgrid.distance(boat.pos, j) === 2)!;
+    let holed = false;
+    for (let k = 0; k < 12 && !holed; k++) {
+      boat.acted = false;
+      delete boat.cooldowns.torpedo;
+      cruiser.hp = cruiser.maxHp;
+      expect(useActive(b, boat.uid, 'torpedo', cruiser.uid)).toBe(true);
+      holed = !!cruiser.status.holed;
+    }
+    expect(holed).toBe(true);
+    // Not at a land unit.
+    boat.acted = false;
+    delete boat.cooldowns.torpedo;
+    expect(activeProblem(b, boat, 'torpedo', { ...cruiser, abilities: [] } as never)).toBe('Only at ships');
+  });
+
+  it('smoke and fog spoil the gunlaying; searchlights clear them and drive back the dark', () => {
+    const s = testGame(7);
+    const { sea, sea2 } = coast(s);
+    const a = createArmy(s, 0, 0, sea, [createUnit(s, 'navy_cruiser', 0).id]);
+    createArmy(s, 1, 0, sea2, [createUnit(s, 'navy_torpedo', 1).id]);
+    const r = moveArmy(s, a.id, findPath(s, a, sea2)!.path);
+    const b = createBattle(s, r.engagement!);
+    const bgrid = battleGrid();
+    const cruiser = liveUnits(b, 0)[0];
+    const boat = liveUnits(b, 1)[0];
+    const open = b.tiles.map((_t, i) => i).filter((i) => b.tiles[i].kind === 'water' && b.tiles[i].deco === 'none');
+    cruiser.pos = open.find((i) => open.some((j) => bgrid.distance(i, j) === 3))!;
+    boat.pos = open.find((j) => bgrid.distance(cruiser.pos, j) === 3)!;
+    const base = effRangedAttack(b, cruiser, boat);
+    boat.status.screened = 2;
+    expect(effRangedAttack(b, cruiser, boat)).toBe(base - 3);
+    b.tiles[boat.pos] = { kind: 'water', deco: 'fog' };
+    delete boat.status.screened;
+    expect(effRangedAttack(b, cruiser, boat)).toBe(base - 2);
+    boat.status.screened = 2;
+    expect(useActive(b, cruiser.uid, 'searchlight')).toBe(true);
+    expect(boat.status.screened).toBeUndefined();
+    expect(cruiser.status.lit).toBeGreaterThan(0);
+    // Caught in the light, the boat cannot hide in the fog.
+    expect(effRangedAttack(b, cruiser, boat)).toBe(base);
   });
 });

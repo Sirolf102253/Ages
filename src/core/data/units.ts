@@ -5,7 +5,7 @@ import type { PlaneId } from './terrain';
 export type Ability =
   | 'flying' | 'astral' | 'darksight' | 'firstStrike' | 'charge' | 'regenerate'
   | 'fireImmune' | 'forester' | 'mountaineer' | 'lifesteal' | 'poison' | 'healer'
-  | 'settler' | 'undead' | 'summoned' | 'ascendant' | 'marksman' | 'fear' | 'naval'
+  | 'settler' | 'undead' | 'summoned' | 'ascendant' | 'marksman' | 'fear' | 'naval' | 'torpedo' | 'ram' | 'lantern'
   | 'leader' | 'scout' | 'elusive' | 'companion' | 'transport' | 'siege';
 
 export const ABILITY_INFO: Record<Ability, { name: string; desc: string }> = {
@@ -33,6 +33,9 @@ export const ABILITY_INFO: Record<Ability, { name: string; desc: string }> = {
   elusive: { name: 'Elusive', desc: 'Ranged attacks against this unit suffer \u22123 attack.' },
   companion: { name: 'Companion', desc: 'An extraordinary individual in your service. Unique; gains levels quickly.' },
   siege: { name: 'Siege Engine', desc: 'Batters fortifications: triple damage to walls, gates and towers, and wears down a besieged city\u2019s walls twice as fast.' },
+  torpedo: { name: 'Torpedo Tubes', desc: 'Can fire a torpedo at a ship within 3 hexes, holing it below the waterline.' },
+  ram: { name: 'Ram', desc: 'Can ram (or seize) an adjacent ship, holing it below the waterline.' },
+  lantern: { name: 'Lanterns', desc: 'Carries searchlights or lamps that drive back the dark: allies nearby fight without the Hollow Earth’s darkness penalty.' },
   transport: { name: 'Transport', desc: 'Carries up to 4 land units across water. Troops board by moving onto it (ending their turn) and go ashore onto an adjacent hex. If the ship is sunk, those aboard are lost.' },
 };
 
@@ -189,7 +192,9 @@ add(
 // ───────────────────────── Shared navy ─────────────────────────
 add(
   U({ id: 'navy_troopship', name: 'Troopship', race: 'navy', tier: 1, cost: 50, upkeepGold: 1, upkeepMana: 0, hp: 16, attack: 1, defense: 4, damage: 2, resistance: 4, speed: 2, moves: 14, abilities: ['naval', 'transport'], requires: ['navalyard'], model: { arch: 'ship', scale: 1.0, body: 0x2a2a30, trim: 0xb8a070, metal: 0x8a6a4a, turrets: 0 }, desc: 'A requisitioned steamer that carries four companies of troops across the water. Barely armed.' }),
-  U({ id: 'navy_monitor', name: 'Ironclad Monitor', race: 'navy', tier: 2, cost: 90, upkeepGold: 2, upkeepMana: 0, hp: 24, attack: 4, defense: 8, damage: 4, resistance: 5, ranged: { attack: 7, damage: 5, range: 5, ammo: 5, kind: 'shell' }, speed: 3, moves: 16, abilities: ['naval', 'siege'], requires: ['navalyard'], model: { arch: 'ship', scale: 1.1, body: 0x3a3c40, trim: 0x8a2a22, metal: 0x5a5c60, turrets: 1 }, desc: 'A low, armoured steam gunboat with a single heavy turret.' }),
+  U({ id: 'navy_monitor', name: 'Ironclad Monitor', race: 'navy', tier: 2, cost: 90, upkeepGold: 2, upkeepMana: 0, hp: 24, attack: 4, defense: 8, damage: 4, resistance: 5, ranged: { attack: 7, damage: 5, range: 5, ammo: 5, kind: 'shell' }, speed: 3, moves: 16, abilities: ['naval', 'siege', 'ram'], requires: ['navalyard'], model: { arch: 'ship', scale: 1.1, body: 0x3a3c40, trim: 0x8a2a22, metal: 0x5a5c60, turrets: 1 }, desc: 'A low, armoured steam gunboat with a single heavy turret and an iron ram at the bow.' }),
+  U({ id: 'navy_torpedo', name: 'Torpedo Boat', race: 'navy', tier: 1, cost: 60, upkeepGold: 1, upkeepMana: 0, hp: 12, attack: 2, defense: 4, damage: 2, resistance: 4, ranged: { attack: 5, damage: 3, range: 3, ammo: 6, kind: 'bullet' }, speed: 5, moves: 20, abilities: ['naval', 'torpedo'], requires: ['navalyard'], model: { arch: 'ship', scale: 0.75, body: 0x2a2c30, trim: 0x5a5c60, metal: 0x3a3c40, turrets: 0 }, desc: 'A low, fast steam launch with a quick-firing gun and two torpedo tubes. Fragile, and feared by every battleship captain.' }),
+  U({ id: 'navy_cruiser', name: 'Protected Cruiser', race: 'navy', tier: 3, cost: 150, upkeepGold: 4, upkeepMana: 0, hp: 36, attack: 4, defense: 9, damage: 4, resistance: 6, ranged: { attack: 8, damage: 6, range: 6, ammo: 6, kind: 'shell' }, speed: 4, moves: 20, abilities: ['naval', 'lantern'], requires: ['navalyard', 'academy'], model: { arch: 'ship', scale: 1.3, body: 0x8a8a84, trim: 0x2a2a30, metal: 0x5a5c60, turrets: 2 }, desc: 'Armoured deck, twin turrets and searchlights: the workhorse of every navy, from the Channel to the lightless seas below.' }),
   U({ id: 'navy_dreadnought', name: 'Dreadnought', race: 'navy', tier: 4, cost: 230, upkeepGold: 7, upkeepMana: 0, hp: 52, attack: 5, defense: 11, damage: 5, resistance: 7, ranged: { attack: 10, damage: 8, range: 7, ammo: 5, kind: 'shell' }, speed: 3, moves: 18, abilities: ['naval', 'fear', 'siege'], requires: ['navalyard', 'academy'], model: { arch: 'ship', scale: 1.5, body: 0x6a6e74, trim: 0x8a2a22, metal: 0x4a4c50, turrets: 3 }, desc: 'An all-big-gun battleship. Shells coastal cities from beyond the horizon.' }),
 );
 

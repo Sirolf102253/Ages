@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clampedHex, type TerrainField } from './terrain';
 import { NOISE_GLSL, type WorldUniforms } from './shaders';
 
-export function buildWater(field: TerrainField, u: WorldUniforms, step = 0.5): THREE.Mesh {
+export function buildWater(field: TerrainField, u: WorldUniforms, step = 0.5, color = 0x1d5a7a): THREE.Mesh {
   const nx = Math.ceil((field.maxX - field.minX) / step) + 1;
   const nz = Math.ceil((field.maxZ - field.minZ) / step) + 1;
   const pos = new Float32Array(nx * nz * 3);
@@ -33,7 +33,7 @@ export function buildWater(field: TerrainField, u: WorldUniforms, step = 0.5): T
   geo.setIndex(idx);
   geo.computeVertexNormals();
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1d5a7a, roughness: 0.16, metalness: 0.1, transparent: true });
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.1, transparent: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -53,9 +53,9 @@ varying float vDepth; varying float vFog; varying vec3 vWorldP;
 ${NOISE_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  // Cold, oily, coal-stained water.
-  vec3 shallow = vec3(0.17, 0.24, 0.21);
-  vec3 deep = vec3(0.025, 0.055, 0.065);
+  // Cold, oily, coal-stained water (blacker still on the Lightless Sea below).
+  vec3 shallow = vec3(0.17, 0.24, 0.21) * ${color === 0x1d5a7a ? '1.0' : '0.4'};
+  vec3 deep = vec3(0.025, 0.055, 0.065) * ${color === 0x1d5a7a ? '1.0' : '0.5'};
   float d = clamp(vDepth / 0.9, 0.0, 1.0);
   diffuseColor.rgb = mix(shallow, deep, d);
   float n = fbm2(vWorldP.xz * 1.6 + vec2(time * 0.15, time * 0.1));

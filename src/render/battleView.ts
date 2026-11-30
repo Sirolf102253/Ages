@@ -115,11 +115,25 @@ export class BattleView {
       if (t.kind === 'rough') base.multiplyScalar(0.85);
       if (t.kind === 'wall' || t.kind === 'gate' || t.kind === 'tower' || t.deco === 'rubble') base.multiplyScalar(0.7);
       if (t.kind === 'hazard') base.setHex(0xff5a18);
-      if (t.kind === 'water') base.setHex(0x22302c).lerp(new THREE.Color(0x182422), hash2(i, 11));
+      if (t.kind === 'water') base.setHex(plane === 1 ? 0x10181a : 0x22302c).lerp(new THREE.Color(plane === 1 ? 0x080e10 : 0x182422), hash2(i, 11));
+      if (t.deco === 'shoal') base.setHex(plane === 1 ? 0x2a3a36 : 0x4a6a5e).lerp(new THREE.Color(0x3a5048), hash2(i, 12) * 0.5);
+      if (t.deco === 'fog') base.lerp(new THREE.Color(0x8a9496), 0.35);
       this.tileBase.push(base);
       this.tiles.setColorAt(i, base);
     }
     this.tiles.receiveShadow = true;
+    // Fog banks lie over the water in soft, low layers.
+    const fogMat = new THREE.MeshBasicMaterial({ color: plane === 1 ? 0x8a9a98 : 0xd0d6d6, transparent: true, opacity: 0.2, depthWrite: false });
+    for (let i = 0; i < grid.size; i++) {
+      if (b.tiles[i].deco !== 'fog') continue;
+      const w = this.tileWorld(i);
+      for (let k = 0; k < 3; k++) {
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(0.85 + hash2(i, k, 41) * 0.5, 18), fogMat);
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.set(w.x + (hash2(i, k, 42) - 0.5) * 0.6, 0.12 + k * 0.22, w.z + (hash2(i, k, 43) - 0.5) * 0.6);
+        this.scene.add(disc);
+      }
+    }
     this.scene.add(this.tiles);
     const hazard = b.tiles.some((t) => t.kind === 'hazard');
     tileMat.emissive = new THREE.Color(hazard ? 0xffffff : 0);
@@ -588,6 +602,33 @@ if (gW.x + gW.y + gW.z > 0.0) {
           break;
         }
         case 'ranged': {
+          if (fx.kind === 'torpedo') {
+            // A torpedo runs just under the surface, trailing bubbles, and bursts against the hull.
+            const from = this.unitPos(fx.uid).setY(0.02);
+            const to = this.unitPos(fx.target).setY(0.02);
+            audio.thud(this.pan(from));
+            const fish = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 6), mat(0x2a2e30));
+            fish.rotation.z = Math.PI / 2;
+            fish.rotation.y = -Math.atan2(to.z - from.z, to.x - from.x);
+            this.scene.add(fish);
+            let trailT = 0;
+            await this.tween((0.5 + from.distanceTo(to) * 0.06) * sp, (k) => {
+              fish.position.lerpVectors(from, to, k);
+              if (k - trailT > 0.05) {
+                trailT = k;
+                this.smokeFx.emit({ pos: fish.position.clone().setY(0.08), count: 2, spread: 0.06, life: [0.5, 0.9], size: [0.08, 0.22], color: 0xd8e8e8, alpha: 0.6, velSpread: 0.05 });
+              }
+            });
+            this.scene.remove(fish);
+            audio.explosion(this.pan(to), true);
+            this.explode(to.clone().setY(0.25), true);
+            this.smokeFx.emit({ pos: to.clone().setY(0.3), count: 14, spread: 0.3, vel: new THREE.Vector3(0, 2.2, 0), velSpread: 0.6, life: [0.6, 1.1], size: [0.2, 0.5], color: 0xe8f0f0, alpha: 0.8 });
+            this.flash(fx.target, 0x6aa8ff);
+            this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
+            if (fx.killed) void this.die(fx.target);
+            await this.wait(0.1 * sp);
+            break;
+          }
           const from = this.unitPos(fx.uid).setY(0.9);
           const to = this.unitPos(fx.target).setY(0.8);
           const KIND_COLOR: Record<string, number> = { fire: 0xff7a2a, magic: 0xc9a4ff, light: 0xffe8a0, lightning: 0xa8d8ff, vril: 0x4ff0d0, eldritch: 0x6aff9a, bullet: 0xffd070, shell: 0x2a2a2a, grenade: 0x3a4030, stone: 0x8a8070, arrow: 0xf0e0b0 };

@@ -206,7 +206,39 @@ function genHollowEarth(grid: Grid, seed: number): TerrainId[] {
     else if (nf.fbm(p.x * 1.2 + 5, p.y * 1.2, 3) > 0.22) out[i] = 'fungal';
     else out[i] = 'cavern';
   }
+  floodLightlessSea(grid, out, seed);
   return out;
+}
+
+/**
+ * The Lightless Sea: still black water filling the lowest of the great
+ * halls, never against the cavern walls, so the land round it still joins up.
+ */
+function floodLightlessSea(grid: Grid, out: TerrainId[], seed: number) {
+  const nw = new Noise2D(seed + 27);
+  // How far each open hex lies from the rock.
+  const depth = new Int16Array(grid.size).fill(-1);
+  const q: number[] = [];
+  for (let i = 0; i < grid.size; i++) if (out[i] === 'bedrock') {
+    depth[i] = 0;
+    q.push(i);
+  }
+  for (let h = 0; h < q.length; h++) for (const n of grid.neighbors(q[h])) if (depth[n] < 0) {
+    depth[n] = depth[q[h]] + 1;
+    q.push(n);
+  }
+  const sea = new Uint8Array(grid.size);
+  for (let i = 0; i < grid.size; i++) {
+    if (out[i] === 'bedrock' || out[i] === 'magma' || depth[i] < 3) continue;
+    const p = noiseCoord(grid, i, 3);
+    if (nw.fbm(p.x * 0.8 + 11, p.y * 0.8, 3) > 0.12) sea[i] = 1;
+  }
+  // Only broad waters, and only where the land still holds together.
+  for (const comp of components(grid, (i) => sea[i] === 1)) if (comp.length < 8) for (const t of comp) sea[t] = 0;
+  const before = components(grid, (i) => out[i] !== 'bedrock').length;
+  const after = components(grid, (i) => out[i] !== 'bedrock' && !sea[i]).length;
+  if (after > before) return;
+  for (let i = 0; i < grid.size; i++) if (sea[i]) out[i] = 'undersea';
 }
 
 function genAether(grid: Grid, seed: number): TerrainId[] {

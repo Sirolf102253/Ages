@@ -7,7 +7,7 @@
  */
 import type { UnitDef } from './units';
 
-export type StatusId = 'burning' | 'poisoned' | 'stunned' | 'suppressed' | 'shaken' | 'inspired' | 'entangled';
+export type StatusId = 'burning' | 'poisoned' | 'stunned' | 'suppressed' | 'shaken' | 'inspired' | 'entangled' | 'holed' | 'screened' | 'lit';
 
 export interface StatusInfo {
   name: string;
@@ -26,6 +26,9 @@ export const STATUS_INFO: Record<StatusId, StatusInfo> = {
   shaken: { name: 'Shaken', badge: 'Sh', color: '#a87ad8', good: false, desc: 'Nerves broken: −1 attack and −1 defence.' },
   inspired: { name: 'Inspired', badge: 'In', color: '#e8c25a', good: true, desc: 'Rallied by a leader: +2 attack, and immune to being shaken.' },
   entangled: { name: 'Entangled', badge: 'En', color: '#d8d8c8', good: false, desc: 'Caught fast: cannot move this turn.' },
+  holed: { name: 'Holed', badge: 'Ho', color: '#4a8ad8', good: false, desc: 'Holed below the waterline: takes 2 damage at the start of each of its turns and −1 speed.' },
+  screened: { name: 'Screened', badge: 'Sc', color: '#b8b8b0', good: true, desc: 'Behind a smoke screen: shots against it are at −3 attack.' },
+  lit: { name: 'Lit', badge: 'Li', color: '#ffe89a', good: true, desc: 'In the searchlights: no penalty for darkness, and enemies cannot hide in fog.' },
 };
 
 /** Attack / defence / speed modifiers from a unit's statuses. */
@@ -42,10 +45,11 @@ export function statusMods(status: Partial<Record<StatusId, number>>): { attack:
     defense -= 1;
   }
   if (status.inspired) attack += 2;
+  if (status.holed) speed -= 1;
   return { attack, defense, speed };
 }
 
-export type ActiveId = 'volley' | 'snipe' | 'suppress' | 'barrage' | 'bayonet' | 'overrun' | 'rally' | 'terror' | 'web' | 'firebreath';
+export type ActiveId = 'volley' | 'snipe' | 'suppress' | 'barrage' | 'bayonet' | 'overrun' | 'rally' | 'terror' | 'web' | 'firebreath' | 'broadside' | 'torpedo' | 'ram' | 'smoke' | 'searchlight';
 
 export type ActiveTarget = 'enemy' | 'self';
 
@@ -71,6 +75,11 @@ export const ACTIVE_INFO: Record<ActiveId, ActiveInfo> = {
   terror: { name: 'Dreadful Visage', desc: 'Every enemy within 2 hexes is Shaken for 2 turns (unless Inspired).', cooldown: 4, target: 'self', reach: 'self', key: 'r' },
   web: { name: 'Web', desc: 'Snares a target within 3 hexes: Entangled for 1 turn and Poisoned for 2.', cooldown: 3, target: 'enemy', reach: 'ranged', key: 'q' },
   firebreath: { name: 'Breath of Fire', desc: 'Fire on a target within 2 hexes and those beside it: 5 strikes at 6 attack, setting them Burning.', cooldown: 3, target: 'enemy', reach: 'ranged', key: 'q' },
+  broadside: { name: 'Full Broadside', desc: 'Every gun that bears, at once: 80% more strikes at −1 attack. Survivors are Shaken.', cooldown: 3, target: 'enemy', reach: 'ranged', key: 'q' },
+  torpedo: { name: 'Torpedo', desc: 'A running shot at a ship within 3 hexes: 6 strikes at 8 attack below the armour belt (fog, smoke and shoals no help). A hit leaves it Holed.', cooldown: 4, target: 'enemy', reach: 'ranged', key: 'e' },
+  ram: { name: 'Ram', desc: 'Steam into an adjacent ship (or seize it, for a beast of the deep): a melee attack at +3; a hit leaves it Holed. An ironclad rammer takes 2 damage.', cooldown: 3, target: 'enemy', reach: 'melee', key: 'w' },
+  smoke: { name: 'Smoke Screen', desc: 'This ship and every ally within 1 hex are Screened for 2 turns: shots against them at −3.', cooldown: 4, target: 'self', reach: 'self', key: 'r' },
+  searchlight: { name: 'Searchlights', desc: 'Allies within 3 hexes are Lit for 2 turns (no penalty for darkness); enemies within 3 lose their smoke screens.', cooldown: 3, target: 'self', reach: 'self', key: 't' },
 };
 
 const BIG = new Set(['golem', 'giant', 'sauropod', 'theropod', 'landship', 'shoggoth', 'starspawn', 'drake']);
@@ -80,8 +89,15 @@ export function unitActives(d: UnitDef): ActiveId[] {
   const out: ActiveId[] = [];
   const arch = d.model.arch;
   const r = d.ranged;
-  if (d.abilities.includes('settler') || d.abilities.includes('naval')) {
-    if (r?.kind === 'shell') out.push('barrage');
+  if (d.abilities.includes('settler')) return out;
+  if (d.abilities.includes('naval')) {
+    // Ships: broadsides and torpedoes, the ram, smoke and searchlights.
+    if (r && (r.kind === 'shell' || r.kind === 'bullet' || r.kind === 'lightning' || r.kind === 'vril')) out.push('broadside');
+    if (d.abilities.includes('torpedo') || arch === 'submarine') out.push('torpedo');
+    if (d.abilities.includes('ram')) out.push('ram');
+    if (!d.abilities.includes('transport') && d.speed >= 4 && arch !== 'submarine' && r) out.push('smoke');
+    if (d.abilities.includes('lantern') || (d.model.turrets ?? 0) >= 2) out.push('searchlight');
+    if (d.abilities.includes('fear')) out.push('terror');
     return out;
   }
   if (arch === 'gunteam') out.push('suppress');
