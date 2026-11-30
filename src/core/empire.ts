@@ -7,14 +7,14 @@
  * troops, garrison the frontier and buy relics for your hero. Rival empires
  * expand and strike back.
  */
-import { Delaunay } from 'd3-delaunay';
 import type { RaceId } from './data/races';
 import { RACES, RACE_IDS } from './data/races';
 import type { TerrainId } from './data/terrain';
 import { raceUnits, unitDef, type UnitDef } from './data/units';
 import { ITEMS, itemValue } from './data/items';
 import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
-import { MAP_H, MAP_MARGIN, MAP_W, cellAt, geography, terrainAt } from './empireMap';
+import { LAKE_DEPTH, MAP_H, MAP_W, cellAt, drainage, geography, nearGreatRiver, provinceRegions, ranges, regionOutlines, riversOf, terrainAt } from './empireMap';
+import { provinceLore, type LoreInput } from './data/provinceLore';
 import type { HeroData } from './heroes';
 import { aiDevelopHero, autoEquip, gainHeroXp, heroStats, rollArtifact, rollItem } from './heroes';
 import { rivalHero } from './heroGen';
@@ -89,6 +89,8 @@ export interface Province {
   siteDone?: boolean;
   /** Mercenaries a Free Company offers. */
   mercs?: string[];
+  /** A gazetteer description. */
+  desc: string;
 }
 
 /** The ruler of a rival empire, leading its armies in person. */
@@ -132,7 +134,9 @@ export interface RetinueUnit {
 }
 
 export interface EmpireState {
-  version: 2;
+  version: 3;
+  /** Packet-boat lanes between provinces across the water. */
+  lanes: [number, number][];
   seed: number;
   rng: RngState;
   turn: number;
@@ -182,17 +186,77 @@ export function retinueCap(state: EmpireState): number {
 export const NEUTRAL_POWER = -1;
 export { MAP_W, MAP_H };
 
-/** Is every province reachable from the first? */
-function connected(ps: Province[]): boolean {
-  if (!ps.length) return true;
-  const seen = new Set([0]);
-  const q = [0];
+/** Least distance between province seats. */
+const SEAT_SPACING = 78;
+
+const NAME_HEADS = ['Ash', 'Black', 'Cold', 'Dun', 'Fell', 'Grim', 'Har', 'Iron', 'Kes', 'Lan', 'Mor', 'Neth', 'Old', 'Pell', 'Raven', 'Salt', 'Thorn', 'Um', 'Vex', 'Wych', 'Yar', 'Brack', 'Crow', 'Gal', 'Hollin', 'March', 'Stan', 'Wolver'];
+const NAME_TAILS = ['moor', 'fen', 'harbour', 'cairn', 'vale', 'grund', 'mere', 'well', 'march', 'heath', 'berg', 'wick', 'cote', 'wold', 'gate', 'scar', 'dale', 'by', 'hurst', 'field', 'stead', 'holm', 'ton', 'ford'];
+
+/** Province names: the gazetteer's own first, then names of the country. */
+function provinceNames(rng: RngState, n: number): string[] {
+  const out = shuffle(rng, [...REGION_NAMES]).slice(0, n);
+  const used = new Set(out);
+  let guard = 0;
+  while (out.length < n && guard++ < 5000) {
+    const name = pick(rng, NAME_HEADS) + pick(rng, NAME_TAILS);
+    if (used.has(name)) continue;
+    used.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+/** The provinces reachable from `from`. */
+function reach(ps: Province[], from: number): Set<number> {
+  const seen = new Set([from]);
+  const q = [from];
   while (q.length) for (const n of ps[q.pop()!].neighbors) if (!seen.has(n)) {
     seen.add(n);
     q.push(n);
   }
-  return seen.size === ps.length;
+  return seen;
 }
+
+function largestComponent(ps: Province[]): Set<number> {
+  let best = new Set<number>();
+  const done = new Set<number>();
+  for (const p of ps) {
+    if (done.has(p.id)) continue;
+    const c = reach(ps, p.id);
+    for (const id of c) done.add(id);
+    if (c.size > best.size) best = c;
+  }
+  return best;
+}
+
+/** Packet-boat lanes joining islands (and any cut-off coast) to the mainland, shortest first. */
+function linkIslands(ps: Province[]): [number, number][] {
+  const lanes: [number, number][] = [];
+  if (!ps.length) return lanes;
+  for (let guard = 0; guard < ps.length; guard++) {
+    const main = largestComponent(ps);
+    if (main.size === ps.length) break;
+    let best: [number, number] | null = null;
+    let bd = Infinity;
+    for (const a of ps) {
+      if (main.has(a.id)) continue;
+      for (const b of ps) {
+        if (!main.has(b.id)) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < bd) {
+          bd = d;
+          best = [a.id, b.id];
+        }
+      }
+    }
+    if (!best) break;
+    ps[best[0]].neighbors.push(best[1]);
+    ps[best[1]].neighbors.push(best[0]);
+    lanes.push(best);
+  }
+  return lanes;
+}
+
 
 const REGION_NAMES = [
   'Ashmoor', 'Blackfen', 'Coldharbour', 'Duncairn', 'Eldritch Vale', 'Felsgrund', 'Gallowmere', 'Hollowell', 'Ironmarch', 'Jarrow Heath',
@@ -218,83 +282,100 @@ export interface EmpireOptions {
 export function createEmpire(o: EmpireOptions): EmpireState {
   const rng = makeRng(o.seed);
   const geo = geography(o.seed);
-  // Scatter seeds on the continent with a minimum spacing.
-  const target = o.provinces ?? 46;
+  // Province seats, spread over every land large enough to hold one, and off
+  // the great rivers, which become borders.
+  const target = o.provinces ?? 80;
+  const near = nearGreatRiver(geo);
   const pts: [number, number][] = [];
   let guard = 0;
-  while (pts.length < target && guard++ < 20000) {
-    const x = 30 + rand(rng) * (MAP_W - 60);
-    const y = 30 + rand(rng) * (MAP_H - 60);
+  while (pts.length < target && guard++ < 40000) {
+    const x = Math.round(24 + rand(rng) * (MAP_W - 48));
+    const y = Math.round(24 + rand(rng) * (MAP_H - 48));
     const c = cellAt(geo, x, y);
-    if (geo.land[c] !== 1 || geo.elev[c] < 0.035) continue;
-    if (pts.some(([px, py]) => (px - x) ** 2 + (py - y) ** 2 < 62 * 62)) continue;
+    if (geo.land[c] !== 1 || geo.elev[c] < 0.035 || near[c]) continue;
+    if (pts.some(([px, py]) => (px - x) ** 2 + (py - y) ** 2 < SEAT_SPACING * SEAT_SPACING)) continue;
     pts.push([x, y]);
   }
-  const del = Delaunay.from(pts);
-  const vor = del.voronoi([-MAP_MARGIN, -MAP_MARGIN, MAP_W + MAP_MARGIN, MAP_H + MAP_MARGIN]);
-  const names = shuffle(rng, [...REGION_NAMES]);
-  const provinces: Province[] = pts.map((p, i) => {
-    const poly = (vor.cellPolygon(i) ?? []).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10] as [number, number]);
-    return {
-      id: i, name: names[i % names.length], x: Math.round(p[0]), y: Math.round(p[1]), poly, neighbors: [], terrain: terrainAt(geo, p[0], p[1]), owner: NEUTRAL_POWER, capital: false,
-      income: 4 + randInt(rng, 0, 4), resource: rand(rng) < 0.35 ? pick(rng, Object.keys(RESOURCES) as Resource[]) : null, buildings: [], garrison: [], level: 1,
-    };
-  });
-  // Provinces border where their land touches (not across a bay).
-  const cellOwner = new Int32Array(geo.elev.length).fill(-1);
-  let last = 0;
-  for (let c = 0; c < cellOwner.length; c++) {
-    if (geo.land[c] !== 1) continue;
-    last = del.find(geo.x0 + (c % geo.gw) * geo.step, geo.y0 + Math.floor(c / geo.gw) * geo.step, last);
-    cellOwner[c] = last;
-  }
+  // Their lands, grown over the country, with borders on rivers and crests.
+  const owner = provinceRegions(geo, pts);
+  const polys = regionOutlines(geo, owner, pts.length);
+  const names = provinceNames(rng, pts.length);
+  const provinces: Province[] = pts.map((p, i) => ({
+    id: i, name: names[i], x: p[0], y: p[1], poly: polys[i], neighbors: [], terrain: 'grass', owner: NEUTRAL_POWER, capital: false,
+    income: 4 + randInt(rng, 0, 4), resource: rand(rng) < 0.35 ? pick(rng, Object.keys(RESOURCES) as Resource[]) : null, buildings: [], garrison: [], level: 1, desc: '',
+  }));
+  // What each province holds: its terrain (by majority), coast, rivers, mountains, lakes.
+  const { gw, gh, land } = geo;
+  const riverAt = new Map<number, string>();
+  for (const r of riversOf(geo)) if (r.name) for (const c of r.cells) if (land[c] === 1) riverAt.set(c, r.name);
+  const rangeAt = new Int16Array(land.length).fill(-1);
+  const rgs = ranges(geo);
+  rgs.forEach((rg, k) => rg.cells.forEach((c) => (rangeAt[c] = k)));
+  const { lake } = drainage(geo);
+  type Info = { coastal: boolean; through: Map<string, number>; border: Map<string, number>; range: Map<number, number>; lake: number; terr: Map<TerrainId, number> };
+  const info: Info[] = pts.map(() => ({ coastal: false, through: new Map(), border: new Map(), range: new Map(), lake: 0, terr: new Map() }));
+  const bump = <K>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
   const contact = new Map<number, number>();
-  for (let c = 0; c < cellOwner.length; c++) {
-    const a = cellOwner[c];
-    if (a < 0) continue;
-    for (const d of [(c % geo.gw) < geo.gw - 1 ? c + 1 : -1, c + geo.gw < cellOwner.length ? c + geo.gw : -1]) {
-      const b = d >= 0 ? cellOwner[d] : -1;
-      if (b < 0 || b === a) continue;
-      const k = Math.min(a, b) * 4096 + Math.max(a, b);
-      contact.set(k, (contact.get(k) ?? 0) + 1);
-    }
-  }
-  const link = (minContact: number) => {
-    for (const p of provinces) p.neighbors = [];
-    for (const [k, v] of contact) if (v >= minContact) {
-      const a = Math.floor(k / 4096);
-      const b = k % 4096;
-      provinces[a].neighbors.push(b);
-      provinces[b].neighbors.push(a);
-    }
-  };
-  link(3);
-  if (!connected(provinces)) link(1);
-  // Keep the largest connected landmass.
-  const seen = new Set<number>();
-  let best: number[] = [];
-  for (const p of provinces) {
-    if (seen.has(p.id)) continue;
-    const comp: number[] = [];
-    const q = [p.id];
-    seen.add(p.id);
-    while (q.length) {
-      const c = q.pop()!;
-      comp.push(c);
-      for (const n of provinces[c].neighbors) if (!seen.has(n)) {
-        seen.add(n);
-        q.push(n);
+  for (let c = 0; c < land.length; c++) {
+    const o = owner[c];
+    if (o < 0) continue;
+    const f = info[o];
+    const ci = c % gw;
+    const cj = (c - ci) / gw;
+    const nbs = [ci > 0 ? c - 1 : -1, ci < gw - 1 ? c + 1 : -1, cj > 0 ? c - gw : -1, cj < gh - 1 ? c + gw : -1];
+    const rn = riverAt.get(c);
+    let edge = false;
+    for (const nb of nbs) {
+      if (nb < 0) continue;
+      if (land[nb] === 0) f.coastal = true;
+      const ob = owner[nb];
+      if (ob >= 0 && ob !== o) {
+        if (nb === c + 1 || nb === c + gw) {
+          const k = Math.min(o, ob) * 4096 + Math.max(o, ob);
+          contact.set(k, (contact.get(k) ?? 0) + 1);
+        }
+        if (rn) {
+          edge = true;
+          bump(info[ob].border, rn);
+        }
       }
     }
-    if (comp.length > best.length) best = comp;
+    if (rn) bump(edge ? f.border : f.through, rn);
+    if (rangeAt[c] >= 0) bump(f.range, rangeAt[c]);
+    if (lake[c] > LAKE_DEPTH) f.lake++;
+    if ((ci + cj) % 2 === 0) bump(f.terr, terrainAt(geo, geo.x0 + ci * geo.step, geo.y0 + cj * geo.step));
   }
-  const keep = new Set(best);
-  const remap = new Map<number, number>();
-  const kept = provinces.filter((p) => keep.has(p.id));
-  kept.forEach((p, i) => remap.set(p.id, i));
-  for (const p of kept) {
-    p.neighbors = p.neighbors.filter((n) => keep.has(n)).map((n) => remap.get(n)!);
-    p.id = remap.get(p.id)!;
+  const top = <K>(m: Map<K, number>, min: number): K | undefined => {
+    let best: K | undefined;
+    let bv = min - 1;
+    for (const [k, v] of m) if (v > bv) {
+      bv = v;
+      best = k;
+    }
+    return best;
+  };
+  for (const p of provinces) p.terrain = top(info[p.id].terr, 1) ?? terrainAt(geo, p.x, p.y);
+  // Neighbours: where their lands touch, then sea lanes to the islands.
+  for (const [k, v] of contact) if (v >= 2) {
+    const a = Math.floor(k / 4096);
+    const b = k % 4096;
+    provinces[a].neighbors.push(b);
+    provinces[b].neighbors.push(a);
+  }
+  const lanes = linkIslands(provinces);
+  const mainland = largestComponent(provinces);
+  const loreOf = new Map<number, Omit<LoreInput, 'seed' | 'id' | 'terrain' | 'lat' | 'resource'>>();
+  for (const p of provinces) {
+    const f = info[p.id];
+    const rangeK = top(f.range, 12);
+    loreOf.set(p.id, {
+      coastal: f.coastal,
+      island: !mainland.has(p.id),
+      borderRiver: top(f.border, 5),
+      river: top(f.through, 5),
+      range: rangeK != null ? rgs[rangeK].name : undefined,
+      lake: f.lake >= 40,
+    });
   }
 
   // Powers: capitals spread far apart.
@@ -305,7 +386,7 @@ export function createEmpire(o: EmpireOptions): EmpireState {
   for (const pw of powers) {
     let bestP: Province | null = null;
     let bestD = -Infinity;
-    for (const p of kept) {
+    for (const p of provinces) {
       if (caps.includes(p) || p.terrain === 'mountain') continue;
       const d = caps.length ? Math.min(...caps.map((c) => dist(c, p))) : -dist(p, { x: MAP_W * (0.1 + 0.8 * rand(rng)), y: MAP_H / 2 } as Province);
       if (d > bestD) {
@@ -322,21 +403,23 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     cap.name = RACES[pw.race].cityNames[0];
     pw.capital = cap.id;
     // A couple of home provinces.
-    const home = cap.neighbors.map((n) => kept[n]).filter((p) => p.owner === NEUTRAL_POWER).slice(0, 2);
+    const home = cap.neighbors.map((n) => provinces[n]).filter((p) => p.owner === NEUTRAL_POWER).slice(0, 2);
     for (const h of home) {
       h.owner = pw.id;
       h.name = RACES[pw.race].cityNames[1 + home.indexOf(h)] ?? h.name;
     }
   }
   const state: EmpireState = {
-    version: 2, seed: o.seed, rng, turn: 1, width: MAP_W, height: MAP_H, provinces: kept, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
-    vault: [], shop: {}, log: [], nextId: 1, winner: null, threat: null,
+    version: 3, seed: o.seed, rng, turn: 1, width: MAP_W, height: MAP_H, provinces, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
+    vault: [], shop: {}, log: [], nextId: 1, winner: null, threat: null, lanes,
   };
-  // Garrisons: independents by distance from the nearest capital, Powers with their own troops.
-  for (const p of kept) {
+  // Garrisons: independents fiercer the farther from any capital, Powers with their own troops.
+  const far = provinces.map((p) => Math.min(...caps.map((c) => dist(c, p)))).sort((a, b) => a - b);
+  const q = (f: number) => far[Math.floor(f * (far.length - 1))];
+  for (const p of provinces) {
     if (p.owner === NEUTRAL_POWER) {
       const d = Math.min(...caps.map((c) => dist(c, p)));
-      p.level = d < 160 ? 1 : d < 280 ? 2 : d < 400 ? 3 : 4;
+      p.level = d < q(0.3) ? 1 : d < q(0.6) ? 2 : d < q(0.85) ? 3 : 4;
       p.garrison = neutralGarrison(rng, p.level);
       if (p.level >= 3 && rand(rng) < 0.5) p.buildings.push('fort');
     } else {
@@ -359,14 +442,19 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     const def = tierUnit(o.race, t);
     state.retinue.push({ id: state.nextId++, def, hp: unitDef(def).hp, xp: 0 });
   }
-  for (const p of kept) if (p.buildings.includes('market')) restock(state, p.id);
+  for (const p of provinces) if (p.buildings.includes('market')) restock(state, p.id);
+  // The gazetteer.
+  for (const p of provinces) {
+    p.desc = provinceLore({ seed: o.seed, id: p.id, terrain: p.terrain, lat: p.y / MAP_H, resource: p.resource, site: p.site, siteName: p.siteName, ...loreOf.get(p.id)! });
+  }
   note(state, `Spring 1899. ${o.name} takes command at ${caps[0].name}.`);
   return state;
 }
 
 function placeSites(state: EmpireState, rng: RngState) {
   const free = shuffle(rng, state.provinces.filter((p) => p.owner === NEUTRAL_POWER));
-  const want: [ProvSite, number][] = [['ruins', Math.max(3, Math.round(state.provinces.length / 9))], ['shrine', 2], ['academy', 2], ['company', 2]];
+  const few = Math.max(2, Math.round(state.provinces.length / 28));
+  const want: [ProvSite, number][] = [['ruins', Math.max(3, Math.round(state.provinces.length / 9))], ['shrine', few], ['academy', few], ['company', few]];
   for (const [kind, n] of want) {
     const names = shuffle(rng, [...PROV_SITES[kind].names]);
     let k = 0;

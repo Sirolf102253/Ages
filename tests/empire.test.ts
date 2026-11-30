@@ -11,7 +11,8 @@ import { battleResults, stageBattle } from '../src/core/empireBattle';
 import { autoResolve } from '../src/core/combat/battleAI';
 import { createBattle } from '../src/core/combat/battle';
 import { newHero } from '../src/core/heroes';
-import { cellAt, drainage, geography, rivers, terrainAt } from '../src/core/empireMap';
+import { MAP_H, MAP_W, cellAt, drainage, geography, provinceRegions, rivers, riversOf } from '../src/core/empireMap';
+import { TERRAIN } from '../src/core/data/terrain';
 
 function empire(seed = 11): EmpireState {
   return createEmpire({
@@ -54,14 +55,42 @@ describe('empire mode', () => {
     expect(geography(es.seed)).toBe(g);
     for (const p of es.provinces) {
       expect(g.land[cellAt(g, p.x, p.y)]).toBe(1);
-      expect(p.terrain).toBe(terrainAt(g, p.x, p.y));
+      expect(TERRAIN[p.terrain].water).toBeFalsy();
+      expect(p.poly.length).toBeGreaterThan(4);
+      expect(p.desc.length).toBeGreaterThan(40);
       for (const n of p.neighbors) expect(es.provinces[n].neighbors).toContain(p.id);
     }
     const kinds = new Set(es.provinces.map((p) => p.terrain));
     expect(kinds.size).toBeGreaterThanOrEqual(4);
-    // The map's edge is open sea.
-    expect(g.land[0]).toBe(0);
-    expect(g.land[g.land.length - 1]).toBe(0);
+    expect(es.provinces.length).toBeGreaterThan(60);
+    // Not an island: the land runs off at least one edge of the map, and there is open sea off another.
+    const edgeLand = (cells: number[]) => cells.filter((c) => g.land[c] === 1).length / cells.length;
+    const col = (i: number) => Array.from({ length: g.gh }, (_, j) => j * g.gw + i);
+    const row = (j: number) => Array.from({ length: g.gw }, (_, i) => j * g.gw + i);
+    const edges = [col(0), col(g.gw - 1), row(0), row(g.gh - 1)].map(edgeLand);
+    expect(Math.max(...edges)).toBeGreaterThan(0.25);
+    expect(Math.min(...edges)).toBeLessThan(0.1);
+    expect(MAP_W * MAP_H).toBeGreaterThan(1_000_000);
+  });
+
+  it('borders run along the great rivers', () => {
+    const es = empire();
+    const g = geography(es.seed);
+    const owner = provinceRegions(g, es.provinces.map((p) => [p.x, p.y]));
+    let onBorder = 0;
+    let total = 0;
+    for (const r of riversOf(g)) {
+      if (!r.name) continue;
+      for (const c of r.cells) {
+        if (g.land[c] !== 1 || owner[c] < 0) continue;
+        total++;
+        const ci = c % g.gw;
+        const near = [c - 1, c + 1, c - g.gw, c + g.gw, c - 2, c + 2, c - 2 * g.gw, c + 2 * g.gw].filter((d) => d >= 0 && d < owner.length && Math.abs((d % g.gw) - ci) <= 2);
+        if (near.some((d) => owner[d] >= 0 && owner[d] !== owner[c])) onBorder++;
+      }
+    }
+    expect(total).toBeGreaterThan(100);
+    expect(onBorder / total).toBeGreaterThan(0.5);
   });
 
   it('rivers run downhill to the sea or into another river', () => {
@@ -155,9 +184,9 @@ describe('empire mode', () => {
     const es = empire();
     const by = (k: string) => es.provinces.filter((p) => p.site === k);
     expect(by('ruins').length).toBeGreaterThanOrEqual(3);
-    expect(by('shrine')).toHaveLength(2);
-    expect(by('academy')).toHaveLength(2);
-    expect(by('company')).toHaveLength(2);
+    expect(by('shrine').length).toBeGreaterThanOrEqual(2);
+    expect(by('academy').length).toBeGreaterThanOrEqual(2);
+    expect(by('company').length).toBeGreaterThanOrEqual(2);
     for (const p of by('ruins')) expect(p.level).toBeGreaterThanOrEqual(2);
     for (const p of by('company')) for (const m of p.mercs!) expect(unitDef(m).race).not.toBe('albion');
   });

@@ -4,13 +4,18 @@
  * province, the province borders and the rivers all follow from them. The
  * fields are pure and deterministic, so the rules and the painted map agree.
  */
-import { hash2 } from './rng';
+import { contours } from 'd3-contour';
+import { hash2, makeRng, shuffle } from './rng';
 import type { TerrainId } from './data/terrain';
 
-export const MAP_W = 1000;
-export const MAP_H = 640;
+export const MAP_W = 1600;
+export const MAP_H = 1000;
 /** Sea drawn around the map's edge. */
 export const MAP_MARGIN = 20;
+/** Standing water deeper than this in a filled hollow makes a lake. */
+export const LAKE_DEPTH = 0.015;
+/** Smallest island (in square map units) that holds a province. */
+export const ISLAND_MIN = 4200;
 /** Grid spacing of the sampled fields, in map units. */
 export const GEO_STEP = 2;
 
@@ -49,16 +54,45 @@ function smooth(e0: number, e1: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
-/** Elevation at a point: above 0 is land. Roughly −0.6 … 1. */
+/**
+ * Which way the mainland lies: the continent runs off the map that way, as
+ * Europe runs on into Asia. An angle in radians (0 = east).
+ */
+export function mainlandAngle(seed: number): number {
+  const dirs = [0, Math.PI / 5, -Math.PI / 5, Math.PI / 2.4, -Math.PI / 2.4, Math.PI];
+  return dirs[Math.floor(hash2(seed, 77, 3) * dirs.length)] + (hash2(seed, 78, 3) - 0.5) * 0.35;
+}
+
+/** How strongly each map edge is held to open sea (0 on the mainland side). */
+export function edgeSea(seed: number): { w: number; e: number; n: number; s: number } {
+  const a = mainlandAngle(seed);
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  const k = (d: number) => (d > 0.45 ? 0 : d > 0 ? 0.5 : 1);
+  return { w: k(-dx), e: k(dx), n: k(-dy), s: k(dy) };
+}
+
+/** Elevation at a point: above 0 is land. Roughly −0.8 … 1. */
 export function elevationAt(seed: number, x: number, y: number): number {
-  // Domain warp bends the coast into bays and peninsulas.
-  const wx = x + (fbm(x + 311, y, seed + 11, 3, 1 / 260) - 0.5) * 190;
-  const wy = y + (fbm(x, y + 173, seed + 12, 3, 1 / 260) - 0.5) * 150;
-  const dx = (wx - MAP_W / 2) / (MAP_W * 0.5);
-  const dy = (wy - MAP_H / 2) / (MAP_H * 0.5);
-  const fall = 1 - Math.sqrt(dx * dx + dy * dy);
-  const n = fbm(x, y, seed, 6, 1 / 210);
-  const base = fall * 0.95 + (n - 0.5) * 1.05 - 0.14;
+  const a = mainlandAngle(seed);
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  // Along the mainland axis: −1 on the far coasts, +1 where the land runs on.
+  const u = ((x - MAP_W / 2) * dx + (y - MAP_H / 2) * dy) / (0.5 * (Math.abs(MAP_W * dx) + Math.abs(MAP_H * dy)));
+  // Domain warp bends the coast into peninsulas, gulfs and capes.
+  const wx = x + (fbm(x + 311, y, seed + 11, 2, 1 / 340) - 0.5) * 330;
+  const wy = y + (fbm(x, y + 173, seed + 12, 2, 1 / 340) - 0.5) * 280;
+  const n = fbm(wx, wy, seed, 6, 1 / 300);
+  let base = 0.1 + 0.42 * u + (n - 0.5) * 1.35;
+  // An inland sea or two, never against the mainland edge.
+  const basin = smooth(0.6, 0.74, fbm(x, y, seed + 31, 2, 1 / 520));
+  base -= basin * 0.6 * (1 - smooth(0.35, 0.85, u));
+  // Open sea along the far edges.
+  const es = edgeSea(seed);
+  const fall = (d: number) => 1 - smooth(10, 110, d);
+  base -= 0.6 * Math.max(es.w * fall(x), es.e * fall(MAP_W - x), es.n * fall(y), es.s * fall(MAP_H - y));
+  // The sea floor keeps its depth.
+  if (base <= 0) return base;
   // Mountain chains: ridged noise along a few belts, raised only inland.
   let rid = 0;
   let amp = 1;
@@ -73,11 +107,14 @@ export function elevationAt(seed: number, x: number, y: number): number {
   }
   rid /= norm;
   const belt = smooth(0.4, 0.62, fbm(x, y, seed + 6, 2, 1 / 430));
-  const inland = smooth(0.02, 0.3, base);
+  const inland = smooth(0.02, 0.25, base);
   const range = Math.pow(rid, 5) * belt * inland;
-  // Broken ground: crags in the ranges, gentle swells elsewhere.
+  // Broken ground: crags in the ranges, rolling uplands and swells elsewhere.
   const crags = (fbm(x, y, seed + 13, 3, 1 / 16) - 0.5) * (0.04 + range * 0.5);
-  return base + range * 0.75 + crags * inland + (fbm(x, y, seed + 9, 3, 1 / 40) - 0.5) * 0.04 * inland;
+  const uplands = (fbm(x, y, seed + 9, 3, 1 / 90) - 0.42) * 0.16 * inland;
+  // The land rises gently from the shore and takes its heights from the
+  // ranges, not from how far inland it lies.
+  return 0.02 + Math.min(base, 0.25) * 0.4 + uplands + range * 0.8 + crags * inland;
 }
 
 /** Moisture at a point, 0 … 1. */
@@ -132,13 +169,11 @@ export function geography(seed: number): Geography {
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
     const x = x0 + i * step;
     const y = y0 + j * step;
-    // Keep a band of open sea at the map's edge.
-    const edge = Math.min(x, y, MAP_W - x, MAP_H - y);
-    elev[j * gw + i] = elevationAt(seed, x, y) - (1 - smooth(10, 60, edge)) * 0.6;
+    elev[j * gw + i] = elevationAt(seed, x, y);
     moist[j * gw + i] = moistureAt(seed, x, y);
   }
-  // Land components: the largest is the continent; small ones stay as islets,
-  // large ones sink (a second continent would have no provinces).
+  // Land components: the continent and islands large enough for provinces
+  // (1), and islets too small for any (2).
   const land = new Uint8Array(n);
   const comp = new Int32Array(n).fill(-1);
   const sizes: number[] = [];
@@ -161,13 +196,10 @@ export function geography(seed: number): Geography {
     }
     sizes.push(size);
   }
-  const main = sizes.indexOf(Math.max(...sizes, 0));
-  const isletMax = 220 / (step * step);
+  const isletMax = ISLAND_MIN / (step * step);
   for (let s = 0; s < n; s++) {
     if (comp[s] < 0) continue;
-    if (comp[s] === main) land[s] = 1;
-    else if (sizes[comp[s]] <= isletMax) land[s] = 2;
-    else elev[s] = -0.02;
+    land[s] = sizes[comp[s]] <= isletMax ? 2 : 1;
   }
   // Distance to land (two-pass chamfer).
   const shore = new Float32Array(n);
@@ -201,7 +233,7 @@ export function geography(seed: number): Geography {
   // of mountains, forests and marshes.
   const le: number[] = [];
   const lm: number[] = [];
-  for (let s = 0; s < n; s += 3) if (land[s] === 1) {
+  for (let s = 0; s < n; s += 5) if (land[s] === 1) {
     le.push(elev[s]);
     lm.push(moist[s]);
   }
@@ -351,15 +383,27 @@ export interface River {
   pts: [number, number][];
   /** Flow at each point, for the width. */
   flow: number[];
+  /** Grid cells along its course. */
+  cells: number[];
+  /** Named rivers (the longest) — e.g. "the Vell"; '' for the rest. */
+  name: string;
 }
+
+/** Flow above which a watercourse counts as a river. */
+export function riverThreshold(g: Geography): number {
+  let landCells = 0;
+  for (let c = 0; c < g.land.length; c += 4) if (g.land[c] === 1) landCells += 4;
+  return Math.max(120, landCells / 90);
+}
+
+const RIVER_NAMES = ['Vell', 'Sarre', 'Ilm', 'Dannow', 'Kessel', 'Liss', 'Thane', 'Morrow', 'Ombre', 'Grise', 'Weir', 'Aske', 'Tamar', 'Oust', 'Vistel', 'Drau', 'Lethe', 'Mosk', 'Ysel', 'Brenn'];
+const RANGE_NAMES = ['the Greywall', 'the Iron Teeth', 'the Hollow Hills', 'the Wyrmspine', 'the Karst', 'the Saltpeaks', 'the Wolf Fells', 'the Black Tors', 'the Crown of Thorns', 'the Witch Mountains', 'the Long Barrow', 'the Hag’s Back'];
 
 /** The larger watercourses, source first; tributaries end where they join. */
 export function rivers(g: Geography): River[] {
   const { down, acc } = drainage(g);
   const { gw, land } = g;
-  let landCells = 0;
-  for (let c = 0; c < land.length; c++) if (land[c] === 1) landCells++;
-  const T = Math.max(120, landCells / 70);
+  const T = riverThreshold(g);
   const isRiver = (c: number) => land[c] === 1 && acc[c] >= T;
   const fed = new Uint8Array(land.length);
   for (let c = 0; c < land.length; c++) if (isRiver(c) && down[c] >= 0) fed[down[c]] = 1;
@@ -397,7 +441,389 @@ export function rivers(g: Geography): River[] {
       pts = chaikin(pts);
       flow = chaikinFlow(flow);
     }
-    out.push({ pts, flow });
+    out.push({ pts, flow, cells: path, name: '' });
+  }
+  // The longest are named.
+  const names = shuffle(makeRng(g.seed ^ 0x2f17), [...RIVER_NAMES]);
+  [...out].sort((a, b) => b.cells.length - a.cells.length).slice(0, 9).forEach((r, i) => (r.name = `the ${names[i % names.length]}`));
+  return out;
+}
+
+const riverCache = new WeakMap<Geography, River[]>();
+const greatCache = new WeakMap<Geography, Uint8Array>();
+/** Cells on or within `reach` cells of a great (named) river. */
+export function nearGreatRiver(g: Geography): Uint8Array {
+  let m = greatCache.get(g);
+  if (m) return m;
+  m = new Uint8Array(g.elev.length);
+  const reach = 3;
+  for (const r of riversOf(g)) if (r.name) for (const c of r.cells) {
+    const ci = c % g.gw;
+    const cj = (c - ci) / g.gw;
+    for (let dj = -reach; dj <= reach; dj++) for (let di = -reach; di <= reach; di++) {
+      const i = ci + di;
+      const j = cj + dj;
+      if (i >= 0 && j >= 0 && i < g.gw && j < g.gh) m[j * g.gw + i] = 1;
+    }
+  }
+  greatCache.set(g, m);
+  return m;
+}
+
+/** Rivers of a continent, cached. */
+export function riversOf(g: Geography): River[] {
+  let r = riverCache.get(g);
+  if (!r) riverCache.set(g, (r = rivers(g)));
+  return r;
+}
+
+export interface Range {
+  name: string;
+  x: number;
+  y: number;
+  /** Direction of the range's long axis, radians. */
+  angle: number;
+  /** Half-length along the axis, map units. */
+  length: number;
+  cells: number[];
+}
+
+const rangeCache = new WeakMap<Geography, Range[]>();
+/** The great mountain ranges, named. */
+export function ranges(g: Geography): Range[] {
+  const hit = rangeCache.get(g);
+  if (hit) return hit;
+  const { gw, gh, elev, land } = g;
+  const seen = new Uint8Array(elev.length);
+  const comps: number[][] = [];
+  const floor = g.hillsAt * 0.5 + g.mountainsAt * 0.5;
+  for (let s0 = 0; s0 < elev.length; s0++) {
+    if (seen[s0] || land[s0] !== 1 || elev[s0] < g.mountainsAt) continue;
+    const comp: number[] = [];
+    const q = [s0];
+    seen[s0] = 1;
+    while (q.length) {
+      const c = q.pop()!;
+      comp.push(c);
+      const ci = c % gw;
+      const cj = (c - ci) / gw;
+      for (const d of [ci > 0 ? c - 1 : -1, ci < gw - 1 ? c + 1 : -1, cj > 0 ? c - gw : -1, cj < gh - 1 ? c + gw : -1]) {
+        if (d >= 0 && !seen[d] && land[d] === 1 && elev[d] >= floor) {
+          seen[d] = 1;
+          q.push(d);
+        }
+      }
+    }
+    if (comp.length * g.step * g.step >= 3000) comps.push(comp);
+  }
+  comps.sort((a, b) => b.length - a.length);
+  const names = shuffle(makeRng(g.seed ^ 0x6a1d), [...RANGE_NAMES]);
+  const out = comps.slice(0, 7).map((cells, i): Range => {
+    let sx = 0;
+    let sy = 0;
+    for (const c of cells) {
+      sx += c % gw;
+      sy += Math.floor(c / gw);
+    }
+    const mx = sx / cells.length;
+    const my = sy / cells.length;
+    let xx = 0;
+    let yy = 0;
+    let xy = 0;
+    for (const c of cells) {
+      const dx = (c % gw) - mx;
+      const dy = Math.floor(c / gw) - my;
+      xx += dx * dx;
+      yy += dy * dy;
+      xy += dx * dy;
+    }
+    let angle = 0.5 * Math.atan2(2 * xy, xx - yy);
+    if (angle > Math.PI / 2) angle -= Math.PI;
+    if (angle < -Math.PI / 2) angle += Math.PI;
+    const ev = (xx + yy) / 2 + Math.sqrt(((xx - yy) / 2) ** 2 + xy * xy);
+    return { name: names[i % names.length], x: g.x0 + mx * g.step, y: g.y0 + my * g.step, angle, length: Math.sqrt(ev / cells.length) * 2 * g.step, cells };
+  });
+  rangeCache.set(g, out);
+  return out;
+}
+
+// ───────────────────────── provinces ─────────────────────────
+
+/**
+ * Province lands, grown outward from each seat over the country: crossing a
+ * river or climbing into the mountains costs dear, so borders come to rest
+ * along rivers and crests, as real ones do. Returns the province of every
+ * land cell (−1 for land no seat can reach, and for the sea).
+ */
+export function provinceRegions(g: Geography, seats: [number, number][]): Int32Array {
+  const { gw, gh, land, elev } = g;
+  const n = gw * gh;
+  const { acc } = drainage(g);
+  const T = riverThreshold(g);
+  // 1: a stream; 2: one of the great named rivers, which nearly always make a border.
+  const river = new Uint8Array(n);
+  for (let c = 0; c < n; c++) if (land[c] === 1 && acc[c] >= T) river[c] = 1;
+  for (const r of riversOf(g)) if (r.name) for (const c of r.cells) if (land[c] === 1) river[c] = 2;
+  const dist = new Float64Array(n).fill(Infinity);
+  const owner = new Int32Array(n).fill(-1);
+  // A binary heap of (cost, cell).
+  const hk: number[] = [];
+  const hc: number[] = [];
+  const push = (k: number, c: number) => {
+    let i = hk.length;
+    hk.push(k);
+    hc.push(c);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (hk[p] <= k) break;
+      hk[i] = hk[p];
+      hc[i] = hc[p];
+      i = p;
+    }
+    hk[i] = k;
+    hc[i] = c;
+  };
+  const pop = (): number => {
+    const top = hc[0];
+    const lk = hk.pop()!;
+    const lc = hc.pop()!;
+    if (hk.length) {
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        if (l >= hk.length) break;
+        const r = l + 1;
+        const m = r < hk.length && hk[r] < hk[l] ? r : l;
+        if (hk[m] >= lk) break;
+        hk[i] = hk[m];
+        hc[i] = hc[m];
+        i = m;
+      }
+      hk[i] = lk;
+      hc[i] = lc;
+    }
+    return top;
+  };
+  seats.forEach(([x, y], i) => {
+    const c = cellAt(g, x, y);
+    dist[c] = 0;
+    owner[c] = i;
+    push(0, c);
+  });
+  const span = Math.max(0.01, g.peaksAt - g.hillsAt);
+  // Rough country: borders wander as old ones do, rather than run straight.
+  const rough = new Float32Array(n);
+  for (let c = 0; c < n; c++) if (land[c] === 1) rough[c] = 0.55 + 0.9 * fbm(g.x0 + (c % gw) * g.step, g.y0 + Math.floor(c / gw) * g.step, g.seed + 71, 3, 1 / 45);
+  const DIRS = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [1, 1, Math.SQRT2]];
+  while (hk.length) {
+    const d0 = hk[0];
+    const c = pop();
+    if (d0 > dist[c]) continue;
+    const ci = c % gw;
+    const cj = (c - ci) / gw;
+    for (const [di, dj, len] of DIRS) {
+      const ni = ci + di;
+      const nj = cj + dj;
+      if (ni < 0 || nj < 0 || ni >= gw || nj >= gh) continue;
+      const nb = nj * gw + ni;
+      if (land[nb] !== 1) continue;
+      // No slipping diagonally between two cells of water, or across a river.
+      if (len > 1) {
+        const p1 = cj * gw + ni;
+        const p2 = nj * gw + ci;
+        if (land[p1] !== 1 || land[p2] !== 1 || river[p1] || river[p2]) continue;
+      }
+      const high = Math.min(1.5, Math.max(0, (elev[nb] - g.hillsAt) / span));
+      const climb = Math.max(0, elev[nb] - elev[c]) * 40;
+      const ford = river[nb] === 2 ? (river[c] === 2 ? 4 : 400) : river[nb] === 1 ? (river[c] ? 3 : 25) : 0;
+      const cost = len * (rough[nb] + high * 5) + climb + ford;
+      const nd = d0 + cost;
+      if (nd < dist[nb]) {
+        dist[nb] = nd;
+        owner[nb] = owner[c];
+        push(nd, nb);
+      }
+    }
+  }
+  return owner;
+}
+
+/**
+ * The outline of each province (its largest piece), reaching a little out to
+ * sea so that the coast, drawn separately, trims it exactly.
+ */
+export function regionOutlines(g: Geography, owner: Int32Array, count: number): [number, number][][] {
+  const { gw, gh, land } = g;
+  // Reach out over the shallows.
+  let ext = owner;
+  for (let k = 0; k < 4; k++) {
+    const next = ext.slice();
+    for (let c = 0; c < ext.length; c++) {
+      if (ext[c] >= 0 || land[c] === 1) continue;
+      const ci = c % gw;
+      const cj = (c - ci) / gw;
+      for (const nb of [ci > 0 ? c - 1 : -1, ci < gw - 1 ? c + 1 : -1, cj > 0 ? c - gw : -1, cj < gh - 1 ? c + gw : -1]) {
+        if (nb >= 0 && ext[nb] >= 0) {
+          next[c] = ext[nb];
+          break;
+        }
+      }
+    }
+    ext = next;
+  }
+  const box = Array.from({ length: count }, () => [Infinity, Infinity, -Infinity, -Infinity]);
+  for (let c = 0; c < ext.length; c++) {
+    const r = ext[c];
+    if (r < 0) continue;
+    const i = c % gw;
+    const j = (c - i) / gw;
+    const b = box[r];
+    if (i < b[0]) b[0] = i;
+    if (j < b[1]) b[1] = j;
+    if (i > b[2]) b[2] = i;
+    if (j > b[3]) b[3] = j;
+  }
+  return box.map(([i0, j0, i1, j1], r) => {
+    if (!isFinite(i0)) return [];
+    const w = i1 - i0 + 3;
+    const h = j1 - j0 + 3;
+    const vals = new Array<number>(w * h).fill(0);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const gi = i0 - 1 + i;
+      const gj = j0 - 1 + j;
+      if (gi >= 0 && gj >= 0 && gi < gw && gj < gh && ext[gj * gw + gi] === r) vals[j * w + i] = 1;
+    }
+    const mp = contours().size([w, h]).thresholds([0.5])(vals)[0].coordinates as number[][][][];
+    let best: number[][] = [];
+    let bestA = -1;
+    for (const poly of mp) {
+      const a = Math.abs(ringArea(poly[0]));
+      if (a > bestA) {
+        bestA = a;
+        best = poly[0];
+      }
+    }
+    const ring = best.map(([x, y]): [number, number] => [g.x0 + (i0 - 1 + x - 0.5) * g.step, g.y0 + (j0 - 1 + y - 0.5) * g.step]);
+    // A closed ring: simplify the two halves either side of its farthest point.
+    let k = 0;
+    let far = -1;
+    for (let i = 1; i < ring.length; i++) {
+      const d = (ring[i][0] - ring[0][0]) ** 2 + (ring[i][1] - ring[0][1]) ** 2;
+      if (d > far) {
+        far = d;
+        k = i;
+      }
+    }
+    const simple = [...simplify(ring.slice(0, k + 1), 0.8), ...simplify(ring.slice(k), 0.8).slice(1)];
+    return simple.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10] as [number, number]);
+  });
+}
+
+function ringArea(ring: number[][]): number {
+  let a = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
+  return a / 2;
+}
+
+/** Douglas–Peucker. */
+function simplify(pts: [number, number][], tol: number): [number, number][] {
+  if (pts.length < 4) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const [ax, ay] = pts[a];
+    const [bx, by] = pts[b];
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    let md = 0;
+    let mi = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs((bx - ax) * (ay - pts[i][1]) - (ax - pts[i][0]) * (by - ay)) / len;
+      if (d > md) {
+        md = d;
+        mi = i;
+      }
+    }
+    if (md > tol && mi > 0) {
+      keep[mi] = 1;
+      stack.push([a, mi], [mi, b]);
+    }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+export interface BorderLine {
+  a: number;
+  b: number;
+  pts: [number, number][];
+}
+
+/** Every stretch of border between two provinces' lands, as smoothed lines. */
+export function borderLines(g: Geography, owner: Int32Array): BorderLine[] {
+  const { gw, gh } = g;
+  // Segments on the corner lattice: corner (i, j) lies below and right of cell (i, j).
+  const W1 = gw + 1;
+  const segs: { a: number; b: number; v0: number; v1: number }[] = [];
+  const corner = (i: number, j: number) => (j + 1) * W1 + (i + 1);
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    const c = j * gw + i;
+    const o = owner[c];
+    if (o < 0) continue;
+    if (i < gw - 1) {
+      const r = owner[c + 1];
+      if (r >= 0 && r !== o) segs.push({ a: Math.min(o, r), b: Math.max(o, r), v0: corner(i, j - 1), v1: corner(i, j) });
+    }
+    if (j < gh - 1) {
+      const d = owner[c + gw];
+      if (d >= 0 && d !== o) segs.push({ a: Math.min(o, d), b: Math.max(o, d), v0: corner(i - 1, j), v1: corner(i, j) });
+    }
+  }
+  const groups = new Map<number, typeof segs>();
+  for (const sg of segs) {
+    const k = sg.a * 4096 + sg.b;
+    let arr = groups.get(k);
+    if (!arr) groups.set(k, (arr = []));
+    arr.push(sg);
+  }
+  const at = (v: number): [number, number] => {
+    const i = (v % W1) - 1;
+    const j = Math.floor(v / W1) - 1;
+    return [g.x0 + (i + 0.5) * g.step, g.y0 + (j + 0.5) * g.step];
+  };
+  const out: BorderLine[] = [];
+  for (const arr of groups.values()) {
+    const byV = new Map<number, number[]>();
+    arr.forEach((sg, idx) => {
+      for (const v of [sg.v0, sg.v1]) {
+        let l = byV.get(v);
+        if (!l) byV.set(v, (l = []));
+        l.push(idx);
+      }
+    });
+    const used = new Uint8Array(arr.length);
+    const walk = (start: number) => {
+      const vs = [start];
+      let v = start;
+      for (;;) {
+        const next = (byV.get(v) ?? []).find((idx) => !used[idx]);
+        if (next == null) break;
+        used[next] = 1;
+        v = arr[next].v0 === v ? arr[next].v1 : arr[next].v0;
+        vs.push(v);
+      }
+      return vs;
+    };
+    const starts = [...byV.entries()].filter(([, l]) => l.length !== 2).map(([v]) => v);
+    for (const v of [...starts, ...byV.keys()]) {
+      while ((byV.get(v) ?? []).some((idx) => !used[idx])) {
+        const vs = walk(v);
+        if (vs.length < 2) break;
+        let pts = vs.map(at);
+        for (let r = 0; r < 3; r++) pts = chaikin(pts);
+        out.push({ a: arr[0].a, b: arr[0].b, pts: pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10] as [number, number]) });
+      }
+    }
   }
   return out;
 }

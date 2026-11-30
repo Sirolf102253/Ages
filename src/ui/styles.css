@@ -382,7 +382,7 @@ input:focus, select:focus { border-color: var(--line-strong); }
 /* Empire mode */
 .empire { position: absolute; inset: 0; pointer-events: auto; background: radial-gradient(circle at 50% 45%, #1c1914, #08070a 80%); }
 .emp-map { position: absolute; left: 10px; right: 390px; top: 62px; bottom: 170px; display: flex; align-items: center; justify-content: center; }
-.emp-map svg { width: 100%; height: 100%; }
+.emp-map svg { width: 100%; height: 100%; display: block; }
 .emp-survey { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: italic 22px 'IM Fell English', Georgia, serif; color: #e8dcc0; letter-spacing: 1px; text-shadow: 0 2px 6px #000; pointer-events: none; }
 .emp-veil { position: fixed; inset: 0; z-index: 200; background: rgba(8, 6, 4, 0.6); }
 .emp-map .prov { cursor: pointer; fill: transparent; transition: fill 0.15s; }
@@ -403,6 +403,13 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .emp-ruler { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-left: 2px solid #b02a1c; background: rgba(176, 42, 28, 0.08); }
 .emp-ruler img { width: 34px; height: 44px; object-fit: cover; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.5); }
 .tag.merc { margin-left: 6px; font-size: 10px; padding: 0 5px; background: rgba(176, 120, 42, 0.25); }
+.atlas-river { font: italic 8.5px 'IM Fell English', Georgia, serif; fill: #2a5563; letter-spacing: 1.5px; paint-order: stroke; stroke: rgba(220, 214, 190, 0.55); stroke-width: 2px; }
+.atlas-range { font-family: 'IM Fell English SC', Georgia, serif; fill: #4a3626; letter-spacing: 5px; opacity: 0.72; paint-order: stroke; stroke: rgba(236, 224, 192, 0.5); stroke-width: 2.5px; }
+.emp-desc { font: italic 13px/1.5 'IM Fell English', Georgia, serif; color: #d8ccb0; padding: 2px 0 4px; }
+.emp-zoom { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 4px; z-index: 2; }
+.emp-zoom .btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
+.emp-map { cursor: grab; }
+.emp-map.panning { cursor: grabbing; }
 .atlas-sea { font-family: 'IM Fell English', Georgia, serif; font-style: italic; fill: #23393e; opacity: 0.75; letter-spacing: 3px; }
 .atlas-realm { font: 19px 'IM Fell English SC', Georgia, serif; letter-spacing: 7px; opacity: 0.5; }
 .atlas-cart-a { font: italic 11px 'IM Fell English', Georgia, serif; fill: #2b2116; }

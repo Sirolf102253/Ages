@@ -54,7 +54,7 @@ export function loadEmpire(): EmpireState | null {
     const v = localStorage.getItem(SAVE_KEY);
     const es = v ? (JSON.parse(v) as EmpireState) : null;
     // Empires drawn before the atlas map had a different geography.
-    return es && es.version === 2 ? es : null;
+    return es && es.version === 3 ? es : null;
   } catch {
     return null;
   }
@@ -101,6 +101,7 @@ export class EmpireScreen {
       this.render();
     });
     this.mapBox.appendChild(this.svg);
+    this.bindPanZoom();
     // Painting the map takes a moment: show the rest first.
     const survey = h('div', { class: 'emp-survey' }, 'Surveying the continent\u2026');
     this.mapBox.appendChild(survey);
@@ -108,6 +109,7 @@ export class EmpireScreen {
       this.mapReady = true;
       this.renderMap();
       survey.remove();
+      this.focus(es.provinces[es.at], 1.9);
     }, 20));
     this.root.append(this.mapBox, this.top, this.side, this.bottom, this.logEl);
     host.appendChild(this.root);
@@ -118,7 +120,100 @@ export class EmpireScreen {
 
   dispose() {
     this.engine.idle = false;
+    window.removeEventListener('resize', this.onResize);
     this.root.remove();
+  }
+
+  // ───────────────────────── the view ─────────────────────────
+
+  /** The part of the sheet in view (map units). */
+  private view = { x: SHEET.x, y: SHEET.y, w: SHEET.w, h: SHEET.h };
+  /** A drag has just panned the map: swallow the click that ends it. */
+  private dragged = false;
+
+  private boxAspect(): number {
+    const r = this.mapBox.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? r.width / r.height : SHEET.w / SHEET.h;
+  }
+
+  /** The whole sheet, fitted to the box. */
+  private fullView() {
+    const a = this.boxAspect();
+    return SHEET.w / SHEET.h > a ? { w: SHEET.w, h: SHEET.w / a } : { w: SHEET.h * a, h: SHEET.h };
+  }
+
+  private setView(cx: number, cy: number, w: number) {
+    const full = this.fullView();
+    const a = this.boxAspect();
+    w = Math.max(full.w / 3.2, Math.min(full.w, w));
+    const h = w / a;
+    // Keep the sheet in view.
+    const x = w >= SHEET.w ? SHEET.x + (SHEET.w - w) / 2 : Math.max(SHEET.x, Math.min(SHEET.x + SHEET.w - w, cx - w / 2));
+    const y = h >= SHEET.h ? SHEET.y + (SHEET.h - h) / 2 : Math.max(SHEET.y, Math.min(SHEET.y + SHEET.h - h, cy - h / 2));
+    this.view = { x, y, w, h };
+    this.svg.setAttribute('viewBox', `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+  }
+
+  /** Centre the view on a province, zoomed in `zoom` times over the whole map. */
+  private focus(p: Province, zoom = 0) {
+    const w = zoom ? this.fullView().w / zoom : this.view.w;
+    this.setView(p.x, p.y, w);
+  }
+
+  private zoomBy(f: number, fx = 0.5, fy = 0.5) {
+    const v = this.view;
+    const px = v.x + fx * v.w;
+    const py = v.y + fy * v.h;
+    const nw = Math.max(this.fullView().w / 3.2, Math.min(this.fullView().w, v.w / f));
+    const nh = nw / this.boxAspect();
+    this.setView(px - fx * nw + nw / 2, py - fy * nh + nh / 2, nw);
+  }
+
+  private onResize = () => this.setView(this.view.x + this.view.w / 2, this.view.y + this.view.h / 2, this.view.w);
+
+  private bindPanZoom() {
+    const box = this.mapBox;
+    box.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = box.getBoundingClientRect();
+      this.zoomBy(e.deltaY < 0 ? 1.18 : 1 / 1.18, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    }, { passive: false });
+    let drag: { x: number; y: number; moved: boolean } | null = null;
+    box.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.button !== 1) return;
+      drag = { x: e.clientX, y: e.clientY, moved: false };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!drag || !(e.buttons & 5)) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        box.classList.add('panning');
+        this.hideTip();
+      }
+      const r = box.getBoundingClientRect();
+      const k = this.view.w / r.width;
+      this.setView(this.view.x + this.view.w / 2 - dx * k, this.view.y + this.view.h / 2 - dy * k, this.view.w);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+    });
+    window.addEventListener('pointerup', () => {
+      if (drag?.moved) {
+        this.dragged = true;
+        setTimeout(() => (this.dragged = false), 0);
+      }
+      drag = null;
+      box.classList.remove('panning');
+    });
+    window.addEventListener('resize', this.onResize);
+    const zoom = h('div', { class: 'emp-zoom' },
+      h('button', { class: 'btn', title: 'Zoom in', onclick: () => this.zoomBy(1.4) }, '+'),
+      h('button', { class: 'btn', title: 'Zoom out', onclick: () => this.zoomBy(1 / 1.4) }, '−'),
+      h('button', { class: 'btn', title: 'The whole continent', onclick: () => this.setView(SHEET.x + SHEET.w / 2, SHEET.y + SHEET.h / 2, Infinity) }, '⤢'),
+      h('button', { class: 'btn', title: 'To your hero', onclick: () => this.focus(this.es.provinces[this.es.at], 1.9) }, '⌖'));
+    box.appendChild(zoom);
   }
 
   // ───────────────────────── rendering ─────────────────────────
@@ -153,11 +248,13 @@ export class EmpireScreen {
     for (const p of es.provinces) {
       const poly = s('polygon', { points: p.poly.map((pt) => pt.join(',')).join(' '), class: `prov${inv.has(p.id) ? ' inv' : ''}${mar.has(p.id) ? ' mar' : ''}` });
       poly.addEventListener('click', () => {
+        if (this.dragged) return;
         this.selected = p.id;
         audio.click();
         this.render();
       });
       poly.addEventListener('dblclick', () => {
+        if (this.dragged) return;
         if (inv.has(p.id)) void this.invade(p.id);
         else if (mar.has(p.id)) this.march(p.id);
       });
@@ -244,7 +341,8 @@ export class EmpireScreen {
     const ruler = rh && rh.at === p.id ? `<br><b class="bad">${es.powers[p.owner].name}</b> is here in person (${HERO_CLASSES[rh.data.cls].name}, level ${rh.data.level}).` : '';
     const site = p.site ? `<br><b>${p.siteName}</b> (${PROV_SITES[p.site].name}${p.siteDone && p.site !== 'company' ? ', spent' : ''}): ${PROV_SITES[p.site].desc}` : '';
     const comm = es.commission?.prov === p.id ? `<br><b class="warn">Commission:</b> take it by ${seasonName(es.commission.by)} for ${es.commission.gold} gold and ${itemDef(es.commission.item).name}.` : '';
-    return `<div class="tt-title">${p.name}${p.capital ? ' ★' : ''}</div>${owner} · ${TERRAIN[p.terrain].name}<br>+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season${p.resource ? `<br>${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}` : ''}${site}<br>Garrison: ${p.garrison.length ? p.garrison.length + ' units' : 'none'} · strength ${Math.round(provinceDefence(p))}${p.buildings.length ? `<br>${p.buildings.map((b) => PROV_BUILDINGS[b].name).join(', ')}` : ''}${ruler}${comm}`;
+    const first = p.desc ? `<div class="muted" style="font-style:italic;max-width:300px">${p.desc.split('. ')[0].replace(/\.$/, '')}.</div>` : '';
+    return `<div class="tt-title">${p.name}${p.capital ? ' ★' : ''}</div>${first}${owner} · ${TERRAIN[p.terrain].name}<br>+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season${p.resource ? `<br>${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}` : ''}${site}<br>Garrison: ${p.garrison.length ? p.garrison.length + ' units' : 'none'} · strength ${Math.round(provinceDefence(p))}${p.buildings.length ? `<br>${p.buildings.map((b) => PROV_BUILDINGS[b].name).join(', ')}` : ''}${ruler}${comm}`;
   }
 
   private renderTop() {
@@ -284,6 +382,7 @@ export class EmpireScreen {
       h('div', { class: 'emp-prov-head' }, h('span', { class: 'title' }, p.name), p.capital ? h('span', { class: 'tag' }, '★ Capital') : null),
       h('div', { class: 'muted' }, `${owner ? owner.name : 'Independent'} · ${TERRAIN[p.terrain].name}${p.owner === NEUTRAL_POWER ? ` · danger ${['', 'I', 'II', 'III', 'IV'][p.level]}` : ''}`),
     );
+    if (p.desc) this.side.appendChild(h('div', { class: 'emp-desc' }, p.desc));
     const inc = provinceIncome(p);
     this.side.appendChild(h('div', null, `+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season`));
     if (p.resource) this.side.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, `${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}`));

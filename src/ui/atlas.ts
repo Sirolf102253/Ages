@@ -7,7 +7,7 @@
  * their colour like a hand-coloured map, provinces divided by dotted lines.
  */
 import { contours } from 'd3-contour';
-import { MAP_H, MAP_MARGIN, MAP_W, drainage, fbm, geography, rivers, type Geography } from '../core/empireMap';
+import { LAKE_DEPTH, MAP_H, MAP_MARGIN, MAP_W, borderLines, drainage, fbm, geography, provinceRegions, ranges, riversOf, type BorderLine, type Geography } from '../core/empireMap';
 import { hash2 } from '../core/rng';
 import type { EmpireState, Province } from '../core/empire';
 import { RACES } from '../core/data/races';
@@ -33,6 +33,8 @@ interface AtlasArt {
   relief: { d: string; o: number }[];
   rivers: { d: string; w: number }[];
   lakes: string;
+  riverNames: { d: string; name: string }[];
+  rangeNames: { x: number; y: number; angle: number; name: string; size: number }[];
   seaNames: { x: number; y: number; text: string; size: number }[];
   peaks: { x: number; y: number; s: number }[];
   corners: { x: number; y: number }[];
@@ -65,7 +67,16 @@ export function atlasArt(seed: number): AtlasArt {
     o: 0.16 + i * 0.03,
   }));
   const rv: { d: string; w: number }[] = [];
-  for (const r of rivers(g)) {
+  const riverNames: AtlasArt['riverNames'] = [];
+  for (const r of riversOf(g)) {
+    // Named along the middle of its course, reading left to right.
+    if (r.name && r.pts.length > 20) {
+      let mid = r.pts.slice(Math.floor(r.pts.length * 0.3), Math.ceil(r.pts.length * 0.7));
+      let len = 0;
+      for (let i = 1; i < mid.length; i++) len += Math.hypot(mid[i][0] - mid[i - 1][0], mid[i][1] - mid[i - 1][1]);
+      if (mid[0][0] > mid[mid.length - 1][0]) mid = [...mid].reverse();
+      if (len > r.name.length * 6) riverNames.push({ d: 'M' + mid.map(([x, y]) => `${x.toFixed(1)},${(y - 2.5).toFixed(1)}`).join('L'), name: r.name.replace(/^the /, '') });
+    }
     // Wider downstream: draw it in reaches of rising width.
     const n = r.pts.length;
     const reach = 6;
@@ -93,7 +104,13 @@ export function atlasArt(seed: number): AtlasArt {
   }
   // Lakes where the land holds water.
   const { lake } = drainage(g);
-  const lakes = pathOf(toMap((contour.thresholds([0.012])(Array.from(lake))[0].coordinates as number[][][][]).filter((poly) => ringArea(poly[0]) * g.step * g.step > 140)));
+  const lakes = pathOf(toMap((contour.thresholds([LAKE_DEPTH])(Array.from(lake))[0].coordinates as number[][][][]).filter((poly) => ringArea(poly[0]) * g.step * g.step > 140)));
+  // The great ranges, lettered along their length.
+  const rangeNames = ranges(g).filter((r) => r.length > 30).map((r) => {
+    let deg = (r.angle * 180) / Math.PI;
+    deg = Math.max(-55, Math.min(55, deg));
+    return { x: r.x, y: r.y, angle: deg, name: r.name.replace(/^the /, 'The ').toUpperCase(), size: Math.min(13, 8 + r.length / 25) };
+  });
   // Corners for the cartouche and the compass, by how much sea they hold.
   const corners = [
     { x: 6, y: 8 }, { x: MAP_W - 6, y: 8 }, { x: 6, y: MAP_H - 8 }, { x: MAP_W - 6, y: MAP_H - 8 },
@@ -124,7 +141,7 @@ export function atlasArt(seed: number): AtlasArt {
     if (seaNames.some((s) => Math.hypot(s.x - c.x, s.y - c.y) < 260)) continue;
     seaNames.push({ x: c.x, y: c.y + 3, text: SEA_NAMES[(seed + seaNames.length * 3) % SEA_NAMES.length], size: Math.min(15, 9 + c.d / 6) });
   }
-  const art: AtlasArt = { land, sea, coast, waterLines, relief, rivers: rv, lakes, seaNames, peaks, corners };
+  const art: AtlasArt = { land, sea, coast, waterLines, relief, rivers: rv, lakes, riverNames, rangeNames, seaNames, peaks, corners };
   if (artCache.size > 3) artCache.delete(artCache.keys().next().value!);
   artCache.set(seed, art);
   return art;
@@ -170,7 +187,7 @@ function mixTo(c: RGB, d: RGB, t: number) {
 
 /** Paint the land and the sea as two images (data URLs). */
 function paint(g: Geography): [string, string] {
-  const K = 1.5;
+  const K = 1.35;
   const W = Math.round(SHEET.w * K);
   const H = Math.round(SHEET.h * K);
   // Hill-shading on the grid: light from the north-west.
@@ -314,6 +331,21 @@ export function atlasBase(seed: number, title: string): SVGGElement {
   pk.appendChild(svgEl('path', { d: line.join(''), fill: 'none', stroke: INK, 'stroke-width': 0.6, 'stroke-linejoin': 'round' }));
   g.appendChild(pk);
   g.appendChild(svgEl('path', { d: art.coast, fill: 'none', stroke: INK, 'stroke-width': 1.1, 'fill-rule': 'evenodd', opacity: 0.85 }));
+  // River and mountain names.
+  art.riverNames.forEach((r, i) => {
+    const id = `atlas-river-${seed}-${i}`;
+    defs.appendChild(svgEl('path', { id, d: r.d }));
+    const t = svgEl('text', { class: 'atlas-river' });
+    const tp = svgEl('textPath', { href: `#${id}`, startOffset: '50%', 'text-anchor': 'middle' });
+    tp.textContent = r.name;
+    t.appendChild(tp);
+    g.appendChild(t);
+  });
+  for (const r of art.rangeNames) {
+    const t = svgEl('text', { x: 0, y: 0, class: 'atlas-range', 'font-size': r.size, 'text-anchor': 'middle', transform: `translate(${r.x.toFixed(1)},${r.y.toFixed(1)}) rotate(${r.angle.toFixed(1)})` });
+    t.textContent = r.name;
+    g.appendChild(t);
+  }
   for (const sname of art.seaNames) {
     const t = svgEl('text', { x: sname.x, y: sname.y, class: 'atlas-sea', 'font-size': sname.size, 'text-anchor': 'middle' });
     t.textContent = sname.text;
@@ -388,29 +420,22 @@ function frame(): SVGGElement {
 
 // ───────────────────────── politics ─────────────────────────
 
-const edgeCache = new WeakMap<Province[], Map<string, { a: number; b: number; x1: number; y1: number; x2: number; y2: number }>>();
+const bordersCache = new Map<string, BorderLine[]>();
 
-/** Shared borders between neighbouring provinces. */
-function provinceEdges(ps: Province[]) {
-  let m = edgeCache.get(ps);
-  if (m) return m;
-  m = new Map();
-  for (const p of ps) {
-    const poly = p.poly;
-    for (let i = 0; i < poly.length - 1; i++) {
-      const [x1, y1] = poly[i];
-      const [x2, y2] = poly[i + 1];
-      if (x1 === x2 && y1 === y2) continue;
-      const fwd = x1 < x2 || (x1 === x2 && y1 < y2);
-      const key = fwd ? `${x1},${y1},${x2},${y2}` : `${x2},${y2},${x1},${y1}`;
-      const e = m.get(key);
-      if (e) e.b = p.id;
-      else m.set(key, { a: p.id, b: -1, x1, y1, x2, y2 });
-    }
+/** The borders of an Empire map's provinces (they follow the land, so are worked out once). */
+function bordersOf(es: EmpireState): BorderLine[] {
+  const key = `${es.seed}:${es.provinces.length}`;
+  let lines = bordersCache.get(key);
+  if (!lines) {
+    const g = geography(es.seed);
+    lines = borderLines(g, provinceRegions(g, es.provinces.map((p) => [p.x, p.y])));
+    if (bordersCache.size > 3) bordersCache.delete(bordersCache.keys().next().value!);
+    bordersCache.set(key, lines);
   }
-  edgeCache.set(ps, m);
-  return m;
+  return lines;
 }
+
+const line = (pts: [number, number][]) => 'M' + pts.map(([x, y]) => `${x},${y}`).join('L');
 
 const REALM: Record<string, string> = {
   albion: 'ALBION', electorate: 'THE ELECTORATE', tsardom: 'THE TSARDOM', agartha: 'AGARTHA', khem: 'KHEM', wisdom: 'THE STARRY WISDOM',
@@ -424,7 +449,7 @@ export function atlasPolitics(es: EmpireState): SVGGElement {
   const g = svgEl('g', { 'clip-path': 'url(#atlas-land)', 'pointer-events': 'none' });
   const defs = svgEl('defs');
   g.appendChild(defs);
-  const edges = [...provinceEdges(es.provinces).values()].filter((e) => e.b >= 0);
+  const edges = bordersOf(es);
   const owner = (id: number) => es.provinces[id].owner;
   for (const pw of es.powers) {
     const mine = es.provinces.filter((p) => p.owner === pw.id);
@@ -435,14 +460,14 @@ export function atlasPolitics(es: EmpireState): SVGGElement {
     const col = hexCol(pw.color);
     const realm = svgEl('g', { 'clip-path': `url(#realm-${pw.id})` });
     realm.appendChild(svgEl('rect', { x: SHEET.x, y: SHEET.y, width: SHEET.w, height: SHEET.h, fill: col, opacity: 0.17 }));
-    const rim = edges.filter((e) => (owner(e.a) === pw.id) !== (owner(e.b) === pw.id)).map((e) => `M${e.x1},${e.y1}L${e.x2},${e.y2}`).join('');
+    const rim = edges.filter((e) => (owner(e.a) === pw.id) !== (owner(e.b) === pw.id)).map((e) => line(e.pts)).join('');
     realm.appendChild(svgEl('path', { d: rim + art.coast, fill: 'none', stroke: col, 'stroke-width': 9, opacity: 0.5, 'stroke-linejoin': 'round' }));
     g.appendChild(realm);
   }
   // Province borders: dotted within a realm, dash-dot between realms.
   const inner: string[] = [];
   const outer: string[] = [];
-  for (const e of edges) (owner(e.a) === owner(e.b) ? inner : outer).push(`M${e.x1},${e.y1}L${e.x2},${e.y2}`);
+  for (const e of edges) (owner(e.a) === owner(e.b) ? inner : outer).push(line(e.pts));
   g.appendChild(svgEl('path', { d: inner.join(''), fill: 'none', stroke: INK, 'stroke-width': 0.8, 'stroke-dasharray': '1.2 2.2', opacity: 0.75, 'stroke-linecap': 'round' }));
   g.appendChild(svgEl('path', { d: outer.join(''), fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-dasharray': '7 2.5 1.5 2.5', opacity: 0.85 }));
   // Roads between neighbouring towns; railways where both ends have a depot.
@@ -493,7 +518,21 @@ export function atlasPolitics(es: EmpireState): SVGGElement {
     names.appendChild(t);
   }
   g.appendChild(names);
-  return g;
+  // Packet-boat lanes across the water.
+  const wrap = svgEl('g', { 'pointer-events': 'none' });
+  const lanes: string[] = [];
+  for (const [a, b] of es.lanes ?? []) {
+    const p = es.provinces[a];
+    const q = es.provinces[b];
+    const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const bend = 0.18 * len;
+    const cx = (p.x + q.x) / 2 - ((q.y - p.y) / len) * bend;
+    const cy = (p.y + q.y) / 2 + ((q.x - p.x) / len) * bend;
+    lanes.push(`M${p.x},${p.y}Q${cx.toFixed(1)},${cy.toFixed(1)} ${q.x},${q.y}`);
+  }
+  if (lanes.length) wrap.appendChild(svgEl('path', { d: lanes.join(''), fill: 'none', stroke: '#1f3a44', 'stroke-width': 1.1, 'stroke-dasharray': '5 4', opacity: 0.75 }));
+  wrap.appendChild(g);
+  return wrap;
 }
 
 function darken(c: number): number {
