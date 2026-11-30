@@ -576,13 +576,13 @@ export function empireSetup(opts: EmpireSetupOptions): void {
       primary: true,
       onClick: () => {
         const others = RACE_IDS.filter((r) => r !== cfg.race).sort(() => Math.random() - 0.5).slice(0, cfg.rivals);
-        const names = ['Margrave von Ketteler', 'Grand Duchess Irina', 'Neferkara', 'The Hierophant', 'The Vril-Ya'];
+        const names: Record<RaceId, string> = { albion: 'Lord Ashcombe', electorate: 'Margrave von Ketteler', tsardom: 'Grand Duchess Irina', agartha: 'The Vril-Ya Archon', khem: 'Neferkara', wisdom: 'The Hierophant' };
         const veil = h('div', { class: 'emp-veil' }, h('div', { class: 'emp-survey' }, 'Surveying the continent\u2026'));
         document.body.appendChild(veil);
         requestAnimationFrame(() => setTimeout(() => {
           const es = createEmpire({
             seed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: PLAYER_COLORS[0], hero: cfg.hero,
-            rivals: others.map((r, i) => ({ race: r, name: names[i], color: PLAYER_COLORS[i + 1] })),
+            rivals: others.map((r, i) => ({ race: r, name: names[r], color: PLAYER_COLORS[i + 1] })),
           });
           saveEmpire(es);
           veil.remove();
