@@ -15,6 +15,7 @@ import { trackCount } from '../audio/music';
 import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
 import { hallModal, heroCreator, heroPortrait, heroSummary } from './heroes';
+import { campaignsModal } from './campaign';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 
 export interface MenuHooks {
@@ -341,7 +342,8 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
     latest
       ? h('button', { class: 'btn primary', onclick: () => { const st = loadGame(latest.slot); if (st) hooks.load(st); } }, icon(I.next), `Continue — ${latest.name}`)
       : null,
-    h('button', { class: `btn ${latest ? '' : 'primary'}`, onclick: () => newGameScreen(hooks) }, icon(I.star), 'New Game'),
+    h('button', { class: `btn ${latest ? '' : 'primary'}`, onclick: () => campaignsModal(hooks) }, icon(I.flag), 'Campaign'),
+    h('button', { class: 'btn', onclick: () => newGameScreen(hooks) }, icon(I.star), 'New Game'),
     h('button', { class: 'btn', onclick: () => loadModal((s) => hooks.load(s)) }, icon(I.book), 'Load Game'),
     h('button', { class: 'btn', onclick: () => hallModal({ race: 'albion' }) }, icon(I.star), 'Hall of Heroes'),
     h('button', { class: 'btn', onclick: () => settingsModal(hooks) }, icon(I.menu), 'Settings'),

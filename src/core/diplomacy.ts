@@ -12,6 +12,7 @@
 import { RACES, raceRelation } from './data/races';
 import { hasAbility, unitDef, unitPower } from './data/units';
 import { rand } from './rng';
+import { rules } from './campaign';
 import { heroStats } from './heroes';
 import { atWar, gridOf, pushEvent, relKey } from './state';
 import type { GameState, Player } from './types';
@@ -183,7 +184,7 @@ export function aiWouldMakePeace(state: GameState, ai: Player, other: Player, go
 
 /** AI diplomacy for one turn: declare wars, sue for peace, demand tribute. */
 export function aiDiplomacy(state: GameState, p: Player): void {
-  if (!p.ai || !p.alive || !state.diplomacy) return;
+  if (!p.ai || !p.alive || !state.diplomacy || !rules(state).diplomacy) return;
   p.ai.gifts = p.ai.gifts ?? {};
   for (const k of Object.keys(p.ai.gifts)) {
     const v = p.ai.gifts[Number(k)] * 0.93;
@@ -233,6 +234,7 @@ export function aiDiplomacy(state: GameState, p: Player): void {
 export type DiploResult = { ok: true; text: string } | { ok: false; reason: string };
 
 export function proposePeace(state: GameState, from: number, to: number, gold = 0): DiploResult {
+  if (!rules(state).diplomacy) return { ok: false, reason: 'There is no talking to them: this is war.' };
   const a = state.players[from];
   const b = state.players[to];
   if (!atWar(state, from, to)) return { ok: false, reason: 'You are not at war.' };
@@ -260,6 +262,7 @@ export function sendGift(state: GameState, from: number, to: number, gold: numbe
 }
 
 export function declareWarAction(state: GameState, from: number, to: number): DiploResult {
+  if (!rules(state).diplomacy) return { ok: false, reason: 'Already at war.' };
   if (atWar(state, from, to)) return { ok: false, reason: 'Already at war.' };
   if (!hasMet(state, from, to)) return { ok: false, reason: 'You have not met them.' };
   declareWar(state, from, to);

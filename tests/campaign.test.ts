@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { CAMPAIGNS } from '../src/core/data/campaigns';
+import { createGame } from '../src/core/mapgen';
+import { chapterGame } from '../src/game/campaigns';
+import { validateState } from '../src/core/validate';
+import { checkObjectives, rules } from '../src/core/campaign';
+import { researchProblem } from '../src/core/actions';
+import { buildingProblem, transferCity, unitProblem } from '../src/core/cities';
+import { UNITS } from '../src/core/data/units';
+import { citiesOf } from '../src/core/state';
+import { endTurn } from '../src/core/turn';
+import { runAITurn } from '../src/core/ai/strategic';
+import { newHero } from '../src/core/heroes';
+
+describe('campaigns', () => {
+  for (const camp of CAMPAIGNS) {
+    for (const ch of camp.chapters) {
+      it(`${camp.name}: ${ch.title} builds a sound opening`, () => {
+        const s = createGame(chapterGame(camp.id, ch, null));
+        expect(validateState(s)).toEqual([]);
+        const human = s.players.findIndex((p) => !p.isAI);
+        expect(human).toBe(ch.players.findIndex((p) => p.human));
+        expect(s.campaign?.chapter).toBe(ch.id);
+        const r = rules(s);
+        if (!r.otherWorlds) expect(s.seams).toHaveLength(0);
+        if (!r.greatWork) expect(Object.values(s.sites).some((x) => x.kind === 'keystone')).toBe(false);
+        if (!r.spells) {
+          expect(s.players.every((p) => p.knownSpells.length === 0)).toBe(true);
+          expect(researchProblem(s, human, 'restorative_aether')).toMatch(/not yet known/);
+        }
+        if (!r.diplomacy) expect(Object.values(s.diplomacy).every((x) => x.stance === 'war')).toBe(true);
+        for (const op of ch.setup) {
+          if (op.op === 'cities') expect(citiesOf(s, op.player).length).toBeGreaterThanOrEqual(1 + Math.min(op.count, 1));
+        }
+      });
+    }
+  }
+
+  it('the first chapter allows only the first rank of troops, and no fleets or rails', () => {
+    const ch = CAMPAIGNS[0].chapters[0];
+    const s = createGame(chapterGame('iron_century', ch, null));
+    const city = citiesOf(s, 0)[0];
+    const r = rules(s);
+    expect(unitProblem(city, UNITS.albion_lancers, r)).toMatch(/chapter/);
+    expect(buildingProblem({ ...city, coastal: true }, 'navalyard', r)).toMatch(/chapter/);
+    expect(buildingProblem(city, 'station', r)).toMatch(/chapter/);
+  });
+
+  it('taking the towns wins the chapter; running out of time loses it', () => {
+    const ch = CAMPAIGNS[0].chapters[0];
+    const s = createGame(chapterGame('iron_century', ch, newHero('Major Test', 'aic11', 'officer')));
+    expect(s.units[s.players[0].ascendantId!].hero?.name).toBe('Major Test');
+    expect(s.players[0].name).toBe('Major Test');
+    checkObjectives(s, 0);
+    expect(s.winner).toBeNull();
+    const theirs = s.campaign!.startCities[1].slice(0, 2);
+    for (const id of theirs) transferCity(s, s.cities[id], 0);
+    checkObjectives(s, 0);
+    expect(s.campaign!.done).toEqual([true]);
+    expect(s.winner).toBe(0);
+    expect(s.victory).toBe('chapter');
+
+    const s2 = createGame(chapterGame('iron_century', ch, null));
+    s2.turn = ch.deadline! + 1;
+    checkObjectives(s2, 0);
+    expect(s2.winner).toBe(1);
+  });
+
+  it('a chapter plays out under the AI without breaking', () => {
+    const ch = CAMPAIGNS[0].chapters[1];
+    const s = createGame(chapterGame('iron_century', ch, null));
+    for (const p of s.players) p.isAI = true;
+    for (const p of s.players) p.ai ??= { roles: {}, targets: {}, aggression: 0.8 };
+    let errs: string[] = [];
+    while (s.turn <= 30 && s.winner == null) {
+      runAITurn(s, s.currentPlayer);
+      const e = validateState(s);
+      if (e.length && !errs.length) errs = e.slice(0, 4);
+      endTurn(s);
+    }
+    expect(errs).toEqual([]);
+    expect(s.seams).toHaveLength(0);
+  }, 60000);
+});

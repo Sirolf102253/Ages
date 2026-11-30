@@ -14,7 +14,7 @@ export const ATTR_INFO: Record<Attr, { name: string; short: string; desc: string
   str: { name: 'Strength', short: 'STR', desc: '+2 HP per point above 10; +1 melee strike for every 3 above 10.' },
   dex: { name: 'Dexterity', short: 'DEX', desc: '+1 attack and ranged attack for every 3 above 10; +1 defence for every 4.' },
   int: { name: 'Intellect', short: 'INT', desc: '+2 casting skill per point above 10 (for a Luminary); +1 resistance for every 3 above 10.' },
-  cha: { name: 'Charisma', short: 'CHA', desc: 'At 14, allies within 2 hexes fight at +1 attack; at 18, +1 defence too. −2% cost to recruit per point above 10.' },
+  cha: { name: 'Charisma', short: 'CHA', desc: 'At 14, allies within 2 hexes fight at +1 attack; at 18, +1 defence too. +2 attitude with every Power per point above 10.' },
 };
 
 export const BASE_ATTR = 10;

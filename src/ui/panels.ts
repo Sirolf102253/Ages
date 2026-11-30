@@ -11,6 +11,7 @@ import { estimateOdds } from '../core/combat/battleAI';
 import { cityWallLevel, isBesieged, STARVE_AFTER, wallsStanding } from '../core/siege';
 import { LEVEL_NAMES, armyAt, armyMoves, atPeace, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitMaxMoves, unitName } from '../core/state';
 import { heroSheet, portraitUrl } from './heroes';
+import { rules } from '../core/campaign';
 import type { Unit } from '../core/types';
 import type { Controller } from '../game/controller';
 import { portrait } from '../render/portraits';
@@ -234,7 +235,7 @@ export class CityPanel {
     body.appendChild(tabs);
     const opts = h('div', { class: 'options' });
     if (this.tab === 'units') {
-      for (const { def, problem } of cityUnitOptions(city)) {
+      for (const { def, problem } of cityUnitOptions(city, rules(this.c.state))) {
         const o = h(
           'div',
           { class: `opt ${problem ? 'disabled' : ''}`, onclick: () => !problem && c.enqueue(city.id, { kind: 'unit', id: def.id }) },
@@ -245,7 +246,7 @@ export class CityPanel {
         opts.appendChild(o);
       }
     } else {
-      const avail = new Set(availableBuildings(city).map((b) => b.id));
+      const avail = new Set(availableBuildings(city, rules(this.c.state)).map((b) => b.id));
       for (const b of Object.values(BUILDINGS)) {
         if (city.buildings.includes(b.id)) continue;
         if (city.buildings.some((x) => BUILDINGS[x].replaces === b.id)) continue;

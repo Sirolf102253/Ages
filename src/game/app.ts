@@ -21,6 +21,9 @@ import { audio } from '../audio/audio';
 import { diplomacyModal, proposalsModal } from '../ui/diplomacy';
 import { heroSheet } from '../ui/heroes';
 import { recordProgress } from './hall';
+import { completeChapter } from './campaigns';
+import { campaignDef } from '../core/data/campaigns';
+import { campaignScreen } from '../ui/campaign';
 
 function storedQuality(): Quality | null {
   try {
@@ -246,7 +249,10 @@ export class App {
       },
     };
     c.start();
-    if (state.turn === 1 && state.currentPlayer === c.human && !c.me.researching) {
+    if (state.campaign && state.turn === 1) {
+      const ch = campaignDef(state.campaign.campaign)?.chapters.find((x) => x.id === state.campaign!.chapter);
+      setTimeout(() => hud.banner(ch ? `${ch.title} \u2014 ${ch.date}` : `${c.me.name}`), 300);
+    } else if (state.turn === 1 && state.currentPlayer === c.human && !c.me.researching) {
       setTimeout(() => {
         hud.banner(`${c.me.name}, ${c.me.title}`);
         this.welcome(c);
@@ -289,6 +295,10 @@ export class App {
   private gameOver(state: GameState, human: number) {
     // The Luminary returns to the Hall of Heroes with what they gained.
     recordProgress(state, human, true);
+    if (state.campaign) {
+      this.chapterOver(state, human);
+      return;
+    }
     const won = state.winner === human;
     const work = state.victory === 'greatwork';
     const winner = state.winner != null ? state.players[state.winner] : null;
@@ -309,6 +319,31 @@ export class App {
       { label: 'Main menu', primary: true, onClick: () => this.showMenu() },
       { label: 'Keep watching' },
     ], { width: '480px' });
+  }
+
+  /** The end of a campaign chapter: its debrief, and on to the next. */
+  private chapterOver(state: GameState, human: number) {
+    const cs = state.campaign!;
+    const camp = campaignDef(cs.campaign);
+    const ch = camp?.chapters.find((x) => x.id === cs.chapter);
+    const won = state.winner === human;
+    if (won) completeChapter(cs.campaign, cs.chapter);
+    const next = camp && ch ? camp.chapters[camp.chapters.indexOf(ch) + 1] : undefined;
+    const body = h('div', { class: 'col', style: { gap: '10px' } },
+      h('div', { class: 'title', style: { fontSize: '26px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? `${ch?.title ?? 'The chapter'}: won` : `${ch?.title ?? 'The chapter'}: lost`),
+      h('div', { style: { lineHeight: '1.55' } }, won ? ch?.victory ?? '' : ch?.defeat ?? ''),
+      won && next ? h('div', { class: 'muted' }, `Next: ${next.title} (${next.date}).`) : null,
+      won && !next ? h('div', { class: 'muted' }, 'The campaign is complete.') : null,
+      h('div', { class: 'muted' }, 'Your hero returns to the Hall of Heroes with everything they gained.'),
+    );
+    const back = () => {
+      this.showMenu();
+      setTimeout(() => campaignScreen(this.hooks, cs.campaign), 50);
+    };
+    openModal(won ? 'Victory' : 'Defeat', body, [
+      { label: won ? (next ? 'On to the next chapter' : 'Back to the campaign') : 'Back to the campaign', primary: true, onClick: back },
+      { label: 'Keep watching' },
+    ], { width: '540px' });
   }
 
   // ───────────────────────── input ─────────────────────────

@@ -7,6 +7,7 @@ import { TERRAIN, type PlaneId, type TerrainId } from './data/terrain';
 import { MinHeap } from './movement';
 import { gridOf, pushEvent } from './state';
 import type { City, GameState } from './types';
+import { rules } from './campaign';
 
 export const RAIL_REACH = 10;
 
@@ -55,6 +56,7 @@ export function railRoute(state: GameState, plane: PlaneId, from: number, to: nu
 
 /** Lay any missing track between a player's station cities. Returns hexes laid. */
 export function layRails(state: GameState, pid: number): number {
+  if (!rules(state).rails) return 0;
   const grid = gridOf(state);
   const stations = Object.values(state.cities).filter((c) => c.owner === pid && c.buildings.includes('station'));
   let laid = 0;

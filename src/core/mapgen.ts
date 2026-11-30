@@ -19,6 +19,7 @@ import { placeKeystones } from './greatwork';
 import { playerCastingSkill } from './economy';
 import { DEFAULT_REPUTATION, initDiplomacy } from './diplomacy';
 import { heroForUnit } from './heroGen';
+import { ALL_RULES, applySetup, startCampaignState, type ChapterRules, type Objective, type SetupOp } from './campaign';
 import type { HeroData } from './heroes';
 
 export interface PlayerSetup {
@@ -37,6 +38,15 @@ export interface NewGameOptions {
   height?: number;
   difficulty?: 0 | 1 | 2;
   players: PlayerSetup[];
+  /** A campaign chapter: its rules, opening adjustments and objectives. */
+  chapter?: {
+    campaign: string;
+    chapter: string;
+    rules: ChapterRules;
+    setup: SetupOp[];
+    objectives: Objective[];
+    deadline?: number;
+  };
 }
 
 /** Regimental colours: steel blue, oxblood, tarnished brass, rifle green, mourning violet, verdigris. */
@@ -532,8 +542,9 @@ export function createGame(opts: NewGameOptions): GameState {
 
   const capitals = placeCapitals(state, rng);
 
+  const r = opts.chapter?.rules ?? ALL_RULES;
   // Anchored Rifts near each capital so every faction can reach another world.
-  capitals.forEach((cap) => {
+  if (r.otherWorlds) capitals.forEach((cap) => {
     const other: PlaneId = cap.plane === 0 ? 1 : 0;
     placeSeam(state, rng, cap.plane, other, true, capitals, cap, [4, 7]) ?? placeSeam(state, rng, cap.plane, other, true, capitals, cap, [4, 12]);
     if (cap.plane === 0) placeSeam(state, rng, 0, 2, true, capitals, cap, [6, 10]);
@@ -543,7 +554,7 @@ export function createGame(opts: NewGameOptions): GameState {
     [0, 1, true], [0, 2, true], [1, 2, true],
     [0, 1, false], [0, 1, false], [0, 2, false], [0, 2, false], [0, 2, false], [1, 2, false], [1, 2, false],
   ];
-  for (const [a, b, anch] of extra) {
+  for (const [a, b, anch] of r.otherWorlds ? extra : []) {
     const reps = anch ? 1 : Math.max(1, Math.round(scale));
     for (let k = 0; k < reps; k++) placeSeam(state, rng, a, b, anch, capitals);
   }
@@ -581,7 +592,16 @@ export function createGame(opts: NewGameOptions): GameState {
   });
 
   // One Arcanum Keystone per world, far from everyone.
-  placeKeystones(state, rng, (plane, tile, level) => spawnGuards(state, plane, tile, level));
+  if (r.greatWork) placeKeystones(state, rng, (plane, tile, level) => spawnGuards(state, plane, tile, level));
+  if (!r.spells) for (const p of state.players) p.knownSpells = [];
+  // Without diplomacy every Power is at war with every other, and knows it.
+  if (!r.diplomacy) for (const rel of Object.values(state.diplomacy)) Object.assign(rel, { stance: 'war', met: true });
+  if (opts.chapter) {
+    const ch = opts.chapter;
+    applySetup(state, ch.setup);
+    // The opening position is the baseline for "take N cities".
+    startCampaignState(state, { campaign: ch.campaign, chapter: ch.chapter, rules: ch.rules, objectives: ch.objectives, deadline: ch.deadline });
+  }
 
   // Each Luminary knows the lands around their capital.
   const g = gridOf(state);

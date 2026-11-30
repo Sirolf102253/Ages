@@ -10,6 +10,7 @@ import type { GameState } from './types';
 import { MAX_STACK } from './types';
 import { heroForUnit } from './heroGen';
 import { unitMaxHp } from './state';
+import { rules } from './campaign';
 
 /** Chance per turn that a Luminary with a capital receives an offer. */
 export const OFFER_CHANCE = 0.12;
@@ -35,6 +36,7 @@ export function companionCost(state: GameState, pid: number): number {
 export function rollCompanionOffer(state: GameState, pid: number): void {
   const p = state.players[pid];
   p.companionOffer = null;
+  if (!rules(state).companions) return;
   if (state.turn < 3 || p.capitalId == null || companionsOf(state, pid) >= MAX_COMPANIONS) return;
   // Only those who could actually reach the capital (a submarine needs a coast).
   const avail = availableCompanions(state).filter((c) => spawnTile(state, pid, c) >= 0);

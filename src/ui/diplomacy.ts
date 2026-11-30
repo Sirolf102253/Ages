@@ -9,6 +9,7 @@ import { portrait } from '../render/portraits';
 import { clear, h, hex, tip } from './dom';
 import { confirmModal, openModal } from './modals';
 import { heroPortrait } from './heroes';
+import { rules } from '../core/campaign';
 
 function strengthWord(mine: number, theirs: number): { text: string; cls: string } {
   const r = theirs / Math.max(1, mine);
@@ -39,6 +40,10 @@ function leaderImg(c: Controller, pid: number, size = 84): HTMLElement {
 }
 
 export function diplomacyModal(c: Controller): void {
+  if (!rules(c.state).diplomacy) {
+    openModal('The Foreign Office', h('div', null, 'The ambassadors have been recalled. In this chapter there is only war.'), [{ label: 'Close' }], { width: '480px' });
+    return;
+  }
   const body = h('div', { class: 'diplo' });
   const status = h('div', { class: 'diplo-status muted' }, ' ');
   const say = (r: DiploResult) => {

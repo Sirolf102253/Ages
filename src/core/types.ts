@@ -1,5 +1,6 @@
 import type { Proposal, Relation } from './diplomacy';
 import type { HeroData } from './heroes';
+import type { CampaignState } from './campaign';
 import type { RngState } from './rng';
 import type { PlaneId, TerrainId } from './data/terrain';
 import type { RaceId } from './data/races';
@@ -200,7 +201,9 @@ export interface GameState {
   events: GameEvent[];
   winner: number | null;
   /** How the game was won, once it is. */
-  victory?: 'conquest' | 'greatwork';
+  victory?: 'conquest' | 'greatwork' | 'chapter';
+  /** A campaign chapter: its rules, objectives and progress. */
+  campaign?: CampaignState;
   /** Companions already taken into anyone's service (each is unique). */
   companionsHired: string[];
   /** Relations between each pair of players, keyed "a|b" with a < b. */

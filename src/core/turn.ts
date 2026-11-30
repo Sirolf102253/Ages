@@ -22,6 +22,7 @@ import { rollCompanionOffer } from './companions';
 import { advanceGreatWork } from './greatwork';
 import { diplomacyRound } from './diplomacy';
 import { updateSieges } from './siege';
+import { checkObjectives } from './campaign';
 
 function completeItem(state: GameState, city: City, p: Player): boolean {
   const item = city.queue[0];
@@ -258,6 +259,10 @@ export function endTurn(state: GameState): void {
   }
   state.currentPlayer = next;
   beginPlayerTurn(state, next);
+  if (state.campaign) {
+    const human = state.players.find((p) => !p.isAI);
+    if (human) checkObjectives(state, human.id);
+  }
 }
 
 export function currentPlayer(state: GameState): Player {

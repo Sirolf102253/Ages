@@ -6,6 +6,7 @@ import { pick } from './rng';
 import { allCities, cityAt, gridOf, newId, pushEvent, seamAt, siteAt } from './state';
 import type { City, GameState, QueueItem } from './types';
 import { NEUTRAL } from './types';
+import { ALL_RULES, type ChapterRules } from './campaign';
 
 export const MIN_CITY_DISTANCE = 4;
 
@@ -16,9 +17,11 @@ export function hasBuilding(city: City, id: string): boolean {
   return false;
 }
 
-export function buildingProblem(city: City, id: string): string | null {
+export function buildingProblem(city: City, id: string, r: ChapterRules = ALL_RULES): string | null {
   const b = BUILDINGS[id];
   if (!b) return 'Unknown building';
+  if (id === 'navalyard' && !r.navy) return 'Not yet in this chapter';
+  if (id === 'station' && !r.rails) return 'Not yet in this chapter';
   if (hasBuilding(city, id)) return 'Already built';
   if (city.queue.some((q) => q.kind === 'building' && q.id === id)) return 'Already queued';
   for (const r of b.requires) if (!hasBuilding(city, r) && !city.queue.some((q) => q.kind === 'building' && q.id === r)) return `Requires ${BUILDINGS[r].name}`;
@@ -27,20 +30,22 @@ export function buildingProblem(city: City, id: string): string | null {
   return null;
 }
 
-export function availableBuildings(city: City): BuildingDef[] {
-  return BUILDING_ORDER.map((id) => BUILDINGS[id]).filter((b) => buildingProblem(city, b.id) === null);
+export function availableBuildings(city: City, r: ChapterRules = ALL_RULES): BuildingDef[] {
+  return BUILDING_ORDER.map((id) => BUILDINGS[id]).filter((b) => buildingProblem(city, b.id, r) === null);
 }
 
-export function unitProblem(city: City, def: UnitDef): string | null {
+export function unitProblem(city: City, def: UnitDef, r: ChapterRules = ALL_RULES): string | null {
+  if (def.tier > r.maxTier) return 'Not yet in this chapter';
+  if (def.race === 'navy' && !r.navy) return 'Not yet in this chapter';
   for (const r of def.requires) if (!hasBuilding(city, r)) return `Requires ${BUILDINGS[r].name}`;
   if (def.abilities.includes('settler') && city.pop < 2) return 'Requires 2k population';
   return null;
 }
 
-export function cityUnitOptions(city: City): { def: UnitDef; problem: string | null }[] {
+export function cityUnitOptions(city: City, r: ChapterRules = ALL_RULES): { def: UnitDef; problem: string | null }[] {
   return buildableUnits(city.race)
-    .filter((def) => def.race !== 'navy' || city.coastal)
-    .map((def) => ({ def, problem: unitProblem(city, def) }));
+    .filter((def) => def.race !== 'navy' || (city.coastal && r.navy))
+    .map((def) => ({ def, problem: unitProblem(city, def, r) }));
 }
 
 export function itemCost(item: QueueItem): number {

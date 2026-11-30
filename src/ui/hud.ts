@@ -11,6 +11,8 @@ import type { Controller } from '../game/controller';
 import { h, hex, icon, signed, tip, clear } from './dom';
 import { I } from './icons';
 import { heroesNeedAttention } from './heroes';
+import { campaignDef } from '../core/data/campaigns';
+import { rules } from '../core/campaign';
 
 const PLANE_SWATCH: Record<PlaneId, string> = {
   0: 'radial-gradient(circle at 35% 30%, #c8d8a0, #4f7a3a 55%, #2a4a5a)',
@@ -30,6 +32,7 @@ export class Hud {
   private status = h('div', { class: 'ai-status panel', style: { display: 'none' } });
   private work = h('div', { class: 'work-strip', style: { display: 'none' } });
   private bannerHost = h('div');
+  private objectives = h('div', { class: 'objectives panel', style: { display: 'none' } });
   onMenu: () => void = () => {};
   onResearch: () => void = () => {};
   onSpellbook: () => void = () => {};
@@ -38,7 +41,7 @@ export class Hud {
   private heroBtn = h('button', { class: 'btn icon', title: 'Heroes (H)', onclick: () => this.onHeroes() }, icon(I.star));
 
   constructor(private c: Controller, host: HTMLElement) {
-    this.root = h('div', { class: 'hud' }, this.top, this.work, this.planes, this.mini, this.end, this.notes, this.corner, this.status, this.bannerHost);
+    this.root = h('div', { class: 'hud' }, this.top, this.work, this.objectives, this.planes, this.mini, this.end, this.notes, this.corner, this.status, this.bannerHost);
     host.appendChild(this.root);
     this.mini.appendChild(this.miniCanvas);
     this.miniCanvas.addEventListener('mousedown', (e) => this.miniClick(e));
@@ -58,10 +61,26 @@ export class Hud {
     // A glowing dot when heroes have points to spend or relics wait in the strongroom.
     this.heroBtn.querySelector('.dot-badge')?.remove();
     if (heroesNeedAttention(this.c)) this.heroBtn.appendChild(h('span', { class: 'dot-badge' }));
+    this.renderObjectives();
     this.renderTop();
     this.renderPlanes();
     this.renderEnd();
     this.renderMinimap();
+  }
+
+  /** A campaign chapter's orders, ticked off as they are achieved. */
+  private renderObjectives() {
+    const cs = this.c.state.campaign;
+    clear(this.objectives);
+    this.objectives.style.display = cs ? '' : 'none';
+    if (!cs) return;
+    const ch = campaignDef(cs.campaign)?.chapters.find((x) => x.id === cs.chapter);
+    this.objectives.append(h('div', { class: 'obj-title' }, ch?.title ?? 'Orders'));
+    cs.objectives.forEach((o, i) => this.objectives.appendChild(h('div', { class: `obj ${cs.done[i] ? 'done' : ''}` }, h('span', null, cs.done[i] ? '\u2714' : '\u25cb'), h('span', null, o.text))));
+    if (cs.deadline) {
+      const left = cs.deadline - this.c.state.turn;
+      this.objectives.appendChild(h('div', { class: left <= 5 ? 'warn' : 'muted', style: { marginTop: '4px' } }, `${left} season${left === 1 ? '' : 's'} remain`));
+    }
   }
 
   private renderTop() {
@@ -94,7 +113,11 @@ export class Hud {
     tip(turn, `<div class="tt-title">${turnDate(c.state.turn)}</div>Turn ${c.state.turn}. Each turn is one season.`);
     const tide = h('div', { class: 'res' }, icon(I.seam, 'ic mana'), h('span', { class: turnsToTide <= 2 ? 'warn' : 'muted' }, `Conjunction in ${turnsToTide}`));
     tip(tide, `<div class="tt-title">Aetheric Conjunction</div>Every ${TIDE_INTERVAL} seasons the heavens align: wandering Rifts close and new ones tear open elsewhere. Closing Rifts burn red.`);
-    this.top.append(gold, h('div', { class: 'sep' }), mana, castingEl, h('div', { class: 'sep' }), research, h('div', { class: 'sep' }), turn, tide);
+    const rl = rules(c.state);
+    // A chapter without the Arcana or the other worlds leaves them off the bar.
+    if (rl.spells) this.top.append(gold, h('div', { class: 'sep' }), mana, castingEl, h('div', { class: 'sep' }), research, h('div', { class: 'sep' }), turn);
+    else this.top.append(gold, h('div', { class: 'sep' }), turn);
+    if (rl.otherWorlds) this.top.append(tide);
     // Anyone performing the Great Work is shown to everyone.
     const workers = c.state.players.filter((pl) => pl.alive && pl.greatWork >= 0);
     clear(this.work);
@@ -110,7 +133,11 @@ export class Hud {
   private renderPlanes() {
     const c = this.c;
     clear(this.planes);
+    // A chapter without Rifts is fought in one world only.
+    const onlyHome = !rules(c.state).otherWorlds;
+    const homePlane = c.me.capitalId != null ? c.state.cities[c.me.capitalId]?.plane : c.view.current;
     for (const pl of PLANE_IDS) {
+      if (onlyHome && pl !== homePlane) continue;
       const def = PLANES[pl];
       const armies = armiesOf(c.state, c.human).filter((a) => a.plane === pl).length;
       const cities = citiesOf(c.state, c.human).filter((x) => x.plane === pl).length;

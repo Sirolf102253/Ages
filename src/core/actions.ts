@@ -16,6 +16,7 @@ import type { Army, GameState, QueueItem } from './types';
 import { MAX_STACK } from './types';
 import { updateVision } from './vision';
 import { beginGreatWork, keystonesHeld } from './greatwork';
+import { rules } from './campaign';
 
 export type ActionResult<T = unknown> = { ok: true; value?: T } | { ok: false; reason: string };
 
@@ -272,8 +273,8 @@ export function foundCity(state: GameState, armyId: number): ActionResult<number
 export function queueProblem(state: GameState, cityId: number, item: QueueItem): string | null {
   const city = state.cities[cityId];
   if (!city) return 'No such city';
-  if (item.kind === 'building') return buildingProblem(city, item.id);
-  return unitProblem(city, unitDef(item.id));
+  if (item.kind === 'building') return buildingProblem(city, item.id, rules(state));
+  return unitProblem(city, unitDef(item.id), rules(state));
 }
 
 export function enqueue(state: GameState, pid: number, cityId: number, item: QueueItem, front = false): ActionResult {
@@ -322,6 +323,7 @@ export function researchProblem(state: GameState, pid: number, spellId: string):
   const p = state.players[pid];
   const s = SPELLS[spellId];
   if (!s) return 'Unknown spell';
+  if (!rules(state).spells) return 'The Arcana are not yet known in this chapter';
   if (p.knownSpells.includes(spellId)) return 'Already known';
   if (s.thread !== UNIVERSAL_THREAD && p.threads[s.thread] < threadRequirement(s.tier)) return `Requires ${threadRequirement(s.tier)} points in ${THREAD_INFO[s.thread].name}`;
   if (s.thread !== UNIVERSAL_THREAD && p.threads[s.thread] === 0) return `You have no aptitude for ${THREAD_INFO[s.thread].name}`;
@@ -360,6 +362,7 @@ export function strategicCastProblem(state: GameState, pid: number, spellId: str
   const p = state.players[pid];
   const s = SPELLS[spellId];
   if (!s || s.kind !== 'strategic') return 'Not a strategic spell';
+  if (!rules(state).spells) return 'The Arcana are not yet known in this chapter';
   if (!p.knownSpells.includes(spellId)) return 'Spell not known';
   if (p.ascendantId == null) return 'Your Luminary is unbound';
   if (p.mana < s.mana) return 'Not enough aether';

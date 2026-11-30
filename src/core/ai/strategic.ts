@@ -18,6 +18,7 @@ import { costField, findPath, pathFromField } from '../movement';
 import { aiDiplomacy } from '../diplomacy';
 import { aiDevelopHero, aiEquip } from '../heroes';
 import { cityWallLevel } from '../siege';
+import { rules } from '../campaign';
 import { autoResolve, estimateOdds } from '../combat/battleAI';
 import { rand } from '../rng';
 import { armiesOf, armyAt, armyMoves, armyUnits, atWar, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
@@ -88,8 +89,8 @@ function manageEconomy(state: GameState, p: Player): void {
   }
 }
 
-function bestUnitFor(city: City, wantRanged: boolean | null): UnitDef | null {
-  const opts = raceUnits(city.race).filter((d) => !hasAbility(d, 'settler') && unitProblem(city, d) == null);
+function bestUnitFor(state: GameState, city: City, wantRanged: boolean | null): UnitDef | null {
+  const opts = raceUnits(city.race).filter((d) => !hasAbility(d, 'settler') && unitProblem(city, d, rules(state)) == null);
   if (!opts.length) return null;
   let pool = opts;
   if (wantRanged != null) {
@@ -102,8 +103,8 @@ function bestUnitFor(city: City, wantRanged: boolean | null): UnitDef | null {
 
 const BUILD_PRIORITY = ['palisade', 'granary', 'shrine', 'archery', 'workshop', 'market', 'station', 'library', 'navalyard', 'stables', 'temple', 'academy', 'spire', 'walls', 'wonder'];
 
-function bestShipFor(city: City): UnitDef | null {
-  const ships = buildableUnits(city.race).filter((d) => d.race === 'navy' && !hasAbility(d, 'transport') && unitProblem(city, d) == null);
+function bestShipFor(state: GameState, city: City): UnitDef | null {
+  const ships = buildableUnits(city.race).filter((d) => d.race === 'navy' && !hasAbility(d, 'transport') && unitProblem(city, d, rules(state)) == null);
   ships.sort((a, b) => b.tier - a.tier);
   return ships[0] ?? null;
 }
@@ -146,7 +147,7 @@ function manageCities(state: GameState, p: Player): void {
     const wantUnits = threatened || gCount === 0 || (power < desired && net > 1);
     let building: string | null = null;
     for (const id of BUILD_PRIORITY) {
-      if (buildingProblem(city, id) != null) continue;
+      if (buildingProblem(city, id, rules(state)) != null) continue;
       if (id === 'granary' && city.pop > y.maxPop - 2) continue;
       if (id === 'walls' && !threatened && cityTier(city.pop) < 3) continue;
       if (id === 'station' && cities.filter((c) => c.plane === city.plane).length < 2) continue;
@@ -161,11 +162,11 @@ function manageCities(state: GameState, p: Player): void {
     }
     // Coastal yards keep a modest fleet afloat.
     if (!threatened && city.buildings.includes('navalyard') && fleetPower(state, p.id) < power * 0.25) {
-      const ship = bestShipFor(city);
+      const ship = bestShipFor(state, city);
       if (ship && net > ship.upkeepGold && enqueue(state, p.id, city.id, { kind: 'unit', id: ship.id }).ok) continue;
     }
     const rangedCount = garrison ? armyUnits(state, garrison).filter((u) => isShooter(unitDef(u.def))).length : 0;
-    const unit = bestUnitFor(city, rangedCount < gCount / 3);
+    const unit = bestUnitFor(state, city, rangedCount < gCount / 3);
     if (unit && (net > unit.upkeepGold || threatened || gCount === 0)) {
       enqueue(state, p.id, city.id, { kind: 'unit', id: unit.id });
     } else if (building) enqueue(state, p.id, city.id, { kind: 'building', id: building });
