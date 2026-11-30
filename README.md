@@ -14,7 +14,28 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 > stars. You are a **Luminary**, one of the extraordinary few touched by the
 > Rending. The game opens in Spring 1899.
 
-## Features (v0.2)
+## Ways to play (v0.3)
+
+- **Campaign** — *The Iron Century*: Albion against the Iron Electorate,
+  1899–1907. It begins as a plain war between two Powers with first-rank
+  troops in one world, and each chapter opens more of the game: railways and
+  settling, fleets and troopships, the Arcana and the Hollow Earth, diplomacy
+  and companions with more Powers, and finally the Great Work. *Blood and
+  Iron* fights the opening chapters from the German side; the timeline shows
+  where the campaigns cross. Briefings arrive as the morning paper, objectives
+  sit on the map, and your hero carries everything they gain from chapter to
+  chapter.
+- **Empire** — a Warlords Battlecry-style conquest of a continent of about
+  forty provinces. Your hero leads a retinue of up to eight from province to
+  province; every invasion is a tactical battle (behind walls where the
+  province is fortified). Provinces pay every season and may hold coal, iron,
+  horses, aetherium, silver or libraries; build earthworks, bastions,
+  barracks, war colleges, mines, exchanges and railway depots; recruit,
+  garrison, and buy relics. Rival empires expand and strike back.
+- **New Game** — the full sandbox on a random world, against up to three
+  rival Luminaries.
+
+## Features
 
 - **Three stacked worlds** sharing one hex map: the Surface, the Hollow Earth
   and the Aether. March armies through **Rifts**, or work *Transposition*, to
@@ -23,7 +44,33 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 - **World rules**: darkness in the Hollow Earth (no Darksight = 1-hex vision,
   −1 attack and range); the open aether between floating islands that only
   flying or aetheric units can cross.
-- **Six factions**, each with a home world, architecture and seven-unit roster:
+- **Heroes you design**, in the manner of Warlords Battlecry and Age of
+  Wonders: choose one of 72 painted portraits (public-domain paintings,
+  drawings and early photographs), a name, one of six callings (Officer,
+  Duellist, Occultist, Engineer, Alienist, Big-Game Hunter) and spend points
+  on Strength, Dexterity, Intellect and Charisma. Levels won in battle bring
+  attribute and skill points for a three-tier class skill tree. Heroes live in
+  the **Hall of Heroes** between games and come back with what they gained.
+- **Items**: 45 relics in eight equipment slots and four rarities, with six
+  three-piece sets (the Iron Duke's Panoply, the Regalia of the Royal Aetheric
+  Society, the Relics of the Starry Wisdom…), found in ruins and among the
+  spoils of beaten monsters, bought at exchanges.
+- **Diplomacy**: Powers start at peace and meet on first sight; war and
+  peace, treaties that bind for twelve seasons, reputation, gifts, tribute
+  and ultimatums in the **Foreign Office**. The AI weighs its sympathies,
+  your reputation, borders, war-weariness and strength.
+- **Walls and sieges**: storming a city with Earthworks or a Bastion means a
+  wall, a gate and gun towers across the battlefield, to be battered down
+  (artillery and siege engines do it best). An army camped beside a city
+  besieges it: walls crumble, production halves, and the garrison starves.
+- **Battle abilities**: status effects (Burning, Poisoned, Stunned,
+  Suppressed, Shaken, Inspired, Entangled) and activated abilities with
+  cooldowns (Volley Fire, Aimed Shot, Suppressing Fire, Barrage, Bayonet
+  Charge, Overrun, Rally, Dreadful Visage, Web, Breath of Fire), hero auras.
+- **Six factions**, each with a home world, architecture, seven-unit roster,
+  **three faction traits** (Albion's Thin Red Line, the Electorate's Krupp
+  steel and Kriegsschule, the Tsardom's General Winter, Khem's Reassembly…)
+  and an AI temperament of its own:
   the **Empire of Albion**, the **Iron Electorate**, the **Boreal Tsardom**, the
   **Vril-ya of Agartha**, the **Undying Court of Khem** and the **Starry
   Wisdom** — plus monsters (werewolves, tyrant lizards, night-gaunts, an elder
@@ -64,7 +111,14 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   has its own colour grade, and particles bring chimney smoke, Rift motes,
   muzzle flashes, shell bursts and spell trails, with camera shake and
   waving banners.
-- **Sound**, all synthesised live with the Web Audio API (no audio files):
+- **Music**: period recordings of Elgar, Dvořák, Grieg, Brahms, Borodin,
+  Smetana, Tchaikovsky, Mussorgsky, Saint-Saëns, Rimsky-Korsakov, Debussy,
+  Satie, Holst, Wagner, Verdi and Sousa (public domain or CC0, from Wikimedia
+  Commons), by mood for the menu, each world and battle. They're fetched on
+  your own machine: **Settings → Download period music** in the desktop app,
+  or `python3 tools/fetch_music.py` in your copy (ffmpeg optional). Until then
+  a synthesised score plays.
+- **Sound**, synthesised live with the Web Audio API:
   - battle: rifle volleys, Maxim bursts, artillery and shell bursts, clashing
     steel, a sound for each school of sorcery, footsteps and hooves
   - an ambience for each world: wind, distant guns and crows on the Surface;
@@ -73,7 +127,8 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   - a bell for each turn, chimes and paper sounds in the interface
   - volume sliders in Settings; **M** mutes
 - Period typography, save/load (browser slots + file export), three quality
-  presets.
+  presets, **full screen** (F11) and an interface that scales to the window
+  (120% at 1920×1080; adjustable in Settings).
 
 See [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md) for the full design,
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how the code is organised
@@ -144,10 +199,22 @@ pip install bpy        # Blender as a Python module (Python 3.13)
 python tools/blender/build_figures.py            # or add --preview for a Cycles render
 ```
 
+### Pictures and music
+
+- Ground and building textures: CC0 from ambientCG (`tools/fetch_textures.py`,
+  credits in `public/textures/CREDITS.md`).
+- Hero portraits: public-domain works from the Art Institute of Chicago's
+  open-access collection, cropped and toned by `tools/fetch_portraits.py`
+  (needs Pillow; OpenCV for face-centred crops). Credits in
+  `public/portraits/CREDITS.md`.
+- Music: public-domain and CC0 recordings from Wikimedia Commons, fetched
+  locally by `tools/fetch_music.py` into `public/music/` (not committed),
+  with credits in `public/music/CREDITS.md`.
+
 ### Tests
 
 ```bash
-npm test             # rules, pathfinding, economy, battles, navies, save replay, AI soak games
+npm test             # rules, battles, sieges, abilities, heroes, diplomacy, factions, campaigns, empire mode, AI soak games
 npm run typecheck
 ```
 
@@ -163,12 +230,16 @@ npm run typecheck
 | Enter | End turn |
 | F / Z | Found city / sleep army |
 | R / B | Research / grimoire |
+| P / H | Foreign Office / heroes |
 | Space | Centre on selection |
+| F11 | Full screen |
+| M | Mute |
 | Esc | Cancel / menu |
 
 In battle: click a unit to select it, click a highlighted hex to move, click an
-enemy to attack (melee or ranged), **D** entrench, **Space** next unit, **E** end
-turn.
+enemy to attack (melee or ranged) or a wall, gate or tower to batter it,
+**Q / W / R** use the selected unit's abilities, **D** entrench, **Space** next
+unit, **E** end turn.
 
 ## Project layout
 

@@ -159,6 +159,19 @@ seven-unit roster. Factions are pure data.
 | **The Undying Court of Khem** | Aether | Necro-priests of a dynasty that never died | Mummified Legion, Sun-Archers, Scarab Chariots, Priest of the Ennead, Jackal Guard, **Living Sphinx** |
 | **The Starry Wisdom** | Aether | An eldritch cult and the things it serves | Deep One Hybrids, Acolytes of the Sign, Night-Gaunt Riders, Hierophant, Amorphous Horror, **Star-Spawn** |
 
+**Faction traits** *(v1)*: three apiece, reaching into the economy, the map
+and the battlefield (`core/data/factions.ts`), plus an AI temperament
+(aggression, appetite for cities, favoured buildings).
+
+| Faction | Traits |
+|---|---|
+| Albion | The Thin Red Line (+1 defence for foot side by side) · Rule, Britannia (ships −25% cost, +2 movement) · Lombard Street (+15% gold) |
+| The Electorate | Foundries (+15% production) · Krupp Steel (guns and land-cruisers +1 ranged attack, +2 HP) · Kriegsschule (new units are Veterans) |
+| The Tsardom | The Endless Host (troops −15% cost) · General Winter (enemies in its lands lose 2 HP a season) · Cossack Hosts (cavalry +3 movement) |
+| Agartha | Mastery of Vril (+25% aether, vril weapons +1 attack) · The Long Life (+3 healing a season) · Saurian Breeders (beasts −20% cost) |
+| Khem | Reassembly (fallen undead rise again after a victory, 50%) · Deathless Labour (undead half upkeep) · Solar Barques (+3 movement in the Aether) |
+| The Starry Wisdom | Whispers in the Dark (melee hits Shake) · Dreams of R'lyeh (+2 sight) · The Sign Ascendant (rituals −20% aether, +5 casting) |
+
 **Faction relations** *(v1, simplified)*: a city of one faction ruled by
 another gains unrest according to a relation table (Albion and the Electorate
 are rivals; nobody trusts the Starry Wisdom).
@@ -373,6 +386,64 @@ per-unit utility scoring.
 
 ---
 
-## 12. Out of scope for v1 (planned)
-Items for companions · diplomacy · AI seaborne invasions · siege walls in
-battle · hot-seat and online multiplayer · audio · campaign · editor · mods.
+## 12. Heroes *(v1)*
+
+The Luminary and every Companion are characters (`core/heroes.ts`):
+- **Attributes**: Strength (HP, melee strikes), Dexterity (attack, ranged
+  attack, defence), Intellect (casting skill, resistance), Charisma (command
+  auras at 14 and 18, attitude of other Powers). Base 10; eight points to
+  spend at creation; two per level.
+- **Classes**: Officer, Duellist, Occultist, Engineer, Alienist, Big-Game
+  Hunter, each with a three-tier skill tree (tiers open at levels 1, 4 and 8)
+  plus general skills; one skill point per level, up to level 20.
+- **Items**: eight slots (head, neck, body, weapon, off hand, two rings,
+  curio), four rarities, six three-piece sets with two- and three-piece
+  bonuses. Found in ruins and hoards, bought at exchanges in Empire mode,
+  kept in the strongroom.
+- **The Hall of Heroes**: designed heroes persist between games (browser
+  storage) and come back with their levels, skills and the equipment they
+  wore. A fallen Luminary keeps their character when they re-form.
+
+## 13. Diplomacy *(v1)*
+
+Powers start at peace and unmet; contact comes on first sight. At peace,
+neither side may enter the other's hexes or claim its sites. A treaty binds
+for twelve seasons; breaking it costs 25 reputation. The AI's attitude adds
+faction sympathy, your reputation, gifts, border friction, war, peace and
+the Great Work (which everyone opposes); it declares war on weaker
+neighbours it dislikes, sues for peace when losing or weary, and demands
+tribute of the weak (refusal means war).
+
+## 14. Sieges and battlefield abilities *(v1)*
+
+A city with Earthworks or a Bastion puts a wall across the battlefield (a
+gate; two gun towers for a Bastion). Only flyers cross it until it is
+breached; artillery bombards it and siege engines triple their damage; troops
+behind it get +3 defence against shots from outside. An enemy army next to a
+city besieges it: walls lose 10% a season (more with siege engines),
+production halves, growth stops, and after four seasons the garrison starves.
+
+Units carry statuses (Burning, Poisoned, Stunned, Suppressed, Shaken,
+Inspired, Entangled) and activated abilities with cooldowns that follow from
+what they are: riflemen fire volleys, marksmen aim, Maxim guns suppress,
+artillery barrages, infantry charge with the bayonet, the big beasts overrun,
+leaders rally, horrors terrify, spiders web and drakes breathe fire.
+
+## 15. Modes *(v1)*
+
+- **Campaign** (`core/campaign.ts`, `core/data/campaigns.ts`): chapters on a
+  shared timeline. A chapter sets the map seed and Powers, switches features
+  on and off (Arcana, Rifts, fleets, railways, diplomacy, companions,
+  Keystones, highest unit tier), adjusts the opening and sets objectives
+  (destroy, take a capital, hold N cities, take N of a Power's towns,
+  survive) with a deadline. *The Iron Century* opens the game chapter by
+  chapter; *Blood and Iron* crosses it from the other side.
+- **Empire** (`core/empire.ts`): a Voronoi continent of provinces; the hero's
+  retinue invades one province a season (a tactical battle, staged by
+  `core/empireBattle.ts`), provinces pay gold and resources, buildings and an
+  exchange, rival empires that garrison and attack.
+
+## 16. Planned
+Twelve factions · more and intersecting campaigns · dispatches (random
+events) · Empire provinces in the Hollow Earth and the Aether · AI seaborne
+invasions · hot-seat and online multiplayer · editor · mods.

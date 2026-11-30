@@ -59,21 +59,33 @@ Milestones are vertical: each ends with something playable.
 - [x] Particle effects (smoke, vents, Rift motes, aether dust; muzzle flashes, shell bursts, spell trails), camera shake, waving banners
 - [x] Turn markers along multi-turn routes
 
+## M10 — Heroes, campaigns and empires ✅
+- [x] Diplomacy: contact, war and peace, treaties, reputation, gifts, tribute and ultimatums; the Foreign Office; AI attitudes
+- [x] Walls and sieges: wall, gate and gun towers on city battlefields, breaching, siege engines, besieged cities on the map
+- [x] Battle abilities: status effects, activated abilities with cooldowns, positional leader and hero auras
+- [x] Heroes: attributes, six classes with skill trees, levels, 45 items in eight slots with six sets, painted portraits, the Hall of Heroes
+- [x] Campaign mode: *The Iron Century* (6 chapters) and *Blood and Iron* (3), chapter rules that open the game step by step, objectives, newspaper briefings, a shared timeline
+- [x] Empire mode: a province map conquered battle by battle, with province economy, buildings, recruiting, garrisons, an exchange and rival empires
+- [x] Faction traits (three each) and AI temperaments
+- [x] Period music (public-domain recordings, fetched locally), full screen, interface scaling for 1080p and up
+
 ## M7 — Shipping shape (in progress)
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
-- [x] Electron desktop wrapper (`desktop/`) — scaffolded; build on a machine with Electron access
+- [x] Electron desktop wrapper and Linux AppImage, with an in-game updater
 - [x] Animate visible AI army movement on screen
-- [ ] Audio: ambience per world, UI and combat sounds, music
-- [ ] Settings: key rebinding, volume, UI scale
+- [x] Audio: ambience per world, UI and combat sounds, music
+- [x] Settings: volume, UI scale, full screen
+- [ ] Key rebinding
 - [ ] Move AI turns and world generation into a Web Worker to keep the UI responsive on large maps
 
 ## Next
+- **Twelve factions** — at least six more, each with a roster, architecture, traits and AI temperament
+- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Hollow Earth war), and more chapters for *Blood and Iron*
+- **Empire mode below and above** — provinces in the Hollow Earth and the Aether, reached through Rifts
+- **Dispatches** — random newspaper events with choices
+- **The puzzle system** from Warlords Battlecry (to be specified)
 - **AI seaborne invasions** — teach the AI to build troopships and land armies across water
-- **Items** — artefacts from ruins for the Luminary and companions
-- **Diplomacy** — war/peace/alliances, race relation events
 - **Sea monsters** and naval sites
-- **Sieges** — wall geometry and gates on city battlefields
 - **Balance pass** with longer AI sweeps and human playtests
-- **Authored art** — glTF unit models and animation replacing procedural miniatures (only `render/models.ts` changes)
 - **Multiplayer** — hot-seat first; the pure deterministic core makes lockstep online play feasible
-- Campaign, scenario editor, data-driven mods
+- Scenario editor, data-driven mods
