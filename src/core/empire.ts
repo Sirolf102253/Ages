@@ -9,14 +9,16 @@
  */
 import { Delaunay } from 'd3-delaunay';
 import type { RaceId } from './data/races';
-import { RACES } from './data/races';
+import { RACES, RACE_IDS } from './data/races';
 import type { TerrainId } from './data/terrain';
 import { raceUnits, unitDef, type UnitDef } from './data/units';
 import { ITEMS, itemValue } from './data/items';
 import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
 import { MAP_H, MAP_MARGIN, MAP_W, cellAt, geography, terrainAt } from './empireMap';
 import type { HeroData } from './heroes';
-import { heroStats, rollItem } from './heroes';
+import { aiDevelopHero, autoEquip, gainHeroXp, heroStats, rollArtifact, rollItem } from './heroes';
+import { rivalHero } from './heroGen';
+import type { Unit } from './types';
 import { factionHas, unitCostFor } from './data/factions';
 
 export type Resource = 'coal' | 'iron' | 'aether' | 'horses' | 'lore' | 'silver';
@@ -40,6 +42,31 @@ export const PROV_BUILDINGS: Record<ProvBuilding, { name: string; cost: number; 
   railway: { name: 'Railway Depot', cost: 120, desc: 'Your retinue may move from here to any of your provinces in one season.' },
 };
 
+/** Places of note on the map, after the Warlords Battlecry campaign map. */
+export type ProvSite = 'ruins' | 'shrine' | 'company' | 'academy';
+export const PROV_SITES: Record<ProvSite, { name: string; desc: string; names: string[] }> = {
+  ruins: {
+    name: 'Ruins',
+    desc: 'Guarded by whatever lairs there. Its hoard holds a relic, and in the deepest ruins perhaps an artifact.',
+    names: ['the Drowned Abbey', 'the Barrow of Kings', 'the Lost Observatory', 'the Sunken Chapel', 'the Catacombs', 'the Temple of the Worm', 'the Roman Mithraeum', 'the Black Priory', 'the Sealed Mine', 'the Hanging Library'],
+  },
+  shrine: {
+    name: 'Shrine',
+    desc: 'Taking it grants your hero an attribute point; while you hold it, your hero gains 4 experience a season.',
+    names: ['the Holy Well', 'the Stone Circle', 'the Hermit’s Cell', 'the Pilgrims’ Cross', 'the Oracle’s Grotto'],
+  },
+  company: {
+    name: 'Free Company',
+    desc: 'Mercenaries for hire: troops of other nations, recruited here without barracks at a third over the price.',
+    names: ['the Free Company', 'the Condottieri', 'the Foreign Legion Depot', 'the Soldiers’ Tavern'],
+  },
+  academy: {
+    name: 'Academy',
+    desc: 'Taking it grants your hero a skill point; while you hold it, every soldier of the retinue gains 3 experience a season.',
+    names: ['the Staff College', 'the Fencing Academy', 'the Royal Institution', 'the Military Lyceum'],
+  },
+};
+
 export interface Province {
   id: number;
   name: string;
@@ -56,6 +83,31 @@ export interface Province {
   garrison: { def: string; hp: number }[];
   /** How fierce the independents here are (1–4). */
   level: number;
+  site?: ProvSite;
+  siteName?: string;
+  /** The ruins are plundered, or the shrine's or academy's gift already claimed. */
+  siteDone?: boolean;
+  /** Mercenaries a Free Company offers. */
+  mercs?: string[];
+}
+
+/** The ruler of a rival empire, leading its armies in person. */
+export interface RivalHero {
+  data: HeroData;
+  hp: number;
+  /** Province where the hero stands. */
+  at: number;
+  /** When carried from the field: the season the hero returns (0 while in the field). */
+  back: number;
+}
+
+/** A patron's commission: take a province by a deadline for a reward. */
+export interface Commission {
+  prov: number;
+  by: number;
+  gold: number;
+  item: string;
+  patron: string;
 }
 
 export interface EmpirePower {
@@ -68,6 +120,7 @@ export interface EmpirePower {
   aether: number;
   alive: boolean;
   capital: number;
+  hero?: RivalHero;
 }
 
 export interface RetinueUnit {
@@ -100,10 +153,32 @@ export interface EmpireState {
   nextId: number;
   winner: number | null;
   /** An enemy army is attacking the province your retinue holds: fight it before the season ends. */
-  threat: { from: number; power: number; units: { def: string; hp: number }[] } | null;
+  threat: { from: number; power: number; units: { def: string; hp: number }[]; hero?: boolean } | null;
+  commission?: Commission | null;
 }
 
+/** A unit as it goes into an Empire battle. */
+export interface EFighter {
+  def: string;
+  hp: number;
+  hero?: HeroData;
+}
+
+/** Most units in a garrison. */
 export const RETINUE_MAX = 8;
+/** Most units in the retinue, however great the hero. */
+export const RETINUE_CAP = 10;
+
+/** How many the hero can lead (hero included): grows with level, Charisma and leadership. */
+export function retinueCap(state: EmpireState): number {
+  const h = state.retinue.find((u) => u.hero)?.hero;
+  if (!h) return 4;
+  const cha = heroStats(h).attrs.cha;
+  let n = 4 + Math.floor(h.level / 3) + Math.max(0, Math.floor((cha - 10) / 2));
+  if (h.skills.leadership) n++;
+  if (h.skills.field_marshal) n++;
+  return Math.min(RETINUE_CAP, n);
+}
 export const NEUTRAL_POWER = -1;
 export { MAP_W, MAP_H };
 
@@ -269,6 +344,13 @@ export function createEmpire(o: EmpireOptions): EmpireState {
       p.garrison = [tierUnit(pw.race, 1), tierUnit(pw.race, 1), ...(p.capital ? [tierUnit(pw.race, 2)] : [])].map((def) => ({ def, hp: unitDef(def).hp }));
     }
   }
+  // Rival rulers take the field in person.
+  for (const pw of powers) if (pw.isAI) {
+    const data = rivalHero(rng, pw.race, pw.name, 1);
+    pw.hero = { data, hp: 0, at: pw.capital, back: 0 };
+    pw.hero.hp = heroMaxHp(data);
+  }
+  placeSites(state, rng);
   // The retinue: the hero and a few troops.
   const hero: RetinueUnit = { id: state.nextId++, def: 'ascendant', hp: 0, xp: 0, hero: structuredClone(o.hero) };
   hero.hp = retinueMaxHp(hero);
@@ -280,6 +362,36 @@ export function createEmpire(o: EmpireOptions): EmpireState {
   for (const p of kept) if (p.buildings.includes('market')) restock(state, p.id);
   note(state, `Spring 1899. ${o.name} takes command at ${caps[0].name}.`);
   return state;
+}
+
+function placeSites(state: EmpireState, rng: RngState) {
+  const free = shuffle(rng, state.provinces.filter((p) => p.owner === NEUTRAL_POWER));
+  const want: [ProvSite, number][] = [['ruins', Math.max(3, Math.round(state.provinces.length / 9))], ['shrine', 2], ['academy', 2], ['company', 2]];
+  for (const [kind, n] of want) {
+    const names = shuffle(rng, [...PROV_SITES[kind].names]);
+    let k = 0;
+    for (const p of free) {
+      if (k >= n) break;
+      if (p.site || (kind === 'ruins' && p.level < 2)) continue;
+      p.site = kind;
+      p.siteName = names[k % names.length];
+      k++;
+      if (kind === 'ruins') {
+        // Whatever lairs in the ruins is worse than the country round about.
+        p.garrison = neutralGarrison(rng, Math.min(4, p.level + 1));
+        if (p.garrison.length < RETINUE_MAX) p.garrison.push({ def: p.garrison[0].def, hp: unitDef(p.garrison[0].def).hp });
+      }
+      if (kind === 'company') {
+        const pool = RACE_IDS.filter((r) => r !== state.powers[state.human].race)
+          .flatMap((r) => raceUnits(r).filter((u) => u.tier <= 2 && !u.abilities.includes('settler') && u.race !== 'navy' && !u.abilities.includes('naval')));
+        p.mercs = shuffle(rng, pool.map((u) => u.id)).slice(0, 3);
+      }
+    }
+  }
+}
+
+export function heroMaxHp(h: HeroData): number {
+  return unitDef('ascendant').hp + heroStats(h).hp;
 }
 
 export function tierUnit(race: RaceId, tier: number): string {
@@ -401,10 +513,10 @@ export function build(state: EmpireState, provId: number, b: ProvBuilding): Resu
 }
 
 /** Units the retinue can recruit where it stands. */
-export function recruitOptions(state: EmpireState): { def: UnitDef; cost: number; problem: string | null }[] {
+export function recruitOptions(state: EmpireState): { def: UnitDef; cost: number; problem: string | null; merc?: boolean }[] {
   const p = state.provinces[state.at];
   const pw = state.powers[state.human];
-  const out: { def: UnitDef; cost: number; problem: string | null }[] = [];
+  const out: { def: UnitDef; cost: number; problem: string | null; merc?: boolean }[] = [];
   for (const d of raceUnits(pw.race)) {
     if (d.abilities.includes('settler') || d.race === 'navy' || d.abilities.includes('naval')) continue;
     const cost = recruitCost(state, state.human, d.id);
@@ -414,6 +526,12 @@ export function recruitOptions(state: EmpireState): { def: UnitDef; cost: number
     else if (d.tier >= 3 && !p.buildings.includes('war_college')) problem = 'Needs a War College here';
     else if (pw.gold < cost) problem = 'Not enough gold';
     out.push({ def: d, cost, problem });
+  }
+  // A Free Company sells its swords to whoever holds it.
+  if (p.site === 'company' && p.owner === state.human) for (const id of p.mercs ?? []) {
+    const d = unitDef(id);
+    const cost = Math.round(recruitCost(state, state.human, id) * 1.3);
+    out.push({ def: d, cost, problem: pw.gold < cost ? 'Not enough gold' : null, merc: true });
   }
   return out;
 }
@@ -428,7 +546,7 @@ export function recruit(state: EmpireState, def: string, toGarrison = false): Re
     if (p.garrison.length >= RETINUE_MAX) return fail('The garrison is full');
     p.garrison.push({ def, hp: unitDef(def).hp });
   } else {
-    if (state.retinue.length >= RETINUE_MAX) return fail('The retinue is full (8)');
+    if (state.retinue.length >= retinueCap(state)) return fail(`The retinue is full (${retinueCap(state)})`);
     state.retinue.push({ id: state.nextId++, def, hp: unitDef(def).hp, xp: 0 });
   }
   pw.gold -= opt.cost;
@@ -450,7 +568,7 @@ export function detach(state: EmpireState, unitId: number): Result {
 export function dismissGarrison(state: EmpireState, index: number): Result {
   const p = state.provinces[state.at];
   if (p.owner !== state.human) return fail('Not your province');
-  if (state.retinue.length >= RETINUE_MAX) return fail('The retinue is full (8)');
+  if (state.retinue.length >= retinueCap(state)) return fail(`The retinue is full (${retinueCap(state)})`);
   const g = p.garrison[index];
   if (!g) return fail('No such unit');
   p.garrison.splice(index, 1);
@@ -525,12 +643,21 @@ export function settleInvasion(state: EmpireState, prov: number, won: boolean, r
     u.hp = hp;
     return hp > 0;
   });
-  p.garrison = p.garrison.map((g, i) => ({ ...g, hp: garrisonHp[i] ?? g.hp })).filter((g) => g.hp > 0);
+  applyDefenders(state, p, garrisonHp, state.human);
   state.acted = true;
   if (won) {
     p.garrison = [];
+    evictHero(state, p);
     p.owner = state.human;
     state.at = prov;
+    claimSite(state, p, state.human);
+    const c = state.commission;
+    if (c && c.prov === prov) {
+      state.powers[state.human].gold += c.gold;
+      state.vault.push(c.item);
+      note(state, `${c.patron} pays out on the commission for ${p.name}: ${c.gold} gold and ${ITEMS[c.item].name}.`);
+      state.commission = null;
+    }
     if (prevOwner === NEUTRAL_POWER) {
       // Spoils of the independents' hoard.
       const gold = 20 + p.level * 25;
@@ -585,6 +712,130 @@ function checkWinner(state: EmpireState) {
   }
 }
 
+// ───────────────────────── sites and rival heroes ─────────────────────────
+
+/** A rival ruler in the field (not recovering from wounds). */
+export function activeHero(state: EmpireState, pid: number): RivalHero | null {
+  const h = pid >= 0 ? state.powers[pid]?.hero : undefined;
+  return h && !h.back && state.powers[pid].alive ? h : null;
+}
+
+/** Whoever holds a province against an attack: its garrison, and its ruler if standing there. */
+export function defendersOf(state: EmpireState, p: Province): EFighter[] {
+  const out: EFighter[] = p.garrison.map((g) => ({ def: g.def, hp: g.hp }));
+  const rh = activeHero(state, p.owner);
+  if (rh && rh.at === p.id) out.push({ def: 'ascendant', hp: rh.hp, hero: rh.data });
+  return out;
+}
+
+/** Write the defenders' hit points back after a fight (as staged by defendersOf). */
+function applyDefenders(state: EmpireState, p: Province, defHp: number[], attacker: number) {
+  const n = p.garrison.length;
+  const rh = activeHero(state, p.owner);
+  const heroHere = !!rh && rh.at === p.id;
+  p.garrison = p.garrison.map((g, i) => ({ ...g, hp: defHp[i] ?? g.hp })).filter((g) => g.hp > 0);
+  if (heroHere && defHp.length > n) {
+    rh!.hp = defHp[n];
+    if (rh!.hp <= 0) heroFalls(state, p.owner, attacker);
+  }
+}
+
+/** A ruler is carried from the field: back in three seasons; the victor may take something of theirs. */
+function heroFalls(state: EmpireState, pid: number, victor: number) {
+  const pw = state.powers[pid];
+  const rh = pw.hero;
+  if (!rh) return;
+  rh.back = state.turn + 3;
+  rh.hp = 0;
+  rh.at = pw.capital;
+  if (victor === state.human) {
+    const worn = Object.entries(rh.data.items).filter(([, id]) => !!id) as [string, string][];
+    let drop: string;
+    if (worn.length && rand(state.rng) < 0.6) {
+      const [slot, id] = pick(state.rng, worn);
+      delete rh.data.items[slot as keyof HeroData['items']];
+      drop = id;
+    } else drop = rollItem(state.rng, Math.min(4, 1 + Math.floor(rh.data.level / 4)) as 1 | 2 | 3 | 4);
+    state.vault.push(drop);
+    note(state, `${pw.name} is carried wounded from the field. Taken from their baggage: ${ITEMS[drop].name}.`);
+  } else note(state, `${pw.name} is carried wounded from the field.`);
+}
+
+/** A ruler still standing in a province that has just fallen falls back to the capital. */
+function evictHero(state: EmpireState, p: Province) {
+  const rh = activeHero(state, p.owner);
+  if (rh && rh.at === p.id) rh.at = state.powers[p.owner].capital;
+}
+
+/** Everything held anywhere on the continent (for unique artifacts). */
+function itemsHeld(state: EmpireState): string[] {
+  const out = [...state.vault, ...Object.values(state.shop).flat()];
+  if (state.commission) out.push(state.commission.item);
+  for (const u of state.retinue) if (u.hero) out.push(...(Object.values(u.hero.items) as string[]));
+  for (const pw of state.powers) if (pw.hero) out.push(...(Object.values(pw.hero.data.items) as string[]));
+  return out.filter(Boolean);
+}
+
+function heroOfPower(state: EmpireState, pid: number): HeroData | undefined {
+  return pid === state.human ? state.retinue.find((u) => u.hero)?.hero : state.powers[pid]?.hero?.data;
+}
+
+/** Whoever takes a province with a site claims what it holds. */
+function claimSite(state: EmpireState, p: Province, pid: number) {
+  if (!p.site || p.siteDone || p.site === 'company') return;
+  p.siteDone = true;
+  const hero = heroOfPower(state, pid);
+  const human = pid === state.human;
+  const who = state.powers[pid]?.name ?? 'Someone';
+  if (p.site === 'ruins') {
+    const odds = p.level >= 4 ? 0.6 : p.level >= 3 ? 0.3 : 0.08;
+    const art = rand(state.rng) < odds ? rollArtifact(state.rng, itemsHeld(state)) : null;
+    const item = art ?? rollItem(state.rng, Math.min(4, p.level + 1) as 1 | 2 | 3 | 4);
+    const gold = 40 * p.level;
+    state.powers[pid].gold += gold;
+    if (human) {
+      state.vault.push(item);
+      note(state, `In ${p.siteName} beneath ${p.name}: ${gold} gold and ${ITEMS[item].name}${art ? ' — an artifact, the only one of its kind!' : '.'}`);
+    } else {
+      if (hero) autoEquip(hero, item);
+      note(state, `${who} plunders ${p.siteName} at ${p.name}${art ? `, and carries off ${ITEMS[item].name}` : ''}.`);
+    }
+  } else if (p.site === 'shrine' && hero) {
+    hero.attrPoints += 1;
+    if (!human) aiDevelopHero(state.rng, hero);
+    note(state, human ? `At ${p.siteName}, ${hero.name} is granted a vision: +1 attribute point.` : `${who} takes ${p.siteName}.`);
+  } else if (p.site === 'academy' && hero) {
+    hero.skillPoints += 1;
+    if (!human) aiDevelopHero(state.rng, hero);
+    note(state, human ? `${p.siteName} at ${p.name} opens its doors to ${hero.name}: +1 skill point.` : `${who} takes ${p.siteName}.`);
+  }
+}
+
+/** Experience for a hero outside the main game (no world to tell). */
+function heroXp(h: HeroData, amount: number): number {
+  return gainHeroXp(null, { hero: h } as Unit, amount);
+}
+
+const PATRONS = ['The Royal Geographical Society', 'Lloyd’s of London', 'The Bank of Albion', 'The Vatican Archive', 'The Hermetic Order of the Golden Dawn', 'A mysterious patron', 'The Society for Psychical Research', 'The Krupp concern'];
+
+/** Now and then a patron offers a commission: take a province within four seasons. */
+function offerCommission(state: EmpireState) {
+  const mine = new Set(provincesOf(state, state.human).map((p) => p.id));
+  if (!mine.size) return;
+  // Provinces within two steps of your lands.
+  const near = new Set<number>();
+  for (const id of mine) for (const n of state.provinces[id].neighbors) {
+    if (!mine.has(n)) near.add(n);
+    for (const m of state.provinces[n].neighbors) if (!mine.has(m)) near.add(m);
+  }
+  const cand = [...near].map((id) => state.provinces[id]).filter((p) => !p.capital);
+  if (!cand.length) return;
+  const p = pick(state.rng, cand);
+  const lvl = p.owner === NEUTRAL_POWER ? p.level : 3;
+  state.commission = { prov: p.id, by: state.turn + 4, gold: 50 + lvl * 30, item: rollItem(state.rng, Math.min(4, lvl + 1) as 1 | 2 | 3 | 4), patron: pick(state.rng, PATRONS) };
+  note(state, `${state.commission.patron} offers a commission: take ${p.name} by ${seasonName(state.commission.by)}.`);
+}
+
 // ───────────────────────── strength and AI ─────────────────────────
 
 export function forceStrength(units: { def: string; hp: number }[]): number {
@@ -600,8 +851,8 @@ export function provinceDefence(p: Province): number {
   return forceStrength(p.garrison) * (p.buildings.includes('bastion') ? 1.6 : p.buildings.includes('fort') ? 1.3 : 1) + (p.capital ? 8 : 0);
 }
 
-/** One rival empire's season: collect, garrison, and perhaps attack. Returns an attack on the player's retinue to be fought, if any. */
-export function aiSeason(state: EmpireState, pid: number, resolve: (att: { def: string; hp: number }[], p: Province) => { won: boolean; attHp: number[]; defHp: number[] }): EmpireState['threat'] {
+/** One rival empire's season: collect, garrison, and perhaps attack (led by its ruler when at hand). Returns an attack on the player's retinue to be fought, if any. */
+export function aiSeason(state: EmpireState, pid: number, resolve: (att: EFighter[], p: Province) => { won: boolean; attHp: number[]; defHp: number[] }): EmpireState['threat'] {
   const pw = state.powers[pid];
   if (!pw.alive) return null;
   const inc = incomeOf(state, pid);
@@ -632,34 +883,66 @@ export function aiSeason(state: EmpireState, pid: number, resolve: (att: { def: 
   }
   // Heal garrisons.
   for (const p of mine) for (const g of p.garrison) g.hp = Math.min(unitDef(g.def).hp, g.hp + 3);
+  // The ruler: back from convalescence, or growing in the field.
+  const rh = pw.hero;
+  if (rh && rh.back && rh.back <= state.turn) {
+    rh.back = 0;
+    rh.at = state.provinces[pw.capital]?.owner === pid ? pw.capital : mine[0]?.id ?? pw.capital;
+    rh.hp = heroMaxHp(rh.data);
+    note(state, `${pw.name} is back in the field.`);
+  }
+  const hero = activeHero(state, pid);
+  if (hero) {
+    if (state.provinces[hero.at]?.owner !== pid) hero.at = mine[0]?.id ?? hero.at;
+    const gained = heroXp(hero.data, 3 + Math.floor(state.turn / 8));
+    for (let i = 0; i < gained; i++) {
+      aiDevelopHero(state.rng, hero.data);
+      if (rand(state.rng) < 0.4) autoEquip(hero.data, rollItem(state.rng, Math.min(4, 1 + Math.floor(hero.data.level / 4)) as 1 | 2 | 3 | 4));
+    }
+    hero.hp = Math.min(heroMaxHp(hero.data), hero.hp + 6);
+    // To the strongest frontier province, to lead from there.
+    const post = [...frontier].sort((a, b) => forceStrength(b.garrison) - forceStrength(a.garrison))[0];
+    if (post) hero.at = post.id;
+  }
   // Attack: the weakest neighbour within reach of the strongest frontier garrison.
   if (rand(state.rng) > 0.55 + Math.min(0.3, state.turn * 0.01)) return null;
+  const heroPower = (from: Province) => (hero && hero.at === from.id ? forceStrength([{ def: 'ascendant', hp: hero.hp }]) * (1 + hero.data.level * 0.12) : 0);
   let best: { from: Province; to: Province; odds: number } | null = null;
   for (const from of frontier) {
     if (from.garrison.length < 3) continue;
     for (const n of from.neighbors) {
       const to = state.provinces[n];
       if (to.owner === pid) continue;
-      const hero = to.owner === state.human && state.at === to.id ? forceStrength(state.retinue) : 0;
-      const odds = forceStrength(from.garrison.slice(1)) / Math.max(1, provinceDefence(to) + hero);
+      const ret = to.owner === state.human && state.at === to.id ? forceStrength(state.retinue) : 0;
+      const rival = activeHero(state, to.owner);
+      const odds = (forceStrength(from.garrison.slice(1)) + heroPower(from)) / Math.max(1, provinceDefence(to) + ret + (rival && rival.at === to.id ? 15 : 0));
       if (odds > 1.25 && (!best || odds > best.odds)) best = { from, to, odds };
     }
   }
   if (!best) return null;
   const force = best.from.garrison.splice(1);
+  const led = !!hero && hero.at === best.from.id;
   // Attacking the province your retinue holds: you fight it yourself.
   if (best.to.owner === state.human && state.at === best.to.id) {
-    note(state, `${pw.name} attacks ${best.to.name}, where your hero stands!`);
-    return { from: best.from.id, power: pid, units: force };
+    note(state, `${pw.name} ${led ? 'leads an attack' : 'attacks'} on ${best.to.name}, where your hero stands!`);
+    return { from: best.from.id, power: pid, units: force, hero: led };
   }
-  const r = resolve(force, best.to);
-  best.to.garrison = best.to.garrison.map((g, i) => ({ ...g, hp: r.defHp[i] ?? g.hp })).filter((g) => g.hp > 0);
+  const att: EFighter[] = [...force.map((u) => ({ def: u.def, hp: u.hp })), ...(led ? [{ def: 'ascendant', hp: hero!.hp, hero: hero!.data }] : [])];
+  const r = resolve(att, best.to);
+  const prev = best.to.owner;
+  applyDefenders(state, best.to, r.defHp, pid);
   const survivors = force.map((u, i) => ({ ...u, hp: r.attHp[i] ?? u.hp })).filter((u) => u.hp > 0);
+  if (led) {
+    hero!.hp = r.attHp[force.length] ?? hero!.hp;
+    if (hero!.hp <= 0) heroFalls(state, pid, prev);
+  }
   if (r.won) {
-    const prev = best.to.owner;
+    evictHero(state, best.to);
     best.to.owner = pid;
     best.to.garrison = survivors;
     if (best.to.capital) best.to.capital = false;
+    if (led && !hero!.back) hero!.at = best.to.id;
+    claimSite(state, best.to, pid);
     note(state, `${pw.name} takes ${best.to.name}${prev === state.human ? ' from you' : prev >= 0 ? ` from ${state.powers[prev].name}` : ''}.`);
     if (prev >= 0) checkPower(state, prev);
     if (prev === state.human && state.at === best.to.id) state.at = provincesOf(state, state.human)[0]?.id ?? state.at;
@@ -682,6 +965,20 @@ export function startSeason(state: EmpireState): void {
   for (const u of state.retinue) u.hp = Math.min(retinueMaxHp(u), u.hp + (home ? (here.buildings.includes('barracks') ? 99 : 5) : 2));
   for (const p of provincesOf(state, state.human)) for (const g of p.garrison) g.hp = Math.min(unitDef(g.def).hp, g.hp + 3);
   if (state.turn % 6 === 0) for (const id of Object.keys(state.shop)) restock(state, Number(id));
+  // Shrines and academies held.
+  const held = provincesOf(state, state.human);
+  const hero = state.retinue.find((u) => u.hero)?.hero;
+  const shrines = held.filter((p) => p.site === 'shrine').length;
+  if (hero && shrines && heroXp(hero, 4 * shrines)) note(state, `${hero.name} has reached level ${hero.level}.`);
+  const academies = held.filter((p) => p.site === 'academy').length;
+  if (academies) for (const u of state.retinue) if (!u.hero) u.xp += 3 * academies;
+  // Commissions lapse, and new ones are offered.
+  const c = state.commission;
+  if (c && (c.by < state.turn || state.provinces[c.prov].owner === state.human)) {
+    if (state.provinces[c.prov].owner !== state.human) note(state, `The commission for ${state.provinces[c.prov].name} has lapsed.`);
+    state.commission = null;
+  }
+  if (!state.commission && state.turn >= 3 && rand(state.rng) < 0.3) offerCommission(state);
   state.acted = false;
 }
 
@@ -698,10 +995,17 @@ export function settleDefense(state: EmpireState, won: boolean, retinueHp: Map<n
   });
   p.garrison = p.garrison.map((g, i) => ({ ...g, hp: garrisonHp[i] ?? g.hp })).filter((g) => g.hp > 0);
   const pw = state.powers[t.power];
+  const rh = t.hero ? activeHero(state, t.power) : null;
+  if (rh) {
+    rh.hp = attackersHp[t.units.length] ?? rh.hp;
+    if (rh.hp <= 0) heroFalls(state, t.power, state.human);
+  }
   if (won) {
     note(state, `${pw.name}’s attack on ${p.name} is broken against your lines.`);
+    if (rh && !rh.back) rh.at = t.from;
   } else {
     p.owner = t.power;
+    if (rh && !rh.back) rh.at = p.id;
     p.garrison = t.units.map((u, i) => ({ ...u, hp: attackersHp[i] ?? u.hp })).filter((u) => u.hp > 0);
     const wasCapital = p.capital;
     p.capital = false;

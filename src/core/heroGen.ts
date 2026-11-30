@@ -7,7 +7,7 @@ import type { HeroClassId } from './data/heroes';
 import type { RaceId } from './data/races';
 import { PORTRAITS } from './data/portraitList';
 import { newHero, randomHero, type HeroData } from './heroes';
-import { pick } from './rng';
+import { pick, type RngState } from './rng';
 import { unitDef } from './data/units';
 import type { GameState } from './types';
 
@@ -72,4 +72,11 @@ export function defaultHero(name: string, race: RaceId): HeroData {
   const pool = portraitsFor(race);
   const portrait = (pool.find((p) => p.sex === sex) ?? PORTRAITS.find((p) => p.sex === sex) ?? pool[0])?.id ?? '';
   return newHero(name, portrait, cls, { str: 2, dex: 2, int: 2, cha: 2 });
+}
+
+/** The ruler of a rival empire in Empire mode, who leads its armies in person. */
+export function rivalHero(rng: RngState, race: RaceId, name: string, level = 1): HeroData {
+  const h = randomHero(rng, portraitsFor(race), name, pick(rng, FACTION_CLASSES[race]), level);
+  h.name = name;
+  return h;
 }

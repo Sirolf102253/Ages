@@ -6,7 +6,7 @@ import type { PlaneId } from './data/terrain';
 import { isCargo, raceUnits, transportCapacity, unitDef } from './data/units';
 import { destroyCity, transferCity } from './cities';
 import { pick, rand, randInt } from './rng';
-import { gainHeroXp, grantItem, rollItem } from './heroes';
+import { gainHeroXp, grantItem, itemsInPlay, rollArtifact, rollItem } from './heroes';
 import type { Rarity } from './data/items';
 import { armiesAt, armyAt, atWar, cityAt, citiesOf, createArmy, createUnit, gridOf, pushEvent, removeUnit, siteAt, terrainAt } from './state';
 import type { Army, GameState, Site } from './types';
@@ -150,7 +150,10 @@ export function lootRuin(state: GameState, site: Site, pid: number): string {
   }
   pushEvent(state, { to: pid, kind: 'site', text: `Explored ${site.name}: found ${text}.`, plane: site.plane, tile: site.tile });
   // A relic for a hero, more often in the deeper ruins.
-  if (rand(state.rng) < 0.35 + 0.12 * lvl) grantItem(state, pid, rollItem(state.rng, Math.min(4, 1 + lvl) as Rarity), `In ${site.name}`);
+  // The greatest hoards may hold an artifact.
+  const art = lvl >= 3 && rand(state.rng) < 0.12 * (lvl - 2) ? rollArtifact(state.rng, itemsInPlay(state)) : null;
+  if (art) grantItem(state, pid, art, `In ${site.name}`);
+  else if (rand(state.rng) < 0.35 + 0.12 * lvl) grantItem(state, pid, rollItem(state.rng, Math.min(4, 1 + lvl) as Rarity), `In ${site.name}`);
   return text;
 }
 

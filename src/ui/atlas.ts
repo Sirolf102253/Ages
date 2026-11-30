@@ -527,3 +527,49 @@ export function townMark(p: Province, ownerColor: string | null): SVGGElement {
   return g;
 }
 
+
+/** A small engraved symbol for a province's site, drawn above its town. */
+export function siteMark(p: Province): SVGGElement | null {
+  if (!p.site) return null;
+  const spent = p.siteDone && p.site !== 'company';
+  const g = svgEl('g', { transform: `translate(${p.x},${p.y - (p.capital ? 18 : 14)}) scale(1.3)`, opacity: spent ? 0.45 : 1 });
+  const ink = { stroke: INK, 'stroke-width': 0.8, 'stroke-linejoin': 'round' };
+  if (p.site === 'ruins') {
+    // Broken columns under a fallen lintel.
+    g.appendChild(svgEl('path', { d: 'M-5,3V-3M-2,3V-5M2,3V-1.5M5,3V-4M-6.5,3H6.5M-6,-3.6L-0.8,-5.6', fill: 'none', ...ink, 'stroke-width': 1.3 }));
+  } else if (p.site === 'shrine') {
+    // A standing stone with a cross.
+    g.appendChild(svgEl('path', { d: 'M-3,4L-2.4,-3.5Q0,-6 2.4,-3.5L3,4Z', fill: '#d9ccb0', ...ink }));
+    g.appendChild(svgEl('path', { d: 'M0,-3V2M-1.8,-1H1.8', fill: 'none', ...ink }));
+  } else if (p.site === 'company') {
+    // A tent with a pennant.
+    g.appendChild(svgEl('path', { d: 'M-5.5,4L0,-3L5.5,4Z', fill: '#d9ccb0', ...ink }));
+    g.appendChild(svgEl('path', { d: 'M0,-3V-7L3.5,-6L0,-5', fill: '#a83a2a', ...ink, 'stroke-width': 0.6 }));
+    g.appendChild(svgEl('path', { d: 'M0,4V0.5', fill: 'none', ...ink }));
+  } else if (p.site === 'academy') {
+    // A pediment on columns.
+    g.appendChild(svgEl('path', { d: 'M-5.5,-1.5L0,-5.5L5.5,-1.5Z', fill: '#d9ccb0', ...ink }));
+    g.appendChild(svgEl('path', { d: 'M-4,-1V3.5M-1.3,-1V3.5M1.3,-1V3.5M4,-1V3.5M-5.5,4H5.5', fill: 'none', ...ink }));
+  }
+  return g;
+}
+
+/** A ruler in the field: a small portrait pennant in their colour. */
+export function rulerPin(x: number, y: number, color: string, portrait: string): SVGGElement {
+  const g = svgEl('g', { transform: `translate(${x + 7},${y - 34})`, class: 'hero-pin' });
+  g.appendChild(svgEl('path', { d: 'M0 25 L-5 33', stroke: INK, 'stroke-width': 1.4 }));
+  g.appendChild(svgEl('rect', { x: -1.2, y: -1.2, width: 19.4, height: 25.4, rx: 1.5, fill: color, stroke: INK, 'stroke-width': 1 }));
+  if (portrait) g.appendChild(svgEl('image', { href: portrait, x: 0, y: 0, width: 17, height: 23, preserveAspectRatio: 'xMidYMid slice' }));
+  g.appendChild(svgEl('path', { d: 'M-1,-1 L18,-1 L18,4 L-1,4Z', fill: color, opacity: 0.85 }));
+  return g;
+}
+
+/** A red wax seal marking a commission. */
+export function commissionSeal(p: Province): SVGGElement {
+  const g = svgEl('g', { transform: `translate(${p.x - 12},${p.y - 14})` });
+  g.appendChild(svgEl('circle', { r: 5.5, fill: '#9a2018', stroke: '#5a0e08', 'stroke-width': 0.8 }));
+  const t = svgEl('text', { y: 2.6, 'text-anchor': 'middle', class: 'atlas-seal' });
+  t.textContent = '!';
+  g.appendChild(t);
+  return g;
+}

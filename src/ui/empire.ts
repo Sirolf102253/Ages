@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import {
-  PROV_BUILDINGS, RESOURCES, RETINUE_MAX, NEUTRAL_POWER, aiSeason, build, buildCost, buildProblem, buy, detach, dismissGarrison,
+  PROV_BUILDINGS, PROV_SITES, RESOURCES, RETINUE_CAP, NEUTRAL_POWER, activeHero, aiSeason, defendersOf, retinueCap, build, buildCost, buildProblem, buy, detach, dismissGarrison,
   forceStrength, incomeOf, invasionTargets, itemPrice, march, marchTargets, note, provinceDefence, provinceIncome, provincesOf, recruit,
   recruitOptions, retinueMaxHp, seasonName, sell, settleDefense, settleInvasion, startSeason, type EmpireState, type ProvBuilding, type Province,
 } from '../core/empire';
@@ -13,6 +13,7 @@ import { battleResults, stageBattle, type Fighter } from '../core/empireBattle';
 import { autoResolve } from '../core/combat/battleAI';
 import { TERRAIN } from '../core/data/terrain';
 import { RARITY, itemDef } from '../core/data/items';
+import { HERO_CLASSES } from '../core/data/heroes';
 import { unitDef } from '../core/data/units';
 import type { Engine } from '../render/engine';
 import { portrait } from '../render/portraits';
@@ -28,7 +29,7 @@ import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
 import { createEmpire } from '../core/empire';
 import { traitList } from './menu';
-import { SHEET, atlasBase, atlasPolitics, townMark } from './atlas';
+import { SHEET, atlasBase, atlasPolitics, commissionSeal, rulerPin, siteMark, townMark } from './atlas';
 
 /** What the cartouche calls the continent. */
 const CONTINENTS = ['Hyperborea', 'Hesperia', 'Thule', 'Lemuria', 'Avalonia', 'Antillia', 'Mu', 'Ys'];
@@ -191,6 +192,18 @@ export class EmpireScreen {
         marks.appendChild(lv);
       }
     }
+    for (const p of es.provinces) {
+      const sm = siteMark(p);
+      if (sm) marks.appendChild(sm);
+    }
+    if (es.commission) marks.appendChild(commissionSeal(es.provinces[es.commission.prov]));
+    // Rival rulers in the field.
+    for (const pw of es.powers) {
+      const rh = activeHero(es, pw.id);
+      if (!rh || pw.id === es.human) continue;
+      const at = es.provinces[rh.at];
+      if (at) marks.appendChild(rulerPin(at.x, at.y, hex(pw.color), rh.data.portrait ? portraitUrl(rh.data.portrait) : ''));
+    }
     // The hero's banner.
     const here = es.provinces[es.at];
     const hero = es.retinue.find((u) => u.hero)?.hero;
@@ -227,7 +240,11 @@ export class EmpireScreen {
     const es = this.es;
     const owner = p.owner >= 0 ? es.powers[p.owner].name : 'Independent';
     const inc = provinceIncome(p);
-    return `<div class="tt-title">${p.name}${p.capital ? ' ★' : ''}</div>${owner} · ${TERRAIN[p.terrain].name}<br>+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season${p.resource ? `<br>${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}` : ''}<br>Garrison: ${p.garrison.length ? p.garrison.length + ' units' : 'none'} · strength ${Math.round(provinceDefence(p))}${p.buildings.length ? `<br>${p.buildings.map((b) => PROV_BUILDINGS[b].name).join(', ')}` : ''}`;
+    const rh = activeHero(es, p.owner);
+    const ruler = rh && rh.at === p.id ? `<br><b class="bad">${es.powers[p.owner].name}</b> is here in person (${HERO_CLASSES[rh.data.cls].name}, level ${rh.data.level}).` : '';
+    const site = p.site ? `<br><b>${p.siteName}</b> (${PROV_SITES[p.site].name}${p.siteDone && p.site !== 'company' ? ', spent' : ''}): ${PROV_SITES[p.site].desc}` : '';
+    const comm = es.commission?.prov === p.id ? `<br><b class="warn">Commission:</b> take it by ${seasonName(es.commission.by)} for ${es.commission.gold} gold and ${itemDef(es.commission.item).name}.` : '';
+    return `<div class="tt-title">${p.name}${p.capital ? ' ★' : ''}</div>${owner} · ${TERRAIN[p.terrain].name}<br>+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season${p.resource ? `<br>${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}` : ''}${site}<br>Garrison: ${p.garrison.length ? p.garrison.length + ' units' : 'none'} · strength ${Math.round(provinceDefence(p))}${p.buildings.length ? `<br>${p.buildings.map((b) => PROV_BUILDINGS[b].name).join(', ')}` : ''}${ruler}${comm}`;
   }
 
   private renderTop() {
@@ -243,6 +260,12 @@ export class EmpireScreen {
       h('div', { class: 'res' }, icon(I.mana, 'ic mana'), h('b', null, String(Math.floor(pw.aether))), h('span', { class: 'delta good' }, `+${inc.aether}`)),
       h('div', { class: 'res' }, icon(I.flag), h('b', null, `${provincesOf(es, es.human).length}`), h('span', { class: 'muted' }, ` of ${es.provinces.length} provinces`)),
       h('div', { class: 'res' }, icon(I.turn), h('b', null, seasonName(es.turn))),
+      es.commission ? (() => {
+        const c = es.commission!;
+        const el = h('div', { class: 'res emp-comm', onclick: () => { this.selected = c.prov; this.render(); } }, h('span', { class: 'seal' }, '!'), h('span', null, `Take ${es.provinces[c.prov].name} by ${seasonName(c.by)}`));
+        tip(el, `<div class="tt-title">A commission</div>${c.patron} will pay ${c.gold} gold and ${itemDef(c.item).name} if you take ${es.provinces[c.prov].name} by ${seasonName(c.by)}.`);
+        return el;
+      })() : '',
       h('div', { class: 'emp-powers' }, es.powers.filter((p) => p.id !== es.human).map((p) => {
         const el = h('span', { class: `emp-power ${p.alive ? '' : 'dead'}` }, h('i', { style: { background: hex(p.color) } }), `${p.name}: ${provincesOf(es, p.id).length}`);
         return el;
@@ -264,11 +287,14 @@ export class EmpireScreen {
     const inc = provinceIncome(p);
     this.side.appendChild(h('div', null, `+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season`));
     if (p.resource) this.side.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, `${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}`));
+    if (p.site) this.side.appendChild(h('div', { class: 'emp-site' }, h('b', null, `${p.siteName}`), h('span', { class: 'muted' }, ` · ${PROV_SITES[p.site].name}${p.siteDone && p.site !== 'company' ? ' (spent)' : ''}`), h('div', { class: 'muted', style: { fontSize: '12px' } }, PROV_SITES[p.site].desc)));
+    const rh = activeHero(es, p.owner);
+    if (rh && rh.at === p.id) this.side.appendChild(h('div', { class: 'emp-ruler' }, h('img', { src: portraitUrl(rh.data.portrait) }), h('div', null, h('b', null, es.powers[p.owner].name), h('div', { class: 'muted', style: { fontSize: '12px' } }, `${HERO_CLASSES[rh.data.cls].name}, level ${rh.data.level} · ${rh.hp} HP · leads the defence in person`))));
     // Actions.
     const inv = invasionTargets(es).includes(p.id);
     const mar = marchTargets(es).includes(p.id);
     if (inv) {
-      const odds = forceStrength(es.retinue) / Math.max(1, provinceDefence(p));
+      const odds = forceStrength(es.retinue) / Math.max(1, provinceDefence(p) + (rh && rh.at === p.id ? 15 : 0));
       this.side.appendChild(h('button', { class: 'btn primary', onclick: () => void this.invade(p.id) }, icon(I.sword), `Invade ${p.name}`));
       this.side.appendChild(h('div', { class: odds > 1.3 ? 'good' : odds > 0.9 ? 'warn' : 'bad', style: { fontSize: '12px' } }, `Your retinue ${Math.round(forceStrength(es.retinue))} against ${Math.round(provinceDefence(p))}${p.buildings.includes('fort') || p.buildings.includes('bastion') || p.capital ? ', behind walls' : ''}.`));
     } else if (mar) {
@@ -309,8 +335,8 @@ export class EmpireScreen {
     for (const o of recruitOptions(es)) {
       const row = h('div', { class: `emp-rec ${o.problem ? 'off' : ''}` },
         h('img', { src: portrait(o.def.id, es.powers[es.human].color) }),
-        h('div', { class: 'col', style: { flex: '1' } }, h('span', null, o.def.name), h('span', { class: 'muted', style: { fontSize: '11px' } }, o.problem ?? `${o.cost} gold · tier ${o.def.tier}`)),
-        h('button', { class: 'btn small', disabled: !!o.problem || es.retinue.length >= RETINUE_MAX, onclick: () => { const r = recruit(es, o.def.id); if (!r.ok) this.flash(r.reason); this.save(); this.render(); } }, 'Retinue'),
+        h('div', { class: 'col', style: { flex: '1' } }, h('span', null, o.def.name, o.merc ? h('span', { class: 'tag merc' }, 'Mercenary') : null), h('span', { class: 'muted', style: { fontSize: '11px' } }, o.problem ?? `${o.cost} gold · tier ${o.def.tier}`)),
+        h('button', { class: 'btn small', disabled: !!o.problem || es.retinue.length >= retinueCap(es), onclick: () => { const r = recruit(es, o.def.id); if (!r.ok) this.flash(r.reason); this.save(); this.render(); } }, 'Retinue'),
         h('button', { class: 'btn small', disabled: !!o.problem, onclick: () => { const r = recruit(es, o.def.id, true); if (!r.ok) this.flash(r.reason); this.save(); this.render(); } }, 'Garrison'));
       rec.appendChild(row);
     }
@@ -357,7 +383,7 @@ export class EmpireScreen {
     }
     const hereP = es.provinces[es.at];
     this.bottom.append(
-      h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'title' }, `The Retinue · ${hereP.name}`), h('span', { class: 'muted' }, `${es.retinue.length}/${RETINUE_MAX}`)),
+      h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'title' }, `The Retinue · ${hereP.name}`), h('span', { class: 'muted', title: 'How many your hero can lead: grows with level, Charisma and Leadership' }, `${es.retinue.length}/${retinueCap(es)}`)),
       row,
     );
     const end = h('button', { class: `turn-btn ${this.busy ? 'waiting' : ''}`, onclick: () => void this.endSeason() }, h('span', { class: 't1' }, this.busy ? 'Waiting' : 'End Season'), h('span', { class: 't2' }, seasonName(es.turn)));
@@ -409,16 +435,18 @@ export class EmpireScreen {
     const es = this.es;
     const p = es.provinces[provId];
     if (this.busy || !invasionTargets(es).includes(provId)) return;
-    const how = await this.askFight(`Invade ${p.name}`, `${p.garrison.length ? `${p.garrison.length} defenders hold ${p.name}` : `${p.name} is undefended`}${p.buildings.includes('fort') || p.buildings.includes('bastion') || p.capital ? ', behind walls' : ''}.`);
+    const defs = defendersOf(es, p);
+    const ruler = defs.length > p.garrison.length ? ` ${es.powers[p.owner].name} leads the defence in person.` : '';
+    const how = await this.askFight(`Invade ${p.name}`, `${defs.length ? `${defs.length} defenders hold ${p.name}` : `${p.name} is undefended`}${p.buildings.includes('fort') || p.buildings.includes('bastion') || p.capital ? ', behind walls' : ''}.${ruler}`);
     if (!how) return;
     this.busy = true;
-    const st = stageBattle(es, p, es.human, this.retinueFighters(), p.owner, p.garrison.map((g) => ({ def: g.def, hp: g.hp })));
+    const st = stageBattle(es, p, es.human, this.retinueFighters(), p.owner, defs);
     let outcome;
-    if (how === 'fight' && p.garrison.length) {
+    if (how === 'fight' && defs.length) {
       this.root.style.display = 'none';
       this.engine.idle = false;
       outcome = await this.battles.run(st.state, st.e, [es.human]);
-    } else outcome = p.garrison.length ? autoResolve(st.state, st.e) : { attackerWon: true, hp: {}, xp: {}, rounds: 0, mana: {} };
+    } else outcome = defs.length ? autoResolve(st.state, st.e) : { attackerWon: true, hp: {}, xp: {}, rounds: 0, mana: {} };
     const r = battleResults(st, outcome.hp, outcome.xp);
     es.powers[es.human].aether = Math.max(0, es.powers[es.human].aether - (outcome.mana?.[es.human] ?? 0));
     settleInvasion(es, provId, outcome.attackerWon, new Map(es.retinue.map((u, i) => [u.id, r.attHp[i]])), new Map(es.retinue.map((u, i) => [u.id, r.attXp[i]])), r.defHp);
@@ -436,11 +464,13 @@ export class EmpireScreen {
     if (!t) return;
     const p = es.provinces[es.at];
     const attacker = es.powers[t.power];
-    const how = (await this.askFight(`${attacker.name} attacks!`, `${t.units.length} troops of ${attacker.name} fall on ${p.name}, where your hero stands. Your retinue and the garrison defend it together.`)) ?? 'auto';
-    // Defenders: the retinue, then the garrison, up to eight.
-    const room = Math.max(0, RETINUE_MAX - es.retinue.length);
+    const rh = t.hero ? activeHero(es, t.power) : null;
+    const how = (await this.askFight(`${attacker.name} attacks!`, `${t.units.length} troops of ${attacker.name} fall on ${p.name}, where your hero stands${rh ? `, led by ${attacker.name} in person` : ''}. Your retinue and the garrison defend it together.`)) ?? 'auto';
+    // Defenders: the retinue, then the garrison, as many as the field will hold.
+    const room = Math.max(0, RETINUE_CAP - es.retinue.length);
     const gar = p.garrison.slice(0, room);
-    const st = stageBattle(es, p, t.power, t.units.map((u) => ({ def: u.def, hp: u.hp })), es.human, [...this.retinueFighters(), ...gar.map((g) => ({ def: g.def, hp: g.hp }))]);
+    const att = [...t.units.map((u) => ({ def: u.def, hp: u.hp })), ...(rh ? [{ def: 'ascendant', hp: rh.hp, hero: rh.data }] : [])];
+    const st = stageBattle(es, p, t.power, att, es.human, [...this.retinueFighters(), ...gar.map((g) => ({ def: g.def, hp: g.hp }))]);
     let outcome;
     if (how === 'fight') {
       this.root.style.display = 'none';
@@ -468,7 +498,7 @@ export class EmpireScreen {
     for (const pw of es.powers) {
       if (!pw.isAI || !pw.alive) continue;
       const threat = aiSeason(es, pw.id, (att, prov) => {
-        const st = stageBattle(es, prov, pw.id, att, prov.owner, prov.garrison.map((g) => ({ def: g.def, hp: g.hp })));
+        const st = stageBattle(es, prov, pw.id, att, prov.owner, defendersOf(es, prov));
         const o = autoResolve(st.state, st.e);
         const r = battleResults(st, o.hp, o.xp);
         return { won: o.attackerWon, attHp: r.attHp, defHp: r.defHp };

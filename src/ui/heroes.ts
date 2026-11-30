@@ -3,7 +3,7 @@ import {
   ATTRS, ATTR_INFO, BASE_ATTR, CREATION_MAX, CREATION_POINTS, HERO_CLASSES, HERO_CLASS_IDS, LEVEL_XP, SKILLS, TIER_LEVEL, skillsFor,
   type Attr, type Bonus, type HeroClassId, type SkillId,
 } from '../core/data/heroes';
-import { EQUIP_SLOTS, RARITY, SETS, SLOT_NAMES, itemDef, setPieces, type EquipSlot } from '../core/data/items';
+import { EQUIP_SLOTS, RARITY, SETS, SLOT_NAMES, itemDef, itemLevel, setPieces, type EquipSlot } from '../core/data/items';
 import { ACTIVE_INFO } from '../core/data/abilities';
 import { ABILITY_INFO, unitDef } from '../core/data/units';
 import { PORTRAITS } from '../core/data/portraitList';
@@ -68,7 +68,8 @@ const AURA_NAMES: Record<string, string> = { drill: 'Drill (+1 defence)', gunner
 export function itemTip(id: string): string {
   const d = itemDef(id);
   const r = RARITY[d.rarity];
-  let html = `<div class="tt-title" style="color:${r.color}">${d.name}</div><div class="muted">${r.name} · ${SLOT_NAMES[d.slot === 'ring' ? 'ring1' : d.slot]}</div>${bonusLines(d.bonus).join('<br>')}<div class="muted" style="margin-top:4px;font-style:italic">${d.desc}</div>`;
+  const lvl = itemLevel(id);
+  let html = `<div class="tt-title" style="color:${r.color}">${d.name}</div><div class="muted">${r.name} · ${SLOT_NAMES[d.slot === 'ring' ? 'ring1' : d.slot]}${lvl > 1 ? ` · requires level ${lvl}` : ''}${d.rarity === 5 ? ' · the only one in the world' : ''}</div>${bonusLines(d.bonus).join('<br>')}<div class="muted" style="margin-top:4px;font-style:italic">${d.desc}</div>`;
   if (d.set) {
     const s = SETS[d.set];
     html += `<div style="margin-top:6px"><b>${s.name}</b><br>${setPieces(d.set).map((p) => p.name).join(', ')}<br>2 pieces: ${s.twoDesc}<br>3 pieces: ${s.threeDesc}</div>`;
@@ -321,10 +322,11 @@ export function heroSheet(c: Controller, unitId?: number): void {
     for (const id of [...new Set(c.me.vault)]) {
       const count = c.me.vault.filter((x) => x === id).length;
       const d = itemDef(id);
-      const el = h('div', { class: 'vault-item', onclick: () => { equipItem(c.state, c.human, u.id, id); done(); } },
+      const tooLow = hero.level < itemLevel(id);
+      const el = h('div', { class: `vault-item ${tooLow ? 'off' : ''}`, onclick: () => { if (tooLow) return; equipItem(c.state, c.human, u.id, id); done(); } },
         h('span', { style: { color: RARITY[d.rarity].color } }, d.name), count > 1 ? h('span', { class: 'muted' }, ` ×${count}`) : null,
-        h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '10px' } }, SLOT_NAMES[d.slot === 'ring' ? 'ring1' : d.slot]));
-      tip(el, itemTip(id) + '<div class="muted">Click to put it on.</div>');
+        h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '10px' } }, tooLow ? `level ${itemLevel(id)}` : SLOT_NAMES[d.slot === 'ring' ? 'ring1' : d.slot]));
+      tip(el, itemTip(id) + (tooLow ? `<b class="bad">${hero.name} must reach level ${itemLevel(id)} to wield it.</b>` : '<div class="muted">Click to put it on.</div>'));
       vault.appendChild(el);
     }
     right.appendChild(vault);

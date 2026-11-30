@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  aiSeason, build, createEmpire, incomeOf, invasionTargets, marchTargets, provincesOf, recruit, settleInvasion, startSeason, type EmpireState,
+  activeHero, aiSeason, build, createEmpire, defendersOf, incomeOf, invasionTargets, marchTargets, provincesOf, recruit, recruitOptions, retinueCap,
+  settleInvasion, startSeason, type EmpireState,
 } from '../src/core/empire';
+import { ARTIFACTS, ITEMS, itemLevel } from '../src/core/data/items';
+import { rollArtifact } from '../src/core/heroes';
+import { makeRng } from '../src/core/rng';
+import { unitDef } from '../src/core/data/units';
 import { battleResults, stageBattle } from '../src/core/empireBattle';
 import { autoResolve } from '../src/core/combat/battleAI';
 import { createBattle } from '../src/core/combat/battle';
@@ -109,6 +114,8 @@ describe('empire mode', () => {
     expect(es.powers[0].gold).toBe(before + inc.gold - inc.upkeep);
     const cap = es.provinces[es.powers[0].capital];
     es.powers[0].gold = 1000;
+    // A seasoned hero leads more.
+    es.retinue[0].hero!.level = 6;
     expect(recruit(es, 'albion_fusiliers').ok).toBe(true);
     expect(es.retinue).toHaveLength(5);
     expect(recruit(es, 'albion_lancers').ok).toBe(true);
@@ -122,8 +129,8 @@ describe('empire mode', () => {
 
   it('rival empires take their seasons without breaking anything', () => {
     const es = empire(23);
-    const resolve = (att: { def: string; hp: number }[], p: (typeof es.provinces)[number]) => {
-      const st = stageBattle(es, p, 1, att, p.owner, p.garrison);
+    const resolve = (att: Parameters<Parameters<typeof aiSeason>[2]>[0], p: (typeof es.provinces)[number]) => {
+      const st = stageBattle(es, p, 1, att, p.owner, defendersOf(es, p));
       const o = autoResolve(st.state, st.e);
       const r = battleResults(st, o.hp, o.xp);
       return { won: o.attackerWon, attHp: r.attHp, defHp: r.defHp };
@@ -137,7 +144,96 @@ describe('empire mode', () => {
       startSeason(es);
     }
     for (const p of es.provinces) expect(p.garrison.length).toBeLessThanOrEqual(8);
+    // Rival rulers have grown in the field.
+    for (const pw of es.powers) if (pw.isAI && pw.hero) expect(pw.hero.data.level).toBeGreaterThan(1);
     expect(es.powers.filter((p) => p.alive).length).toBeGreaterThan(0);
     expect(es.provinces.some((p) => p.owner === 1 && !p.capital)).toBe(true);
   }, 60000);
+
+  it('the map holds ruins, shrines, academies and free companies', () => {
+    const es = empire();
+    const by = (k: string) => es.provinces.filter((p) => p.site === k);
+    expect(by('ruins').length).toBeGreaterThanOrEqual(3);
+    expect(by('shrine')).toHaveLength(2);
+    expect(by('academy')).toHaveLength(2);
+    expect(by('company')).toHaveLength(2);
+    for (const p of by('ruins')) expect(p.level).toBeGreaterThanOrEqual(2);
+    for (const p of by('company')) for (const m of p.mercs!) expect(unitDef(m).race).not.toBe('albion');
+  });
+
+  it('taking a site claims it: a relic, an attribute point, a skill point, mercenaries', () => {
+    const es = empire();
+    const hero = es.retinue[0].hero!;
+    const take = (kind: string) => {
+      const p = es.provinces.find((x) => x.site === kind)!;
+      es.acted = false;
+      settleInvasion(es, p.id, true, new Map(), new Map(), []);
+      return p;
+    };
+    const vault = es.vault.length;
+    const ruins = take('ruins');
+    expect(ruins.siteDone).toBe(true);
+    expect(es.vault.length).toBeGreaterThanOrEqual(vault + 1);
+    const ap = hero.attrPoints;
+    take('shrine');
+    expect(hero.attrPoints).toBe(ap + 1);
+    const sp = hero.skillPoints;
+    take('academy');
+    expect(hero.skillPoints).toBe(sp + 1);
+    const co = take('company');
+    es.at = co.id;
+    es.powers[0].gold = 1000;
+    const mercs = recruitOptions(es).filter((o) => o.merc);
+    expect(mercs.map((o) => o.def.id)).toEqual(co.mercs);
+    expect(mercs.every((o) => !o.problem)).toBe(true);
+  });
+
+  it('the retinue grows with the hero', () => {
+    const es = empire();
+    const hero = es.retinue[0].hero!;
+    const start = retinueCap(es);
+    hero.level = 9;
+    expect(retinueCap(es)).toBe(start + 3);
+    hero.level = 20;
+    hero.attrs.cha = 30;
+    expect(retinueCap(es)).toBe(10);
+  });
+
+  it('a rival ruler defends in person and, beaten, leaves something behind', () => {
+    const es = empire();
+    const pw = es.powers[1];
+    const rh = activeHero(es, 1)!;
+    expect(rh).toBeTruthy();
+    const cap = es.provinces[pw.capital];
+    rh.at = cap.id;
+    const defs = defendersOf(es, cap);
+    expect(defs).toHaveLength(cap.garrison.length + 1);
+    expect(defs[defs.length - 1].hero?.name).toBe(pw.name);
+    const vault = es.vault.length;
+    settleInvasion(es, cap.id, true, new Map(), new Map(), defs.map(() => 0));
+    expect(activeHero(es, 1)).toBeNull();
+    expect(pw.hero!.back).toBe(es.turn + 3);
+    expect(es.vault.length).toBeGreaterThan(vault);
+  });
+
+  it('a commission pays out when its province is taken', () => {
+    const es = empire();
+    const p = es.provinces.find((x) => x.owner === -1 && !x.site)!;
+    es.commission = { prov: p.id, by: es.turn + 4, gold: 100, item: 'webley', patron: 'Lloyd’s of London' };
+    const gold = es.powers[0].gold;
+    settleInvasion(es, p.id, true, new Map(), new Map(), []);
+    expect(es.commission).toBeNull();
+    expect(es.vault).toContain('webley');
+    expect(es.powers[0].gold).toBeGreaterThanOrEqual(gold + 100);
+  });
+
+  it('artifacts are unique and need a seasoned hero', () => {
+    expect(ARTIFACTS.length).toBeGreaterThanOrEqual(10);
+    const rng = makeRng(3);
+    const held = [...ARTIFACTS.slice(1)];
+    expect(rollArtifact(rng, held)).toBe(ARTIFACTS[0]);
+    expect(rollArtifact(rng, ARTIFACTS)).toBeNull();
+    for (const a of ARTIFACTS) expect(itemLevel(a)).toBe(6);
+    expect(Object.values(ITEMS).length).toBeGreaterThan(70);
+  });
 });

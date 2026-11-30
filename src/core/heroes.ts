@@ -8,7 +8,7 @@ import {
   ATTRS, ATTR_POINTS_PER_LEVEL, BASE_ATTR, HERO_CLASSES, HERO_MAX_LEVEL, LEVEL_XP, SKILLS, SKILL_POINTS_PER_LEVEL, TIER_LEVEL, levelForXp,
   type Attr, type AuraId, type Bonus, type HeroClassId, type SkillId,
 } from './data/heroes';
-import { EQUIP_SLOTS, ITEMS, SETS, itemDef, slotOf, type EquipSlot, type Rarity, type SetId } from './data/items';
+import { ARTIFACTS, EQUIP_SLOTS, ITEMS, SETS, itemDef, itemLevel, slotOf, type EquipSlot, type Rarity, type SetId } from './data/items';
 import type { ActiveId } from './data/abilities';
 import type { Ability, RangedDef } from './data/units';
 import { pick, rand, type RngState } from './rng';
@@ -211,6 +211,7 @@ export function equipItem(state: GameState, pid: number, unitId: number, itemId:
   if (i < 0) return false;
   const to = slot ?? slotFor(u.hero, itemId);
   if (slotOf(to) !== itemDef(itemId).slot) return false;
+  if (u.hero.level < itemLevel(itemId)) return false;
   p.vault.splice(i, 1);
   const old = u.hero.items[to];
   if (old) p.vault.push(old);
@@ -237,7 +238,7 @@ function clampHp(u: Unit) {
 }
 
 /** A rough value of an item for this hero, used to pick what to wear. */
-function itemScore(h: HeroData, itemId: string): number {
+export function itemScore(h: HeroData, itemId: string): number {
   const b = itemDef(itemId).bonus;
   const cls = h.cls;
   let v = itemDef(itemId).rarity * 2;
@@ -256,6 +257,7 @@ export function aiEquip(state: GameState, pid: number): void {
   for (const u of Object.values(state.units)) {
     if (u.owner !== pid || !u.hero) continue;
     for (const id of [...p.vault].sort((a, b) => itemScore(u.hero!, b) - itemScore(u.hero!, a))) {
+      if (u.hero.level < itemLevel(id)) continue;
       const slot = slotFor(u.hero, id);
       const cur = u.hero.items[slot];
       if (!cur || itemScore(u.hero, id) > itemScore(u.hero, cur) + 0.5) equipItem(state, pid, u.id, id, slot);
@@ -265,9 +267,34 @@ export function aiEquip(state: GameState, pid: number): void {
 
 // ───────────────────────── finding items ─────────────────────────
 
-/** A random item of at most `maxRarity` (rarer items are rarer). */
+/** Put an item straight on a hero with no strongroom (rival heroes): returns what came off, if anything. */
+export function autoEquip(h: HeroData, itemId: string): string | null | false {
+  if (h.level < itemLevel(itemId)) return false;
+  const slot = slotFor(h, itemId);
+  const cur = h.items[slot];
+  if (cur && itemScore(h, itemId) <= itemScore(h, cur) + 0.5) return false;
+  h.items[slot] = itemId;
+  return cur ?? null;
+}
+
+/** An artifact nobody holds yet (`held` lists every item in play), or null when all are found. */
+export function rollArtifact(rng: RngState, held: Iterable<string>): string | null {
+  const taken = new Set(held);
+  const free = ARTIFACTS.filter((a) => !taken.has(a));
+  return free.length ? pick(rng, free) : null;
+}
+
+/** Every item in play in a world: strongrooms and what heroes wear. */
+export function itemsInPlay(state: GameState): string[] {
+  const out: string[] = [];
+  for (const p of state.players) out.push(...(p.vault ?? []));
+  for (const u of Object.values(state.units)) if (u.hero) out.push(...(Object.values(u.hero.items).filter(Boolean) as string[]));
+  return out;
+}
+
+/** A random item of at most `maxRarity` (rarer items are rarer; artifacts never come this way). */
 export function rollItem(rng: RngState, maxRarity: Rarity): string {
-  const pool = Object.values(ITEMS).filter((i) => i.rarity <= maxRarity);
+  const pool = Object.values(ITEMS).filter((i) => i.rarity <= maxRarity && i.rarity < 5);
   const weighted: string[] = [];
   for (const i of pool) for (let k = 0; k < [0, 8, 5, 3, 1][i.rarity]; k++) weighted.push(i.id);
   return pick(rng, weighted);
@@ -277,7 +304,7 @@ export function grantItem(state: GameState, pid: number, itemId: string, where: 
   const p = state.players[pid];
   if (!p) return;
   p.vault.push(itemId);
-  pushEvent(state, { to: pid, kind: 'hero', text: `${where}: ${itemDef(itemId).name} (${['', 'common', 'fine', 'rare', 'legendary'][itemDef(itemId).rarity]}) is added to your strongroom.` });
+  pushEvent(state, { to: pid, kind: 'hero', text: `${where}: ${itemDef(itemId).name} (${['', 'common', 'fine', 'rare', 'legendary', 'an artifact'][itemDef(itemId).rarity]}) is added to your strongroom.` });
   if (p.ai) aiEquip(state, pid);
 }
 

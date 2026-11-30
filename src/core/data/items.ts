@@ -16,12 +16,14 @@ export function slotOf(e: EquipSlot): Slot {
   return e === 'ring1' || e === 'ring2' ? 'ring' : e;
 }
 
-export type Rarity = 1 | 2 | 3 | 4;
+/** Common, fine, rare, legendary — and the artifacts, of which there is one of each in the world. */
+export type Rarity = 1 | 2 | 3 | 4 | 5;
 export const RARITY: Record<Rarity, { name: string; color: string }> = {
   1: { name: 'Common', color: '#c8c0b0' },
   2: { name: 'Fine', color: '#7fc06a' },
   3: { name: 'Rare', color: '#6aa8e8' },
   4: { name: 'Legendary', color: '#e8a64a' },
+  5: { name: 'Artifact', color: '#e85a8a' },
 };
 
 export type SetId = 'iron_duke' | 'royal_society' | 'explorer' | 'undying' | 'starry' | 'clockwork';
@@ -111,8 +113,48 @@ export const ITEMS: Record<string, ItemDef> = Object.fromEntries(
     I({ id: 'brandy_flask', name: 'Hip Flask of Brandy', slot: 'trinket', rarity: 1, bonus: { attack: 1, hp: 1 }, desc: 'Dutch courage, French cognac.' }),
     I({ id: 'atlas_hollow', name: 'Atlas of the Hollow Earth', slot: 'trinket', rarity: 2, bonus: { abilities: ['darksight'], moves: 2 }, desc: 'Symmes’ own copy, his notes in the margins.' }),
     I({ id: 'phial_of_aether', name: 'Phial of Liquid Aether', slot: 'trinket', rarity: 3, bonus: { casting: 5, resistance: 1 }, desc: 'It weighs less than nothing. Mind the stopper.' }),
+    // ── more of the ordinary kind ──
+    I({ id: 'bowler', name: 'Steel-Lined Bowler', slot: 'head', rarity: 1, bonus: { defense: 1, attrs: { str: 1 } }, desc: 'Lock & Co. again, with a little something from the armourer.' }),
+    I({ id: 'kepi', name: 'Képi of the Legion', slot: 'head', rarity: 2, bonus: { hp: 3, moves: 1, attack: 1 }, desc: 'Sun-faded, sand in the seams, a number scratched inside.' }),
+    I({ id: 'deerstalker', name: 'Deerstalker', slot: 'head', rarity: 2, bonus: { vision: 2, attrs: { int: 1 } }, desc: 'Ear-flaps up for thinking, down for the moors.' }),
+    I({ id: 'cassock', name: 'Cassock of the Chaplain-General', slot: 'body', rarity: 2, bonus: { resistance: 3, armyHeal: 1 }, desc: 'Black serge, a brass cross, a smell of candle-wax and cordite.' }),
+    I({ id: 'flying_jacket', name: 'Aeronaut’s Leathers', slot: 'body', rarity: 2, bonus: { speed: 1, defense: 1, vision: 1 }, desc: 'Fur-collared horsehide, cut for an open gondola at ten thousand feet.' }),
+    I({ id: 'lamellar', name: 'Lamellar of the Steppe', slot: 'body', rarity: 3, bonus: { defense: 3, hp: 3 }, desc: 'Lacquered plates laced with silk, older than the Tsars.' }),
+    I({ id: 'dynamite', name: 'Satchel of Dynamite', slot: 'offhand', rarity: 2, bonus: { ranged: { attack: 6, damage: 6, range: 2, ammo: 3, kind: 'grenade' }, abilities: ['siege'] }, desc: 'Nobel’s patent. Handle as you would a sleeping tiger.' }),
+    I({ id: 'psalter', name: 'Iron-Bound Psalter', slot: 'offhand', rarity: 2, bonus: { resistance: 2, attrs: { cha: 1 }, abilities: ['healer'] }, desc: 'Stopped a bullet at Rorke’s Drift. The page it stopped at is marked.' }),
+    I({ id: 'planchette', name: 'Spirit Planchette', slot: 'offhand', rarity: 3, bonus: { casting: 3, resistance: 2, actives: ['terror'] }, desc: 'It moves before your fingers do.' }),
+    I({ id: 'cavalry_sabre', name: 'Light Cavalry Sabre', slot: 'weapon', rarity: 1, bonus: { attack: 2 }, desc: 'The 1796 pattern, still the best for the work.' }),
+    I({ id: 'martini_henry', name: 'Martini-Henry', slot: 'weapon', rarity: 1, bonus: { ranged: { attack: 5, damage: 5, range: 4, ammo: 8, kind: 'bullet' } }, desc: 'Kicks like a mule, hits like a hammer.' }),
+    I({ id: 'tulwar', name: 'Damascene Tulwar', slot: 'weapon', rarity: 3, bonus: { attack: 3, damage: 1, abilities: ['firstStrike'] }, desc: 'Watered steel from Lahore; the pattern seems to move.' }),
+    I({ id: 'puttees', name: 'Puttees and Ammunition Boots', slot: 'feet', rarity: 1, bonus: { hp: 2, moves: 1 }, desc: 'Wound tight, marched far.' }),
+    I({ id: 'galoshes', name: 'Vulcanised Galoshes', slot: 'feet', rarity: 2, bonus: { abilities: ['forester'], moves: 2 }, desc: 'For the fens, the jungle and the Somme.' }),
+    I({ id: 'campaign_medal', name: 'Campaign Medal with Clasps', slot: 'neck', rarity: 1, bonus: { attrs: { cha: 1 }, attack: 1 }, desc: 'Ashanti, Tirah, Omdurman. Every clasp a story.' }),
+    I({ id: 'scarab', name: 'Heart Scarab', slot: 'neck', rarity: 2, bonus: { resistance: 2, hp: 3 }, desc: 'Laid on the heart of the dead, so it will not speak against them.' }),
+    I({ id: 'garnet_ring', name: 'Garnet Mourning Ring', slot: 'ring', rarity: 2, bonus: { attrs: { int: 1 }, lore: 2 }, desc: 'A lock of someone’s hair under crystal.' }),
+    I({ id: 'regimental_ring', name: 'Regimental Ring', slot: 'ring', rarity: 2, bonus: { attack: 1, defense: 1 }, desc: 'Engraved with a battle honour and a motto in Latin.' }),
+    I({ id: 'barometer', name: 'Pocket Aneroid Barometer', slot: 'trinket', rarity: 2, bonus: { vision: 1, armyMoves: 1 }, desc: 'Foretells the weather, and so the roads.' }),
+    I({ id: 'cartes', name: 'Ordnance Survey Sheets', slot: 'trinket', rarity: 1, bonus: { moves: 2 }, desc: 'One inch to the mile, and annotated by a sapper.' }),
+    // ── artifacts: one of each in the world ──
+    I({ id: 'koh_i_noor', name: 'The Koh-i-Noor', slot: 'trinket', rarity: 5, bonus: { attrs: { cha: 3 }, gold: 8, diplomacy: 10 }, desc: 'He who owns this diamond will own the world, but will also know all its misfortunes.' }),
+    I({ id: 'holy_lance', name: 'The Holy Lance', slot: 'weapon', rarity: 5, bonus: { attack: 4, damage: 2, abilities: ['firstStrike', 'leader'] }, desc: 'Kept in Vienna, they say. They say a great many things.' }),
+    I({ id: 'nemo_compass', name: 'Captain Nemo’s Compass', slot: 'trinket', rarity: 5, bonus: { moves: 4, armyMoves: 2, vision: 2 }, desc: 'It points not north but to wherever you most need to be.' }),
+    I({ id: 'teleforce', name: 'Tesla’s Teleforce Projector', slot: 'weapon', rarity: 5, bonus: { ranged: { attack: 10, damage: 7, range: 6, ammo: 99, kind: 'lightning' } }, desc: 'The death-ray he swore he never built.' }),
+    I({ id: 'antikythera', name: 'The Antikythera Mechanism', slot: 'trinket', rarity: 5, bonus: { casting: 10, spellDiscount: 20, attrs: { int: 2 } }, desc: 'Bronze gears from a Roman wreck that reckon the motions of things no Roman knew.' }),
+    I({ id: 'prester_crown', name: 'Crown of Prester John', slot: 'head', rarity: 5, bonus: { attrs: { cha: 3 }, defense: 2, armyHeal: 2, auras: ['command'] }, desc: 'From the kingdom beyond the Moors and the Persians, if it ever existed.' }),
+    I({ id: 'jekyll_tincture', name: 'Dr Jekyll’s Tincture', slot: 'neck', rarity: 5, bonus: { attrs: { str: 4 }, hp: 8, attack: 2, abilities: ['regenerate'] }, desc: 'One draught, and the man who walks out is not the man who drank.' }),
+    I({ id: 'boudicca_shield', name: 'The Shield of Boudicca', slot: 'offhand', rarity: 5, bonus: { defense: 4, resistance: 4, abilities: ['elusive'] }, desc: 'Bronze and red enamel, lifted from the Thames at Battersea.' }),
+    I({ id: 'lilienthal_wings', name: 'Lilienthal’s Wings', slot: 'body', rarity: 5, bonus: { abilities: ['flying'], speed: 2, moves: 3 }, desc: 'He fell, in the end. These did not.' }),
+    I({ id: 'eye_of_horus', name: 'The Eye of Horus', slot: 'neck', rarity: 5, bonus: { vision: 3, resistance: 4, abilities: ['darksight'], actives: ['terror'] }, desc: 'Lapis and gold, and it blinks.' }),
   ].map((i) => [i.id, i]),
 ) as Record<string, ItemDef>;
+
+export const ARTIFACTS: readonly string[] = Object.values(ITEMS).filter((i) => i.rarity === 5).map((i) => i.id);
+
+/** The level a hero needs to wield an item: legendaries from 4, artifacts from 6. */
+export function itemLevel(id: string): number {
+  const r = itemDef(id).rarity;
+  return r === 5 ? 6 : r === 4 ? 4 : 1;
+}
 
 export function itemDef(id: string): ItemDef {
   const d = ITEMS[id];
@@ -122,7 +164,7 @@ export function itemDef(id: string): ItemDef {
 
 /** Gold value of an item (for shops and selling). */
 export function itemValue(id: string): number {
-  return [0, 40, 90, 180, 360][itemDef(id).rarity];
+  return [0, 40, 90, 180, 360, 720][itemDef(id).rarity];
 }
 
 export function setPieces(set: SetId): ItemDef[] {
