@@ -177,6 +177,8 @@ export class Engine {
   quality: Quality;
   look: SceneLook = { exposure: 1, bloomStrength: 0.4, bloomRadius: 0.5, bloomThreshold: 0.85 };
   running = false;
+  /** Skip drawing while a full-screen 2D view (the Empire map) covers the canvas. */
+  idle = false;
   elapsed = 0;
   /** The graphics driver WebGL is running on, and whether it's a CPU fallback. */
   readonly gpu: { renderer: string; software: boolean };
@@ -339,7 +341,7 @@ export class Engine {
       const real = this.clock.getDelta();
       this.trackFrame(real);
       const dt = Math.min(0.1, real);
-      this.renderOnce(dt);
+      if (!this.idle) this.renderOnce(dt);
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);

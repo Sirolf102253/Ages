@@ -26,7 +26,9 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   sit on the map, and your hero carries everything they gain from chapter to
   chapter.
 - **Empire** — a Warlords Battlecry-style conquest of a continent of about
-  forty provinces. Your hero leads a retinue of up to eight from province to
+  forty provinces, drawn as a period atlas: hill-shaded relief, mountain
+  ranges, rivers and lakes, roads between the towns, realms washed and edged
+  in their colours. Your hero leads a retinue of up to eight from province to
   province; every invasion is a tactical battle (behind walls where the
   province is fortified). Provinces pay every season and may hold coal, iron,
   horses, aetherium, silver or libraries; build earthworks, bastions,

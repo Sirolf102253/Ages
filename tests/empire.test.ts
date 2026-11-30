@@ -6,6 +6,7 @@ import { battleResults, stageBattle } from '../src/core/empireBattle';
 import { autoResolve } from '../src/core/combat/battleAI';
 import { createBattle } from '../src/core/combat/battle';
 import { newHero } from '../src/core/heroes';
+import { cellAt, drainage, geography, rivers, terrainAt } from '../src/core/empireMap';
 
 function empire(seed = 11): EmpireState {
   return createEmpire({
@@ -40,6 +41,36 @@ describe('empire mode', () => {
     }
     expect(es.retinue[0].hero?.name).toBe('Lady Test');
     expect(es.at).toBe(es.powers[0].capital);
+  });
+
+  it('draws its geography from the seed: provinces on the continent, terrain from the fields', () => {
+    const es = empire();
+    const g = geography(es.seed);
+    expect(geography(es.seed)).toBe(g);
+    for (const p of es.provinces) {
+      expect(g.land[cellAt(g, p.x, p.y)]).toBe(1);
+      expect(p.terrain).toBe(terrainAt(g, p.x, p.y));
+      for (const n of p.neighbors) expect(es.provinces[n].neighbors).toContain(p.id);
+    }
+    const kinds = new Set(es.provinces.map((p) => p.terrain));
+    expect(kinds.size).toBeGreaterThanOrEqual(4);
+    // The map's edge is open sea.
+    expect(g.land[0]).toBe(0);
+    expect(g.land[g.land.length - 1]).toBe(0);
+  });
+
+  it('rivers run downhill to the sea or into another river', () => {
+    const g = geography(11);
+    const { down } = drainage(g);
+    const rs = rivers(g);
+    expect(rs.length).toBeGreaterThan(2);
+    for (const r of rs) {
+      expect(r.pts.length).toBe(r.flow.length);
+      // Flow never shrinks downstream.
+      for (let i = 1; i < r.flow.length; i++) expect(r.flow[i]).toBeGreaterThanOrEqual(r.flow[i - 1] - 1e-6);
+    }
+    // Every land cell drains somewhere.
+    for (let c = 0; c < g.land.length; c += 97) if (g.land[c] === 1) expect(down[c]).toBeGreaterThanOrEqual(0);
   });
 
   it('a fortified province is fought behind walls', () => {

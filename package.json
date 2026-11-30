@@ -17,10 +17,12 @@
     "@fontsource/im-fell-english": "^5.3.0",
     "@fontsource/im-fell-english-sc": "^5.3.0",
     "@fontsource/inter": "^5.3.0",
+    "d3-contour": "^4.0.3",
     "d3-delaunay": "^6.0.4",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/d3-contour": "^3.0.6",
     "@types/d3-delaunay": "^6.0.4",
     "@types/node": "^22.20.7",
     "@types/three": "^0.187.0",

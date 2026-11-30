@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import {
-  PROV_BUILDINGS, RESOURCES, RETINUE_MAX, NEUTRAL_POWER, MAP_H, MAP_W, aiSeason, build, buildCost, buildProblem, buy, detach, dismissGarrison,
+  PROV_BUILDINGS, RESOURCES, RETINUE_MAX, NEUTRAL_POWER, aiSeason, build, buildCost, buildProblem, buy, detach, dismissGarrison,
   forceStrength, incomeOf, invasionTargets, itemPrice, march, marchTargets, note, provinceDefence, provinceIncome, provincesOf, recruit,
   recruitOptions, retinueMaxHp, seasonName, sell, settleDefense, settleInvasion, startSeason, type EmpireState, type ProvBuilding, type Province,
 } from '../core/empire';
@@ -28,6 +28,12 @@ import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
 import { createEmpire } from '../core/empire';
 import { traitList } from './menu';
+import { SHEET, atlasBase, atlasPolitics, townMark } from './atlas';
+
+/** What the cartouche calls the continent. */
+const CONTINENTS = ['Hyperborea', 'Hesperia', 'Thule', 'Lemuria', 'Avalonia', 'Antillia', 'Mu', 'Ys'];
+/** Resource marks on the map. */
+const RES_GLYPH: Record<string, string> = { coal: '◆', iron: '⚒', aether: '✶', horses: '♞', lore: '✎', silver: '◇' };
 import { heroSheet } from './heroes';
 import type { Controller } from '../game/controller';
 import type { GameState } from '../core/types';
@@ -45,7 +51,9 @@ export function saveEmpire(es: EmpireState): void {
 export function loadEmpire(): EmpireState | null {
   try {
     const v = localStorage.getItem(SAVE_KEY);
-    return v ? (JSON.parse(v) as EmpireState) : null;
+    const es = v ? (JSON.parse(v) as EmpireState) : null;
+    // Empires drawn before the atlas map had a different geography.
+    return es && es.version === 2 ? es : null;
   } catch {
     return null;
   }
@@ -66,10 +74,6 @@ function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, s
   return el;
 }
 
-function mix(a: number, b: number, t: number): string {
-  const c = new THREE.Color(a).lerp(new THREE.Color(b), t);
-  return `#${c.getHexString()}`;
-}
 
 export class EmpireScreen {
   readonly root = h('div', { class: 'empire' });
@@ -78,7 +82,7 @@ export class EmpireScreen {
   private top = h('div', { class: 'emp-top panel' });
   private bottom = h('div', { class: 'emp-bottom panel' });
   private logEl = h('div', { class: 'emp-log panel' });
-  private svg = s('svg', { viewBox: `-20 -20 ${MAP_W + 40} ${MAP_H + 40}`, preserveAspectRatio: 'xMidYMid meet' });
+  private svg = s('svg', { viewBox: `${SHEET.x} ${SHEET.y} ${SHEET.w} ${SHEET.h}`, preserveAspectRatio: 'xMidYMid meet' });
   private selected: number;
   private battles: BattleController;
   private busy = false;
@@ -88,12 +92,22 @@ export class EmpireScreen {
     this.selected = es.at;
     this.scene.background = new THREE.Color(0x07060a);
     this.engine.setScene(this.scene);
+    this.engine.idle = true;
     this.battles = new BattleController(engine, host, labels, () => {
       this.engine.setScene(this.scene);
+      this.engine.idle = true;
       this.root.style.display = '';
       this.render();
     });
     this.mapBox.appendChild(this.svg);
+    // Painting the map takes a moment: show the rest first.
+    const survey = h('div', { class: 'emp-survey' }, 'Surveying the continent\u2026');
+    this.mapBox.appendChild(survey);
+    requestAnimationFrame(() => setTimeout(() => {
+      this.mapReady = true;
+      this.renderMap();
+      survey.remove();
+    }, 20));
     this.root.append(this.mapBox, this.top, this.side, this.bottom, this.logEl);
     host.appendChild(this.root);
     audio.setMusic('world0');
@@ -102,6 +116,7 @@ export class EmpireScreen {
   }
 
   dispose() {
+    this.engine.idle = false;
     this.root.remove();
   }
 
@@ -115,25 +130,27 @@ export class EmpireScreen {
     this.renderLog();
   }
 
+  private baseG: SVGGElement | null = null;
+  private polG = s('g');
+  private hitG = s('g', { 'clip-path': 'url(#atlas-land)' });
+  private markG = s('g', { 'pointer-events': 'none' });
+
+  private mapReady = false;
+
   private renderMap() {
     const es = this.es;
-    clear(this.svg as unknown as HTMLElement);
-    const defs = s('defs');
-    defs.innerHTML = `
-      <radialGradient id="parch" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#3a3024"/><stop offset="1" stop-color="#15110c"/></radialGradient>
-      <pattern id="waves" width="24" height="12" patternUnits="userSpaceOnUse"><path d="M0 6 Q6 2 12 6 T24 6" fill="none" stroke="#2a3a3c" stroke-width="0.8" opacity="0.6"/></pattern>
-      <filter id="rough"><feTurbulence baseFrequency="0.04" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>`;
-    this.svg.appendChild(defs);
-    this.svg.appendChild(s('rect', { x: -40, y: -40, width: MAP_W + 80, height: MAP_H + 80, fill: '#101a1c' }));
-    this.svg.appendChild(s('rect', { x: -40, y: -40, width: MAP_W + 80, height: MAP_H + 80, fill: 'url(#waves)' }));
+    if (!this.mapReady) return;
+    if (!this.baseG) {
+      this.baseG = atlasBase(es.seed, CONTINENTS[es.seed % CONTINENTS.length]);
+      this.svg.append(this.baseG, this.polG, this.hitG, this.markG);
+    }
+    this.polG.replaceChildren(atlasPolitics(es));
+    clear(this.hitG as unknown as HTMLElement);
+    clear(this.markG as unknown as HTMLElement);
     const inv = new Set(invasionTargets(es));
     const mar = new Set(marchTargets(es));
-    const land = s('g', { filter: 'url(#rough)' });
     for (const p of es.provinces) {
-      const terr = TERRAIN[p.terrain];
-      const ownerCol = p.owner >= 0 ? es.powers[p.owner].color : null;
-      const fill = ownerCol != null ? mix(terr.color, ownerCol, 0.55) : mix(terr.color, 0x2a241c, 0.25);
-      const poly = s('polygon', { points: p.poly.map((pt) => pt.join(',')).join(' '), fill, stroke: '#1a130c', 'stroke-width': 1.6, class: `prov ${p.id === this.selected ? 'sel' : ''} ${inv.has(p.id) ? 'inv' : ''} ${mar.has(p.id) ? 'mar' : ''}` });
+      const poly = s('polygon', { points: p.poly.map((pt) => pt.join(',')).join(' '), class: `prov${inv.has(p.id) ? ' inv' : ''}${mar.has(p.id) ? ' mar' : ''}` });
       poly.addEventListener('click', () => {
         this.selected = p.id;
         audio.click();
@@ -147,46 +164,44 @@ export class EmpireScreen {
       poly.addEventListener('mouseenter', (e) => this.showTip(e as MouseEvent, tipText()));
       poly.addEventListener('mousemove', (e) => this.moveTip(e as MouseEvent));
       poly.addEventListener('mouseleave', () => this.hideTip());
-      land.appendChild(poly);
+      this.hitG.appendChild(poly);
     }
-    this.svg.appendChild(land);
-    // Markers and names (not displaced).
-    const marks = s('g', { 'pointer-events': 'none' });
+    // Where you can go, and the province in hand.
+    const outline = (p: Province, cls: string) => s('polygon', { points: p.poly.map((pt) => pt.join(',')).join(' '), class: `prov-hi ${cls}` });
+    const hi = s('g', { 'clip-path': 'url(#atlas-land)' });
+    for (const id of inv) hi.appendChild(outline(es.provinces[id], 'inv'));
+    for (const id of mar) hi.appendChild(outline(es.provinces[id], 'mar'));
+    hi.appendChild(outline(es.provinces[this.selected], 'sel'));
+    this.markG.appendChild(hi);
+    // Towns, forts and capitals with their names.
+    const marks = this.markG;
     for (const p of es.provinces) {
-      const label = s('text', { x: p.x, y: p.y + 22, 'text-anchor': 'middle', class: 'prov-name' });
+      marks.appendChild(townMark(p, p.owner >= 0 ? hex(es.powers[p.owner].color) : null));
+      const label = s('text', { x: p.x, y: p.y + (p.capital ? 19 : 15), 'text-anchor': 'middle', class: `prov-name${p.capital ? ' cap' : ''}` });
       label.textContent = p.name;
       marks.appendChild(label);
-      if (p.capital) {
-        const star = s('path', { d: `M${p.x} ${p.y - 9} l2.6 5.4 5.9 .8 -4.3 4.1 1 5.9 -5.2 -2.8 -5.2 2.8 1 -5.9 -4.3 -4.1 5.9 -.8z`, fill: '#e8c25a', stroke: '#2a1a08', 'stroke-width': 1 });
-        marks.appendChild(star);
-      } else if (p.buildings.includes('bastion') || p.buildings.includes('fort')) {
-        marks.appendChild(s('rect', { x: p.x - 5, y: p.y - 5, width: 10, height: 10, fill: p.buildings.includes('bastion') ? '#a8a090' : '#6a5a40', stroke: '#1a130c', 'stroke-width': 1.2 }));
-      } else {
-        marks.appendChild(s('circle', { cx: p.x, cy: p.y, r: 3, fill: p.owner === NEUTRAL_POWER ? '#7a6a58' : '#d8c8a8', stroke: '#1a130c' }));
-      }
       if (p.resource) {
-        const r = s('text', { x: p.x + 12, y: p.y + 4, class: 'prov-res' });
-        r.textContent = RESOURCES[p.resource].name[0];
+        const r = s('text', { x: p.x + (p.capital ? 11 : 8), y: p.y - 4, class: 'prov-res' });
+        r.textContent = RES_GLYPH[p.resource];
         marks.appendChild(r);
       }
       if (p.owner === NEUTRAL_POWER) {
-        const lv = s('text', { x: p.x - 13, y: p.y + 4, class: 'prov-lvl' });
-        lv.textContent = '†'.repeat(p.level);
+        const lv = s('text', { x: p.x - 8, y: p.y - 4, class: 'prov-lvl' });
+        lv.textContent = ['', 'I', 'II', 'III', 'IV'][p.level] ?? '';
         marks.appendChild(lv);
       }
     }
     // The hero's banner.
     const here = es.provinces[es.at];
     const hero = es.retinue.find((u) => u.hero)?.hero;
-    const g = s('g', { transform: `translate(${here.x - 15},${here.y - 52})` });
-    g.appendChild(s('rect', { x: -2, y: -2, width: 34, height: 42, rx: 3, fill: hex(es.powers[es.human].color), stroke: '#e8c25a', 'stroke-width': 1.5 }));
+    const g = s('g', { transform: `translate(${here.x - 11},${here.y - 42})`, class: 'hero-pin' });
+    g.appendChild(s('path', { d: 'M11 30 L11 38', stroke: '#2b2116', 'stroke-width': 1.8 }));
+    g.appendChild(s('rect', { x: -1.5, y: -1.5, width: 25, height: 31, rx: 2, fill: hex(es.powers[es.human].color), stroke: '#2b2116', 'stroke-width': 1.2 }));
     if (hero?.portrait) {
-      const img = s('image', { href: portraitUrl(hero.portrait), x: 0, y: 0, width: 30, height: 38, preserveAspectRatio: 'xMidYMid slice' });
+      const img = s('image', { href: portraitUrl(hero.portrait), x: 0, y: 0, width: 22, height: 28, preserveAspectRatio: 'xMidYMid slice' });
       g.appendChild(img);
     }
-    g.appendChild(s('path', { d: 'M15 40 L15 52', stroke: '#e8c25a', 'stroke-width': 2 }));
     marks.appendChild(g);
-    this.svg.appendChild(marks);
   }
 
   private tipEl: HTMLElement | null = null;
@@ -244,7 +259,7 @@ export class EmpireScreen {
     const owner = p.owner >= 0 ? es.powers[p.owner] : null;
     this.side.append(
       h('div', { class: 'emp-prov-head' }, h('span', { class: 'title' }, p.name), p.capital ? h('span', { class: 'tag' }, '★ Capital') : null),
-      h('div', { class: 'muted' }, `${owner ? owner.name : 'Independent'} · ${TERRAIN[p.terrain].name}${p.owner === NEUTRAL_POWER ? ` · ${'†'.repeat(p.level)} danger` : ''}`),
+      h('div', { class: 'muted' }, `${owner ? owner.name : 'Independent'} · ${TERRAIN[p.terrain].name}${p.owner === NEUTRAL_POWER ? ` · danger ${['', 'I', 'II', 'III', 'IV'][p.level]}` : ''}`),
     );
     const inc = provinceIncome(p);
     this.side.appendChild(h('div', null, `+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season`));
@@ -401,6 +416,7 @@ export class EmpireScreen {
     let outcome;
     if (how === 'fight' && p.garrison.length) {
       this.root.style.display = 'none';
+      this.engine.idle = false;
       outcome = await this.battles.run(st.state, st.e, [es.human]);
     } else outcome = p.garrison.length ? autoResolve(st.state, st.e) : { attackerWon: true, hp: {}, xp: {}, rounds: 0, mana: {} };
     const r = battleResults(st, outcome.hp, outcome.xp);
@@ -428,6 +444,7 @@ export class EmpireScreen {
     let outcome;
     if (how === 'fight') {
       this.root.style.display = 'none';
+      this.engine.idle = false;
       outcome = await this.battles.run(st.state, st.e, [es.human]);
     } else outcome = autoResolve(st.state, st.e);
     const r = battleResults(st, outcome.hp, outcome.xp);
@@ -530,12 +547,17 @@ export function empireSetup(opts: EmpireSetupOptions): void {
       onClick: () => {
         const others = RACE_IDS.filter((r) => r !== cfg.race).sort(() => Math.random() - 0.5).slice(0, cfg.rivals);
         const names = ['Margrave von Ketteler', 'Grand Duchess Irina', 'Neferkara', 'The Hierophant', 'The Vril-Ya'];
-        const es = createEmpire({
-          seed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: PLAYER_COLORS[0], hero: cfg.hero,
-          rivals: others.map((r, i) => ({ race: r, name: names[i], color: PLAYER_COLORS[i + 1] })),
-        });
-        saveEmpire(es);
-        opts.start(es);
+        const veil = h('div', { class: 'emp-veil' }, h('div', { class: 'emp-survey' }, 'Surveying the continent\u2026'));
+        document.body.appendChild(veil);
+        requestAnimationFrame(() => setTimeout(() => {
+          const es = createEmpire({
+            seed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: PLAYER_COLORS[0], hero: cfg.hero,
+            rivals: others.map((r, i) => ({ race: r, name: names[i], color: PLAYER_COLORS[i + 1] })),
+          });
+          saveEmpire(es);
+          veil.remove();
+          opts.start(es);
+        }, 20));
       },
     },
     { label: 'Back' },

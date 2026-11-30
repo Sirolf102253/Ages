@@ -438,7 +438,13 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   (destroy, take a capital, hold N cities, take N of a Power's towns,
   survive) with a deadline. *The Iron Century* opens the game chapter by
   chapter; *Blood and Iron* crosses it from the other side.
-- **Empire** (`core/empire.ts`): a Voronoi continent of provinces; the hero's
+- **Empire** (`core/empire.ts`, `core/empireMap.ts`): the continent's
+  geography comes from seeded elevation and moisture fields (domain-warped
+  coast, ridged mountain belts, the cold north and the dry south); provinces
+  are Voronoi cells clipped to the coast, bordering only where their land
+  touches; each takes its terrain from the fields; rivers follow real
+  drainage (hollows filled, flow accumulated) and filled hollows become lakes.
+  The map is drawn as a period atlas (`ui/atlas.ts`). The hero's
   retinue invades one province a season (a tactical battle, staged by
   `core/empireBattle.ts`), provinces pay gold and resources, buildings and an
   exchange, rival empires that garrison and attack.

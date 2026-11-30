@@ -375,14 +375,25 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .empire { position: absolute; inset: 0; pointer-events: auto; background: radial-gradient(circle at 50% 45%, #1c1914, #08070a 80%); }
 .emp-map { position: absolute; left: 10px; right: 390px; top: 62px; bottom: 170px; display: flex; align-items: center; justify-content: center; }
 .emp-map svg { width: 100%; height: 100%; }
-.emp-map .prov { cursor: pointer; transition: filter 0.15s; }
-.emp-map .prov:hover { filter: brightness(1.25); }
-.emp-map .prov.sel { stroke: #e8c25a; stroke-width: 3; }
-.emp-map .prov.inv { stroke: #d0503a; stroke-width: 2.6; stroke-dasharray: 6 4; }
-.emp-map .prov.mar { stroke: #8ab86a; stroke-width: 2.4; stroke-dasharray: 3 3; }
-.emp-map .prov-name { font: italic 12px 'IM Fell English', Georgia, serif; fill: #e8dcc0; paint-order: stroke; stroke: #120d08; stroke-width: 3px; }
-.emp-map .prov-res { font: 700 10px var(--font); fill: #e8c25a; paint-order: stroke; stroke: #120d08; stroke-width: 2.5px; }
-.emp-map .prov-lvl { font: 700 10px var(--font); fill: #c86a5a; paint-order: stroke; stroke: #120d08; stroke-width: 2.5px; text-anchor: end; }
+.emp-survey { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: italic 22px 'IM Fell English', Georgia, serif; color: #e8dcc0; letter-spacing: 1px; text-shadow: 0 2px 6px #000; pointer-events: none; }
+.emp-veil { position: fixed; inset: 0; z-index: 200; background: rgba(8, 6, 4, 0.6); }
+.emp-map .prov { cursor: pointer; fill: transparent; transition: fill 0.15s; }
+.emp-map .prov:hover { fill: rgba(255, 244, 214, 0.16); }
+.emp-map .prov-hi { fill: none; pointer-events: none; }
+.emp-map .prov-hi.sel { stroke: #f0c850; stroke-width: 2.6; fill: rgba(255, 236, 170, 0.12); }
+.emp-map .prov-hi.inv { stroke: #b02a1c; stroke-width: 2.2; fill: rgba(176, 42, 28, 0.13); stroke-dasharray: 6 3.5; }
+.emp-map .prov-hi.mar { stroke: #3d6a32; stroke-width: 2; fill: rgba(61, 106, 50, 0.12); stroke-dasharray: 3 3; }
+.emp-map .prov-name { font: italic 11px 'IM Fell English', Georgia, serif; fill: #24190e; paint-order: stroke; stroke: rgba(236, 224, 192, 0.75); stroke-width: 2.6px; stroke-linejoin: round; }
+.emp-map .prov-name.cap { font: 13px 'IM Fell English SC', Georgia, serif; letter-spacing: 0.5px; }
+.emp-map .prov-res { font: 10px var(--font); fill: #3a2a14; paint-order: stroke; stroke: rgba(236, 224, 192, 0.8); stroke-width: 2.4px; }
+.emp-map .prov-lvl { font: 700 9px 'IM Fell English', Georgia, serif; fill: #8a1e12; paint-order: stroke; stroke: rgba(236, 224, 192, 0.8); stroke-width: 2.4px; text-anchor: end; }
+.emp-map .hero-pin { filter: drop-shadow(1px 2px 1.5px rgba(0, 0, 0, 0.55)); }
+.atlas-sea { font-family: 'IM Fell English', Georgia, serif; font-style: italic; fill: #23393e; opacity: 0.75; letter-spacing: 3px; }
+.atlas-realm { font: 19px 'IM Fell English SC', Georgia, serif; letter-spacing: 7px; opacity: 0.5; }
+.atlas-cart-a { font: italic 11px 'IM Fell English', Georgia, serif; fill: #2b2116; }
+.atlas-cart-b { font: 18px 'IM Fell English SC', Georgia, serif; fill: #2b2116; letter-spacing: 3px; }
+.atlas-scale { font: italic 7px 'IM Fell English', Georgia, serif; fill: #2b2116; }
+.atlas-compass { font: 10px 'IM Fell English SC', Georgia, serif; fill: #2b2116; }
 .emp-top { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; align-items: center; gap: 16px; padding: 6px 12px; }
 .emp-powers { margin-left: auto; display: flex; gap: 12px; font-size: 12px; }
 .emp-power { display: flex; align-items: center; gap: 5px; }
@@ -403,7 +414,7 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .emp-bottom { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 150px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; padding-right: 190px; }
 .emp-end { position: absolute !important; right: 22px !important; bottom: 8px !important; left: auto !important; top: auto !important; }
 .emp-end .turn-btn { width: 132px; height: 132px; }
-.emp-log { position: absolute; left: 20px; top: 70px; width: 340px; padding: 6px 10px; font-size: 11px; display: flex; flex-direction: column; gap: 2px; opacity: 0.92; pointer-events: none; }
+.emp-log { position: absolute; left: 900px; right: 214px; bottom: 18px; height: 116px; padding: 4px 12px; font-size: 11.5px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; pointer-events: none; overflow: hidden; background: none !important; border: none !important; border-left: 1px solid rgba(232, 194, 90, 0.25) !important; box-shadow: none !important; border-radius: 0 !important; }
 .emp-flash { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); padding: 8px 14px; z-index: 30; }
 .traits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .trait { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-left: 3px solid #8a6a30; border-radius: 4px; background: rgba(0, 0, 0, 0.2); font-size: 11px; line-height: 1.35; }

@@ -14,7 +14,7 @@ import type { TerrainId } from './data/terrain';
 import { raceUnits, unitDef, type UnitDef } from './data/units';
 import { ITEMS, itemValue } from './data/items';
 import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
-import { hash2 } from './rng';
+import { MAP_H, MAP_MARGIN, MAP_W, cellAt, geography, terrainAt } from './empireMap';
 import type { HeroData } from './heroes';
 import { heroStats, rollItem } from './heroes';
 import { factionHas, unitCostFor } from './data/factions';
@@ -79,7 +79,7 @@ export interface RetinueUnit {
 }
 
 export interface EmpireState {
-  version: 1;
+  version: 2;
   seed: number;
   rng: RngState;
   turn: number;
@@ -105,38 +105,29 @@ export interface EmpireState {
 
 export const RETINUE_MAX = 8;
 export const NEUTRAL_POWER = -1;
-export const MAP_W = 1000;
-export const MAP_H = 640;
+export { MAP_W, MAP_H };
+
+/** Is every province reachable from the first? */
+function connected(ps: Province[]): boolean {
+  if (!ps.length) return true;
+  const seen = new Set([0]);
+  const q = [0];
+  while (q.length) for (const n of ps[q.pop()!].neighbors) if (!seen.has(n)) {
+    seen.add(n);
+    q.push(n);
+  }
+  return seen.size === ps.length;
+}
 
 const REGION_NAMES = [
   'Ashmoor', 'Blackfen', 'Coldharbour', 'Duncairn', 'Eldritch Vale', 'Felsgrund', 'Gallowmere', 'Hollowell', 'Ironmarch', 'Jarrow Heath',
   'Kesselberg', 'Lanterne', 'Mournwick', 'Nethercote', 'Oldmere', 'Pellucid Downs', 'Quarrymoor', 'Ravensgate', 'Saltmarsh', 'Thornwold',
   'Umberlee', 'Vexholm', 'Wyrmscar', 'Yarrowdale', 'Zennor', 'the Grey Marches', 'the Sunken Shires', 'Carrow', 'Brennmark', 'Stilborough',
   'Cairnhold', 'Wraithwood', 'Morrowfield', 'the Pale Reach', 'Cinderby', 'Gloamhurst', 'Highcross', 'Marrowgate', 'Owlsbury', 'Sorrowby',
+  'Achterwald', 'Bleakhope', 'Corvid Fell', 'Dunwich Lees', 'Embermoor', 'Foxholt', 'Grimsditch', 'Harrowgate', 'Innisfaile', 'Kilnsey',
+  'Lychfield', 'Mirefold', 'Nightingale Down', 'Orpington', 'Pendle', 'Rookhaven', 'Skelderby', 'Tallowmere', 'Ullswold', 'Vesperfield',
+  'Wickhamstead', 'Yewbarrow', 'the Fenward', 'Saint Odo',
 ];
-
-function noise(x: number, y: number, seed: number) {
-  let v = 0;
-  let a = 0.5;
-  let f = 1 / 260;
-  for (let o = 0; o < 4; o++) {
-    const xi = Math.floor(x * f);
-    const yi = Math.floor(y * f);
-    const tx = x * f - xi;
-    const ty = y * f - yi;
-    const s = (t: number) => t * t * (3 - 2 * t);
-    const n00 = hash2(xi, yi, seed + o);
-    const n10 = hash2(xi + 1, yi, seed + o);
-    const n01 = hash2(xi, yi + 1, seed + o);
-    const n11 = hash2(xi + 1, yi + 1, seed + o);
-    const n0 = n00 + (n10 - n00) * s(tx);
-    const n1 = n01 + (n11 - n01) * s(tx);
-    v += a * (n0 + (n1 - n0) * s(ty));
-    a *= 0.5;
-    f *= 2;
-  }
-  return v / 0.9375;
-}
 
 export interface EmpireOptions {
   seed: number;
@@ -151,44 +142,59 @@ export interface EmpireOptions {
 /** A new continent: provinces, capitals and the starting retinue. */
 export function createEmpire(o: EmpireOptions): EmpireState {
   const rng = makeRng(o.seed);
-  // Scatter seeds with a minimum spacing, keep those on the continent.
+  const geo = geography(o.seed);
+  // Scatter seeds on the continent with a minimum spacing.
   const target = o.provinces ?? 46;
   const pts: [number, number][] = [];
-  const land = (x: number, y: number) => {
-    const dx = (x - MAP_W / 2) / (MAP_W * 0.47);
-    const dy = (y - MAP_H / 2) / (MAP_H * 0.45);
-    return 1 - Math.sqrt(dx * dx + dy * dy) + (noise(x, y, o.seed) - 0.5) * 0.9;
-  };
   let guard = 0;
   while (pts.length < target && guard++ < 20000) {
     const x = 30 + rand(rng) * (MAP_W - 60);
     const y = 30 + rand(rng) * (MAP_H - 60);
-    if (land(x, y) < 0.12) continue;
+    const c = cellAt(geo, x, y);
+    if (geo.land[c] !== 1 || geo.elev[c] < 0.035) continue;
     if (pts.some(([px, py]) => (px - x) ** 2 + (py - y) ** 2 < 62 * 62)) continue;
     pts.push([x, y]);
   }
-  // Sea points around them bound the Voronoi cells so coasts look like coasts.
-  const sea: [number, number][] = [];
-  for (let x = -40; x <= MAP_W + 40; x += 55) for (let y = -40; y <= MAP_H + 40; y += 55) {
-    if (land(x, y) < -0.05 && !pts.some(([px, py]) => (px - x) ** 2 + (py - y) ** 2 < 70 * 70)) sea.push([x + (rand(rng) - 0.5) * 20, y + (rand(rng) - 0.5) * 20]);
-  }
-  const all = [...pts, ...sea];
-  const del = Delaunay.from(all);
-  const vor = del.voronoi([-60, -60, MAP_W + 60, MAP_H + 60]);
+  const del = Delaunay.from(pts);
+  const vor = del.voronoi([-MAP_MARGIN, -MAP_MARGIN, MAP_W + MAP_MARGIN, MAP_H + MAP_MARGIN]);
   const names = shuffle(rng, [...REGION_NAMES]);
   const provinces: Province[] = pts.map((p, i) => {
     const poly = (vor.cellPolygon(i) ?? []).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10] as [number, number]);
-    const n = noise(p[0] * 1.7, p[1] * 1.7, o.seed + 7);
-    const lat = p[1] / MAP_H;
-    const terrain: TerrainId = n > 0.72 ? 'mountain' : n > 0.6 ? 'hills' : lat < 0.18 ? 'tundra' : lat > 0.82 ? (n < 0.4 ? 'desert' : 'plains') : n < 0.32 ? 'swamp' : n < 0.48 ? 'forest' : n < 0.56 ? 'grass' : 'plains';
     return {
-      id: i, name: names[i % names.length], x: Math.round(p[0]), y: Math.round(p[1]), poly, neighbors: [], terrain, owner: NEUTRAL_POWER, capital: false,
+      id: i, name: names[i % names.length], x: Math.round(p[0]), y: Math.round(p[1]), poly, neighbors: [], terrain: terrainAt(geo, p[0], p[1]), owner: NEUTRAL_POWER, capital: false,
       income: 4 + randInt(rng, 0, 4), resource: rand(rng) < 0.35 ? pick(rng, Object.keys(RESOURCES) as Resource[]) : null, buildings: [], garrison: [], level: 1,
     };
   });
-  for (let i = 0; i < pts.length; i++) {
-    for (const j of del.neighbors(i)) if (j < pts.length) provinces[i].neighbors.push(j);
+  // Provinces border where their land touches (not across a bay).
+  const cellOwner = new Int32Array(geo.elev.length).fill(-1);
+  let last = 0;
+  for (let c = 0; c < cellOwner.length; c++) {
+    if (geo.land[c] !== 1) continue;
+    last = del.find(geo.x0 + (c % geo.gw) * geo.step, geo.y0 + Math.floor(c / geo.gw) * geo.step, last);
+    cellOwner[c] = last;
   }
+  const contact = new Map<number, number>();
+  for (let c = 0; c < cellOwner.length; c++) {
+    const a = cellOwner[c];
+    if (a < 0) continue;
+    for (const d of [(c % geo.gw) < geo.gw - 1 ? c + 1 : -1, c + geo.gw < cellOwner.length ? c + geo.gw : -1]) {
+      const b = d >= 0 ? cellOwner[d] : -1;
+      if (b < 0 || b === a) continue;
+      const k = Math.min(a, b) * 4096 + Math.max(a, b);
+      contact.set(k, (contact.get(k) ?? 0) + 1);
+    }
+  }
+  const link = (minContact: number) => {
+    for (const p of provinces) p.neighbors = [];
+    for (const [k, v] of contact) if (v >= minContact) {
+      const a = Math.floor(k / 4096);
+      const b = k % 4096;
+      provinces[a].neighbors.push(b);
+      provinces[b].neighbors.push(a);
+    }
+  };
+  link(3);
+  if (!connected(provinces)) link(1);
   // Keep the largest connected landmass.
   const seen = new Set<number>();
   let best: number[] = [];
@@ -248,7 +254,7 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     }
   }
   const state: EmpireState = {
-    version: 1, seed: o.seed, rng, turn: 1, width: MAP_W, height: MAP_H, provinces: kept, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
+    version: 2, seed: o.seed, rng, turn: 1, width: MAP_W, height: MAP_H, provinces: kept, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
     vault: [], shop: {}, log: [], nextId: 1, winner: null, threat: null,
   };
   // Garrisons: independents by distance from the nearest capital, Powers with their own troops.
