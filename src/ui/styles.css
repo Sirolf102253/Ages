@@ -311,6 +311,13 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .class-card { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.2); cursor: pointer; }
 .class-card:hover { border-color: var(--line-strong); }
 .class-card.sel { border-color: var(--gold-2); background: rgba(232, 194, 90, 0.08); }
+.class-grid, .origin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.class-grid .class-card { padding: 5px 8px; }
+.origin-chip { padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, 0.2); cursor: pointer; display: flex; flex-direction: column; font-size: 12px; }
+.origin-chip span { font-size: 10px; }
+.origin-chip:hover { border-color: var(--line-strong); }
+.origin-chip.sel { border-color: var(--gold-2); background: rgba(232, 194, 90, 0.08); }
+.creator-note { font-size: 12px; padding: 6px 8px; border-left: 2px solid rgba(232, 194, 90, 0.4); background: rgba(255, 240, 200, 0.03); line-height: 1.45; }
 .creator-right { gap: 8px; }
 .attr-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
 .attr-row .col { flex: 1; }

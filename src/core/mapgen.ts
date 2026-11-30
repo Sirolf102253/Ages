@@ -8,11 +8,11 @@ import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
 import { PLANE_IDS, TERRAIN, type PlaneId, type TerrainId } from './data/terrain';
 import { RACES, RACE_IDS, type RaceId } from './data/races';
 import { STARTING_SPELL, THREADS, THREAD_INFO, type Thread } from './data/spells';
-import { raceUnits, settlerFor } from './data/units';
+import { UNITS, raceUnits, settlerFor } from './data/units';
 import { createCity } from './cities';
 import { createArmy, createUnit, gridOf, unitMaxHp } from './state';
 import type { GameState, PlaneState, Player, Seam, Site, SiteKind } from './types';
-import { NEUTRAL, TIDE_INTERVAL } from './types';
+import { MAX_STACK, NEUTRAL, TIDE_INTERVAL } from './types';
 import { updateAllVision } from './vision';
 import { STATE_VERSION } from './migrate';
 import { placeKeystones } from './greatwork';
@@ -31,6 +31,8 @@ export interface PlayerSetup {
   threads: Partial<Record<Thread, number>>;
   /** The Luminary's character (designed by the player, or from the Hall of Heroes); generated if absent. */
   hero?: HeroData;
+  /** Veterans who follow the hero from the last campaign chapter. */
+  retinue?: { def: string; xp: number }[];
 }
 
 export interface NewGameOptions {
@@ -580,6 +582,13 @@ export function createGame(opts: NewGameOptions): GameState {
     const melee = roster.find((u) => u.tier === 1 && u.requires.includes('barracks'))!;
     const ranged = roster.find((u) => u.tier === 1 && u.requires.includes('archery'))!;
     const ids = [asc.id, createUnit(state, melee.id, p.id).id, createUnit(state, melee.id, p.id).id, createUnit(state, ranged.id, p.id).id];
+    for (const v of (setup.retinue ?? []).slice(0, MAX_STACK - ids.length)) {
+      if (!UNITS[v.def]) continue;
+      const vet = createUnit(state, v.def, p.id);
+      vet.xp = v.xp;
+      vet.hp = unitMaxHp(vet);
+      ids.push(vet.id);
+    }
     createArmy(state, p.id, cap.plane, cap.tile, ids);
     const settler = createUnit(state, settlerFor(p.race).id, p.id);
     const spot =

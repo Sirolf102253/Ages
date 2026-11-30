@@ -13,12 +13,12 @@ import type { GameState } from './types';
 
 /** Classes each faction's Luminaries favour. */
 export const FACTION_CLASSES: Record<RaceId, HeroClassId[]> = {
-  albion: ['officer', 'hunter', 'occultist'],
-  electorate: ['engineer', 'officer'],
-  tsardom: ['officer', 'duellist', 'alienist'],
-  agartha: ['occultist', 'engineer'],
-  khem: ['occultist', 'alienist'],
-  wisdom: ['alienist', 'occultist', 'duellist'],
+  albion: ['officer', 'hunter', 'occultist', 'chaplain', 'aeronaut'],
+  electorate: ['engineer', 'officer', 'aeronaut'],
+  tsardom: ['officer', 'duellist', 'alienist', 'chaplain'],
+  agartha: ['occultist', 'engineer', 'spiritualist'],
+  khem: ['occultist', 'alienist', 'spiritualist'],
+  wisdom: ['alienist', 'occultist', 'duellist', 'anarchist', 'spiritualist'],
 };
 
 /** Portrait tags that suit a faction's Luminary. */

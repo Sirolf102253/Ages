@@ -1,7 +1,7 @@
 /** Heroes on screen: painted portraits, the hero creator, the Hall of Heroes and the hero sheet. */
 import {
-  ATTRS, ATTR_INFO, BASE_ATTR, CREATION_MAX, CREATION_POINTS, HERO_CLASSES, HERO_CLASS_IDS, LEVEL_XP, SKILLS, TIER_LEVEL, skillsFor,
-  type Attr, type Bonus, type HeroClassId, type SkillId,
+  ATTRS, ATTR_INFO, BASE_ATTR, CREATION_MAX, CREATION_POINTS, HERO_CLASSES, HERO_CLASS_IDS, LEVEL_XP, ORIGINS, ORIGIN_IDS, SKILLS, TIER_LEVEL, heroTitle, skillsFor,
+  type Attr, type Bonus, type HeroClassId, type OriginId, type SkillId,
 } from '../core/data/heroes';
 import { EQUIP_SLOTS, RARITY, SETS, SLOT_NAMES, itemDef, itemLevel, setPieces, type EquipSlot } from '../core/data/items';
 import { ACTIVE_INFO } from '../core/data/abilities';
@@ -114,13 +114,19 @@ export function heroCreator(opts: CreatorOptions): void {
     name: base?.name ?? '',
     portrait: base?.portrait ?? PORTRAITS[0]?.id ?? '',
     cls: (base?.cls ?? 'officer') as HeroClassId,
+    origin: (base?.origin ?? 'aristocrat') as OriginId,
     spent: { str: 0, dex: 0, int: 0, cha: 0 } as Record<Attr, number>,
     sex: 'all' as 'all' | 'm' | 'f',
   };
-  if (base) for (const a of ATTRS) cfg.spent[a] = Math.max(0, base.attrs[a] - BASE_ATTR - (HERO_CLASSES[base.cls].bonus[a] ?? 0));
+  const fixed = (a: Attr) => (HERO_CLASSES[cfg.cls].bonus[a] ?? 0) + (ORIGINS[cfg.origin].attrs[a] ?? 0);
+  if (base) for (const a of ATTRS) cfg.spent[a] = Math.max(0, base.attrs[a] - BASE_ATTR - (HERO_CLASSES[base.cls].bonus[a] ?? 0) - (base.origin ? ORIGINS[base.origin].attrs[a] ?? 0 : 0));
   const body = h('div', { class: 'creator' });
   const spentTotal = () => ATTRS.reduce((s, a) => s + cfg.spent[a], 0);
-  const preview = () => newHero(cfg.name || 'Nameless', cfg.portrait, cfg.cls, cfg.spent);
+  const preview = () => newHero(cfg.name || 'Nameless', cfg.portrait, cfg.cls, cfg.spent, cfg.origin);
+  // Keep within the creation cap when the origin or calling changes.
+  const clampSpent = () => {
+    for (const a of ATTRS) cfg.spent[a] = Math.max(0, Math.min(cfg.spent[a], CREATION_MAX - BASE_ATTR));
+  };
   const render = () => {
     clear(body);
     // Likeness and name.
@@ -137,24 +143,35 @@ export function heroCreator(opts: CreatorOptions): void {
     }
     left.append(h('div', { class: 'field' }, h('label', null, 'Likeness'), filt), grid);
 
-    // Class.
-    const mid = h('div', { class: 'col creator-mid' }, h('div', { class: 'sect-title' }, 'Calling'));
+    // Origin and calling.
+    const attrText = (b: Partial<Record<Attr, number>>) => ATTRS.filter((a) => b[a]).map((a) => `+${b[a]} ${ATTR_INFO[a].short}`).join(', ');
+    const mid = h('div', { class: 'col creator-mid' }, h('div', { class: 'sect-title' }, 'Origin'));
+    const og = h('div', { class: 'origin-grid' });
+    for (const id of ORIGIN_IDS) {
+      const o = ORIGINS[id];
+      const chip = h('div', { class: `origin-chip ${cfg.origin === id ? 'sel' : ''}`, onclick: () => { cfg.origin = id; clampSpent(); render(); } }, h('b', null, o.name), h('span', { class: 'muted' }, attrText(o.attrs)));
+      tip(chip, `<div class="tt-title">${o.name}</div>${o.desc}<br>${attrText(o.attrs)} · ${o.gift}`);
+      og.appendChild(chip);
+    }
+    const oSel = ORIGINS[cfg.origin];
+    mid.append(og, h('div', { class: 'creator-note' }, h('i', null, oSel.desc), h('div', null, `${attrText(oSel.attrs)} · ${oSel.gift}`)));
+    mid.appendChild(h('div', { class: 'sect-title' }, 'Calling'));
+    const cg = h('div', { class: 'class-grid' });
     for (const id of HERO_CLASS_IDS) {
       const c = HERO_CLASSES[id];
-      const bonus = ATTRS.filter((a) => c.bonus[a]).map((a) => `+${c.bonus[a]} ${ATTR_INFO[a].short}`).join(', ');
-      const card = h('div', { class: `class-card ${cfg.cls === id ? 'sel' : ''}`, onclick: () => { cfg.cls = id; render(); } },
-        h('div', { class: 'row' }, h('b', null, c.name), h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '11px' } }, bonus)),
-        h('div', { class: 'muted', style: { fontStyle: 'italic', fontSize: '12px' } }, c.tagline),
-        cfg.cls === id ? h('div', { style: { fontSize: '12px', marginTop: '4px' } }, c.desc, h('div', { class: 'muted', style: { marginTop: '3px' } }, `Begins with ${SKILLS[c.starting].name}: ${SKILLS[c.starting].desc}`)) : null);
-      mid.appendChild(card);
+      cg.appendChild(h('div', { class: `class-card ${cfg.cls === id ? 'sel' : ''}`, onclick: () => { cfg.cls = id; clampSpent(); render(); } },
+        h('div', { class: 'row' }, h('b', null, c.name), h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '10px' } }, attrText(c.bonus))),
+        h('div', { class: 'muted', style: { fontStyle: 'italic', fontSize: '11px' } }, c.tagline)));
     }
+    const cSel = HERO_CLASSES[cfg.cls];
+    mid.append(cg, h('div', { class: 'creator-note' }, cSel.desc, h('div', { class: 'muted', style: { marginTop: '3px' } }, `Begins with ${SKILLS[cSel.starting].name}: ${SKILLS[cSel.starting].desc}`), h('div', { class: 'muted' }, `Rises from ${heroTitle(cfg.cls, 1)} to ${heroTitle(cfg.cls, 20)}.`)));
 
     // Attributes.
     const right = h('div', { class: 'col creator-right' }, h('div', { class: 'sect-title' }, `Attributes — ${CREATION_POINTS - spentTotal()} to spend`));
     const hero = preview();
     for (const a of ATTRS) {
       const v = hero.attrs[a];
-      const cls = HERO_CLASSES[cfg.cls].bonus[a] ?? 0;
+      const cls = fixed(a);
       const row = h('div', { class: 'attr-row' },
         h('div', { class: 'col' }, h('b', null, ATTR_INFO[a].name), h('span', { class: 'muted', style: { fontSize: '11px' } }, ATTR_INFO[a].desc)),
         h('button', { class: 'btn small', disabled: cfg.spent[a] <= 0, onclick: () => { cfg.spent[a]--; render(); } }, '−'),
@@ -187,7 +204,7 @@ export function heroCreator(opts: CreatorOptions): void {
 // ───────────────────────── the Hall ─────────────────────────
 
 export function heroSummary(hero: HeroData): string {
-  return `Level ${hero.level} ${HERO_CLASSES[hero.cls].name}`;
+  return `${heroTitle(hero.cls, hero.level)} · level ${hero.level} ${HERO_CLASSES[hero.cls].name}${hero.origin ? `, ${ORIGINS[hero.origin].name}` : ''}`;
 }
 
 /** Browse the Hall; with `pick`, choose a hero for a game. */

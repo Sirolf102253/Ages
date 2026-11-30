@@ -147,7 +147,8 @@ describe('empire mode', () => {
     // Rival rulers have grown in the field.
     for (const pw of es.powers) if (pw.isAI && pw.hero) expect(pw.hero.data.level).toBeGreaterThan(1);
     expect(es.powers.filter((p) => p.alive).length).toBeGreaterThan(0);
-    expect(es.provinces.some((p) => p.owner === 1 && !p.capital)).toBe(true);
+    // Someone has grown beyond the three provinces they began with.
+    expect(Math.max(...es.powers.filter((p) => p.isAI).map((p) => provincesOf(es, p.id).length))).toBeGreaterThan(3);
   }, 60000);
 
   it('the map holds ruins, shrines, academies and free companies', () => {

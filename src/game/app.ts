@@ -21,7 +21,9 @@ import { audio } from '../audio/audio';
 import { diplomacyModal, proposalsModal } from '../ui/diplomacy';
 import { heroSheet } from '../ui/heroes';
 import { recordProgress } from './hall';
-import { completeChapter } from './campaigns';
+import { completeChapter, saveRetinue } from './campaigns';
+import { retinueOf } from '../core/campaign';
+import { unitDef } from '../core/data/units';
 import { campaignDef } from '../core/data/campaigns';
 import { campaignScreen } from '../ui/campaign';
 import { EmpireScreen, empireSetup, loadEmpire } from '../ui/empire';
@@ -350,7 +352,11 @@ export class App {
     const camp = campaignDef(cs.campaign);
     const ch = camp?.chapters.find((x) => x.id === cs.chapter);
     const won = state.winner === human;
-    if (won) completeChapter(cs.campaign, cs.chapter);
+    const veterans = won ? retinueOf(state, human) : [];
+    if (won) {
+      completeChapter(cs.campaign, cs.chapter);
+      saveRetinue(cs.campaign, veterans);
+    }
     const next = camp && ch ? camp.chapters[camp.chapters.indexOf(ch) + 1] : undefined;
     const body = h('div', { class: 'col', style: { gap: '10px' } },
       h('div', { class: 'title', style: { fontSize: '26px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? `${ch?.title ?? 'The chapter'}: won` : `${ch?.title ?? 'The chapter'}: lost`),
@@ -358,6 +364,8 @@ export class App {
       won && next ? h('div', { class: 'muted' }, `Next: ${next.title} (${next.date}).`) : null,
       won && !next ? h('div', { class: 'muted' }, 'The campaign is complete.') : null,
       h('div', { class: 'muted' }, 'Your hero returns to the Hall of Heroes with everything they gained.'),
+      won && next && veterans.length ? h('div', null, `Marching with your hero into the next chapter: ${veterans.map((v) => unitDef(v.def).name).join(', ')}.`) : null,
+      won && next && !veterans.length ? h('div', { class: 'muted' }, 'No veterans march with your hero: keep soldiers in the Luminary’s army to bring them into the next chapter.') : null,
     );
     const back = () => {
       this.showMenu();

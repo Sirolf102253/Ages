@@ -5,8 +5,8 @@
  * re-form.
  */
 import {
-  ATTRS, ATTR_POINTS_PER_LEVEL, BASE_ATTR, HERO_CLASSES, HERO_MAX_LEVEL, LEVEL_XP, SKILLS, SKILL_POINTS_PER_LEVEL, TIER_LEVEL, levelForXp,
-  type Attr, type AuraId, type Bonus, type HeroClassId, type SkillId,
+  ATTRS, ATTR_POINTS_PER_LEVEL, BASE_ATTR, HERO_CLASSES, HERO_CLASS_IDS, HERO_MAX_LEVEL, LEVEL_XP, ORIGINS, ORIGIN_IDS, SKILLS, SKILL_POINTS_PER_LEVEL,
+  TIER_LEVEL, levelForXp, type Attr, type AuraId, type Bonus, type HeroClassId, type OriginId, type SkillId,
 } from './data/heroes';
 import { ARTIFACTS, EQUIP_SLOTS, ITEMS, SETS, itemDef, itemLevel, slotOf, type EquipSlot, type Rarity, type SetId } from './data/items';
 import type { ActiveId } from './data/abilities';
@@ -27,6 +27,8 @@ export interface HeroData {
   skillPoints: number;
   skills: Partial<Record<SkillId, number>>;
   items: Partial<Record<EquipSlot, string>>;
+  /** Where the hero comes from (heroes made before origins have none). */
+  origin?: OriginId;
   /** The Hall of Heroes record this hero came from, if any. */
   recordId?: string;
 }
@@ -61,10 +63,12 @@ export interface HeroStats {
   sets: Partial<Record<SetId, number>>;
 }
 
-export function newHero(name: string, portrait: string, cls: HeroClassId, spent: Partial<Record<Attr, number>> = {}): HeroData {
+export function newHero(name: string, portrait: string, cls: HeroClassId, spent: Partial<Record<Attr, number>> = {}, origin?: OriginId): HeroData {
   const attrs = { str: BASE_ATTR, dex: BASE_ATTR, int: BASE_ATTR, cha: BASE_ATTR };
-  for (const a of ATTRS) attrs[a] += (HERO_CLASSES[cls].bonus[a] ?? 0) + (spent[a] ?? 0);
-  return { name, portrait, cls, attrs, xp: 0, level: 1, attrPoints: 0, skillPoints: 0, skills: { [HERO_CLASSES[cls].starting]: 1 }, items: {} };
+  for (const a of ATTRS) attrs[a] += (HERO_CLASSES[cls].bonus[a] ?? 0) + (spent[a] ?? 0) + (origin ? ORIGINS[origin].attrs[a] ?? 0 : 0);
+  const h: HeroData = { name, portrait, cls, attrs, xp: 0, level: 1, attrPoints: 0, skillPoints: 0, skills: { [HERO_CLASSES[cls].starting]: 1 }, items: {} };
+  if (origin) h.origin = origin;
+  return h;
 }
 
 function add(acc: HeroStats, b: Bonus, times = 1) {
@@ -83,6 +87,7 @@ export function heroStats(h: HeroData): HeroStats {
     rangedAttack: 0, rangedDamage: 0, range: 0, casting: 0, gold: 0, lore: 0, vision: 0, cityProd: 0, diplomacy: 0, spellDiscount: 0,
     abilities: [], actives: [], auras: [], ranged: null, sets: {},
   };
+  if (h.origin && ORIGINS[h.origin]) add(s, ORIGINS[h.origin].bonus);
   for (const [id, rank] of Object.entries(h.skills) as [SkillId, number][]) if (rank && SKILLS[id]) add(s, SKILLS[id].rank, rank);
   const setCount: Partial<Record<SetId, number>> = {};
   for (const slot of EQUIP_SLOTS) {
@@ -318,13 +323,13 @@ const AI_NAMES: Record<'m' | 'f', string[]> = {
 /** A hero for an AI Luminary or a Companion, levelled to `level`. */
 export function randomHero(rng: RngState, portraits: { id: string; sex: string }[], name?: string, cls?: HeroClassId, level = 1): HeroData {
   const p = portraits.length ? pick(rng, portraits) : { id: '', sex: 'm' };
-  const c = cls ?? pick(rng, ['officer', 'duellist', 'occultist', 'engineer', 'alienist', 'hunter'] as HeroClassId[]);
+  const c = cls ?? pick(rng, HERO_CLASS_IDS);
   const spend: Partial<Record<Attr, number>> = {};
   for (let i = 0; i < 8; i++) {
     const a = pick(rng, ATTRS);
     spend[a] = (spend[a] ?? 0) + 1;
   }
-  const h = newHero(name ?? pick(rng, AI_NAMES[p.sex === 'f' ? 'f' : 'm']), p.id, c, spend);
+  const h = newHero(name ?? pick(rng, AI_NAMES[p.sex === 'f' ? 'f' : 'm']), p.id, c, spend, pick(rng, ORIGIN_IDS));
   if (level > 1) {
     h.xp = LEVEL_XP[level];
     h.level = level;

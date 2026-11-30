@@ -10,6 +10,7 @@ import { raceUnits, unitDef } from './data/units';
 import { createCity, settleProblem, transferCity } from './cities';
 import { armyAt, citiesOf, createArmy, createUnit, gridOf, pushEvent } from './state';
 import type { GameState } from './types';
+import { heroStats, type HeroData } from './heroes';
 import { NEUTRAL } from './types';
 
 /** What a chapter allows. Everything is on outside the campaign. */
@@ -211,4 +212,33 @@ export function checkObjectives(state: GameState, human: number): void {
     state.victory = 'chapter';
     pushEvent(state, { to: -1, kind: 'victory', text: lostCapital ? 'Your capital has fallen. The chapter is lost.' : 'Time has run out. The chapter is lost.' });
   }
+}
+
+// ───────────────────────── the retinue ─────────────────────────
+
+/** A veteran who follows the hero from chapter to chapter, as in Warlords Battlecry. */
+export interface Veteran {
+  def: string;
+  xp: number;
+}
+
+/** How many veterans a hero can bring into the next chapter. */
+export function campaignRetinueCap(h: HeroData): number {
+  const cha = heroStats(h).attrs.cha;
+  return Math.min(4, 1 + Math.floor(h.level / 4) + (cha >= 14 ? 1 : 0) + (h.skills.leadership ? 1 : 0));
+}
+
+/** At a chapter's end: the most seasoned soldiers marching with the Luminary (ships, settlers and companions stay behind). */
+export function retinueOf(state: GameState, pid: number): Veteran[] {
+  const p = state.players[pid];
+  const asc = p?.ascendantId != null ? state.units[p.ascendantId] : undefined;
+  if (!asc?.hero) return [];
+  const army = Object.values(state.armies).find((a) => a.units.includes(asc.id));
+  if (!army) return [];
+  return army.units
+    .map((id) => state.units[id])
+    .filter((u) => u && !u.hero && !unitDef(u.def).abilities.includes('settler') && !unitDef(u.def).abilities.includes('naval') && unitDef(u.def).race !== 'navy')
+    .sort((a, b) => b.xp - a.xp)
+    .slice(0, campaignRetinueCap(asc.hero))
+    .map((u) => ({ def: u.def, xp: u.xp }));
 }

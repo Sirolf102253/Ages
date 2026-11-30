@@ -1,6 +1,7 @@
 /** Campaign screens: choosing a campaign, its chapters and hero, and the newspaper briefing before each chapter. */
 import { CAMPAIGNS, campaignDef, crossings, type CampaignDef, type ChapterDef } from '../core/data/campaigns';
 import { RACES } from '../core/data/races';
+import { unitDef } from '../core/data/units';
 import { chapterGame, chapterUnlocked, progressOf, saveProgress } from '../game/campaigns';
 import { getHero } from '../game/hall';
 import { clear, h } from './dom';
@@ -81,7 +82,9 @@ export function briefingModal(hooks: MenuHooks, c: CampaignDef, ch: ChapterDef, 
       h('div', { class: 'paper-box-title' }, 'Your orders'),
       h('ul', null, ch.objectives.map((o) => h('li', null, o.text)), ch.deadline ? h('li', null, `By the ${ordinal(ch.deadline)} season`) : null),
       h('div', { class: 'paper-box-title' }, 'New in this chapter'),
-      h('ul', null, ch.newRules.map((r) => h('li', null, r)))),
+      h('ul', null, ch.newRules.map((r) => h('li', null, r))),
+      rec && pr.retinue?.length ? h('div', { class: 'paper-box-title' }, `Marching with ${rec.hero.name}`) : null,
+      rec && pr.retinue?.length ? h('ul', null, pr.retinue.map((v) => h('li', null, `${unitDef(v.def).name}${veteranRank(v.xp)}`))) : null),
   );
   openModal(`${c.name} — ${ch.title}`, paper, [
     {
@@ -89,11 +92,15 @@ export function briefingModal(hooks: MenuHooks, c: CampaignDef, ch: ChapterDef, 
       primary: true,
       onClick: () => {
         closeParent();
-        hooks.newGame(chapterGame(c.id, ch, rec?.hero ?? null));
+        hooks.newGame(chapterGame(c.id, ch, rec?.hero ?? null, rec ? pr.retinue ?? [] : []));
       },
     },
     { label: 'Back' },
   ], { width: '820px' });
+}
+
+function veteranRank(xp: number): string {
+  return xp >= 60 ? ' (Elite)' : xp >= 30 ? ' (Veteran)' : xp >= 12 ? ' (Seasoned)' : '';
 }
 
 function ordinal(n: number): string {

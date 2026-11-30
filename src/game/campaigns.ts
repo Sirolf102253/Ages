@@ -8,11 +8,14 @@ import type { RaceId } from '../core/data/races';
 import type { Thread } from '../core/data/spells';
 import type { HeroData } from '../core/heroes';
 import type { NewGameOptions } from '../core/mapgen';
+import type { Veteran } from '../core/campaign';
 
 export interface CampaignProgress {
   /** Hall of Heroes record of the campaign's hero. */
   heroId: string | null;
   completed: string[];
+  /** Veterans following the hero into the next chapter. */
+  retinue?: Veteran[];
 }
 
 const KEY = 'ages.campaigns';
@@ -64,7 +67,12 @@ const THREADS: Record<RaceId, Partial<Record<Thread, number>>> = {
   wisdom: { mesmerism: 3, necromancy: 2 },
 };
 
-export function chapterGame(campaign: string, ch: ChapterDef, hero: HeroData | null): NewGameOptions {
+/** Keep the veterans marching with the hero at a chapter's end. */
+export function saveRetinue(campaign: string, retinue: Veteran[]): void {
+  saveProgress(campaign, { ...progressOf(campaign), retinue });
+}
+
+export function chapterGame(campaign: string, ch: ChapterDef, hero: HeroData | null, retinue: Veteran[] = []): NewGameOptions {
   return {
     seed: ch.map.seed,
     width: ch.map.width,
@@ -77,6 +85,7 @@ export function chapterGame(campaign: string, ch: ChapterDef, hero: HeroData | n
       color: p.color,
       threads: THREADS[p.race],
       hero: p.human && hero ? structuredClone(hero) : undefined,
+      retinue: p.human && hero ? retinue : undefined,
     })),
     chapter: { campaign, chapter: ch.id, rules: ch.rules, setup: ch.setup, objectives: ch.objectives, deadline: ch.deadline },
   };

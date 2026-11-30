@@ -3,7 +3,7 @@ import { CAMPAIGNS } from '../src/core/data/campaigns';
 import { createGame } from '../src/core/mapgen';
 import { chapterGame } from '../src/game/campaigns';
 import { validateState } from '../src/core/validate';
-import { checkObjectives, rules } from '../src/core/campaign';
+import { campaignRetinueCap, checkObjectives, retinueOf, rules } from '../src/core/campaign';
 import { researchProblem } from '../src/core/actions';
 import { buildingProblem, transferCity, unitProblem } from '../src/core/cities';
 import { UNITS } from '../src/core/data/units';
@@ -81,4 +81,23 @@ describe('campaigns', () => {
     expect(errs).toEqual([]);
     expect(s.seams).toHaveLength(0);
   }, 60000);
+
+  it('the hero’s veterans march into the next chapter', () => {
+    const camp = CAMPAIGNS[0];
+    const hero = newHero('Lady Test', 'aic11', 'officer', { cha: 2 });
+    hero.level = 8;
+    const s = createGame(chapterGame(camp.id, camp.chapters[0], hero));
+    const human = s.players.findIndex((p) => !p.isAI);
+    const army = Object.values(s.armies).find((a) => a.units.includes(s.players[human].ascendantId!))!;
+    for (const id of army.units) if (!s.units[id].hero) s.units[id].xp = 20 + id;
+    const vets = retinueOf(s, human);
+    expect(vets.length).toBe(Math.min(campaignRetinueCap(hero), army.units.length - 1));
+    expect(vets[0].xp).toBeGreaterThanOrEqual(vets[vets.length - 1].xp);
+    const next = createGame(chapterGame(camp.id, camp.chapters[1], hero, vets));
+    const h2 = next.players.findIndex((p) => !p.isAI);
+    const a2 = Object.values(next.armies).find((a) => a.units.includes(next.players[h2].ascendantId!))!;
+    const carried = a2.units.map((id) => next.units[id]).filter((u) => u.xp >= 20);
+    expect(carried.map((u) => u.def).sort()).toEqual(vets.map((v) => v.def).sort());
+    expect(validateState(next)).toEqual([]);
+  });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { makeRng } from '../src/core/rng';
 import { testGame } from './helpers';
-import { HERO_CLASSES, LEVEL_XP, SKILLS } from '../src/core/data/heroes';
+import { HERO_CLASSES, HERO_CLASS_IDS, LEVEL_XP, ORIGINS, ORIGIN_IDS, SKILLS, heroTitle } from '../src/core/data/heroes';
 import { ITEMS, SETS } from '../src/core/data/items';
 import { PORTRAITS } from '../src/core/data/portraitList';
 import {
@@ -159,5 +160,37 @@ describe('heroes', () => {
     const m = migrateState(old);
     expect(m.players.every((p) => Array.isArray(p.vault))).toBe(true);
     expect(m.players.every((p) => m.units[p.ascendantId!].hero)).toBe(true);
+  });
+
+  it('origins add attributes at creation and a lasting gift', () => {
+    for (const o of ORIGIN_IDS) {
+      const h = newHero('X', '', 'officer', {}, o);
+      const plain = newHero('X', '', 'officer');
+      for (const a of ['str', 'dex', 'int', 'cha'] as const) expect(h.attrs[a]).toBe(plain.attrs[a] + (ORIGINS[o].attrs[a] ?? 0));
+      expect(h.origin).toBe(o);
+    }
+    const rook = heroStats(newHero('X', '', 'officer', {}, 'rookery'));
+    const base = heroStats(newHero('X', '', 'officer'));
+    expect(rook.speed).toBe(base.speed + 1);
+    expect(heroStats(newHero('X', '', 'officer', {}, 'frontier')).abilities).toContain('forester');
+  });
+
+  it('every calling has a starting skill, a tree of three tiers and titles', () => {
+    expect(HERO_CLASS_IDS).toHaveLength(10);
+    for (const c of HERO_CLASS_IDS) {
+      const tree = Object.values(SKILLS).filter((s) => s.cls === c);
+      expect(tree.length).toBeGreaterThanOrEqual(6);
+      expect(new Set(tree.map((s) => s.tier))).toEqual(new Set([1, 2, 3]));
+      expect(SKILLS[HERO_CLASSES[c].starting].cls).toBe(c);
+      for (const s of tree) for (const r of s.requires ?? []) expect(SKILLS[r]).toBeDefined();
+      expect(heroTitle(c, 1)).not.toBe(heroTitle(c, 20));
+      // A new hero of the calling works out.
+      const h = newHero('X', '', c, {}, 'scholar');
+      gainHeroXp(null, { hero: h } as never, LEVEL_XP[12]);
+      aiDevelopHero(makeRng(5), h);
+      expect(h.skillPoints).toBe(0);
+    }
+    expect(heroStats(newHero('X', '', 'aeronaut')).vision).toBe(3);
+    expect(heroStats(newHero('X', '', 'anarchist')).abilities).toContain('siege');
   });
 });
