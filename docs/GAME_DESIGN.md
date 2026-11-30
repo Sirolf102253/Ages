@@ -393,13 +393,24 @@ The Luminary and every Companion are characters (`core/heroes.ts`):
   attack, defence), Intellect (casting skill, resistance), Charisma (command
   auras at 14 and 18, attitude of other Powers). Base 10; eight points to
   spend at creation; two per level.
+- **Origins** (as races were in Warlords Battlecry): Old Blood, Up Through
+  the Ranks, Fellow of the Royal Society, Born on the Frontier, Self-Made
+  Magnate, Touched by the Rending, Raised in the Manse, From the Rookeries:
+  attributes at creation and a lasting gift.
 - **Classes**: Officer, Duellist, Occultist, Engineer, Alienist, Big-Game
-  Hunter, each with a three-tier skill tree (tiers open at levels 1, 4 and 8)
-  plus general skills; one skill point per level, up to level 20.
+  Hunter, Chaplain, Aeronaut, Spiritualist, Anarchist, each with a three-tier
+  skill tree (tiers open at levels 1, 4 and 8) plus general skills; one skill
+  point per level, up to level 20; four titles by rank per calling.
 - **Items**: eight slots (head, neck, body, weapon, off hand, two rings,
   curio), four rarities, six three-piece sets with two- and three-piece
-  bonuses. Found in ruins and hoards, bought at exchanges in Empire mode,
-  kept in the strongroom.
+  bonuses, and ten unique artifacts (one of each in the world, in the
+  deepest ruins and hoards). Legendaries need level 4, artifacts level 6.
+  Found in ruins and hoards, bought at exchanges in Empire mode, kept in the
+  strongroom.
+- **The retinue**: in a campaign, the most seasoned soldiers in the
+  Luminary's army follow the hero into the next chapter (one, rising to four
+  with level, Charisma and Leadership). In Empire mode the retinue is the
+  hero's army: four, rising to ten.
 - **The Hall of Heroes**: designed heroes persist between games (browser
   storage) and come back with their levels, skills and the equipment they
   wore. A fallen Luminary keeps their character when they re-form.
@@ -447,7 +458,15 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   The map is drawn as a period atlas (`ui/atlas.ts`). The hero's
   retinue invades one province a season (a tactical battle, staged by
   `core/empireBattle.ts`), provinces pay gold and resources, buildings and an
-  exchange, rival empires that garrison and attack.
+  exchange, rival empires that garrison and attack. Sites, after the
+  Warlords Battlecry campaign map: ruins (a stronger guard; a relic, perhaps
+  an artifact), shrines (an attribute point, then experience every season),
+  academies (a skill point, then experience for the retinue) and free
+  companies (mercenaries of other nations). Each rival ruler is a hero who
+  levels, equips what they find, posts to the frontier, leads attacks and
+  defends where they stand; beaten, they leave an item and return three
+  seasons later. Patrons offer commissions: take a province within four
+  seasons for gold and a relic.
 
 ## 16. Planned
 Twelve factions · more and intersecting campaigns · dispatches (random

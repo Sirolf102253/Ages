@@ -24,13 +24,17 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Iron* fights the opening chapters from the German side; the timeline shows
   where the campaigns cross. Briefings arrive as the morning paper, objectives
   sit on the map, and your hero carries everything they gain from chapter to
-  chapter.
+  chapter, with the most seasoned soldiers of their retinue.
 - **Empire** — a Warlords Battlecry-style conquest of a continent of about
   forty provinces, drawn as a period atlas: hill-shaded relief, mountain
   ranges, rivers and lakes, roads between the towns, realms washed and edged
-  in their colours. Your hero leads a retinue of up to eight from province to
-  province; every invasion is a tactical battle (behind walls where the
-  province is fortified). Provinces pay every season and may hold coal, iron,
+  in their colours. Your hero leads a retinue (larger as they rise in level
+  and Charisma) from province to province; every invasion is a tactical
+  battle (behind walls where the province is fortified). Ruins hold relics
+  and artifacts behind their guardians, shrines and academies train the hero,
+  free companies sell mercenaries, and patrons offer commissions. The rival
+  rulers take the field in person, grow in level, and leave something behind
+  when beaten. Provinces pay every season and may hold coal, iron,
   horses, aetherium, silver or libraries; build earthworks, bastions,
   barracks, war colleges, mines, exchanges and railway depots; recruit,
   garrison, and buy relics. Rival empires expand and strike back.
@@ -48,15 +52,21 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   flying or aetheric units can cross.
 - **Heroes you design**, in the manner of Warlords Battlecry and Age of
   Wonders: choose one of 72 painted portraits (public-domain paintings,
-  drawings and early photographs), a name, one of six callings (Officer,
-  Duellist, Occultist, Engineer, Alienist, Big-Game Hunter) and spend points
-  on Strength, Dexterity, Intellect and Charisma. Levels won in battle bring
-  attribute and skill points for a three-tier class skill tree. Heroes live in
-  the **Hall of Heroes** between games and come back with what they gained.
-- **Items**: 45 relics in eight equipment slots and four rarities, with six
-  three-piece sets (the Iron Duke's Panoply, the Regalia of the Royal Aetheric
-  Society, the Relics of the Starry Wisdom…), found in ruins and among the
-  spoils of beaten monsters, bought at exchanges.
+  drawings and early photographs), a name, one of eight origins (Old Blood,
+  Up Through the Ranks, Touched by the Rending…), one of ten callings
+  (Officer, Duellist, Occultist, Engineer, Alienist, Big-Game Hunter,
+  Chaplain, Aeronaut, Spiritualist, Anarchist) and spend points on Strength,
+  Dexterity, Intellect and Charisma. Levels won in battle bring attribute and
+  skill points for a three-tier class skill tree, and titles (Lieutenant to
+  Field Marshal, Curate to Bishop Militant). Heroes live in the **Hall of
+  Heroes** between games and come back with what they gained.
+- **Items**: over seventy relics in eight equipment slots and four rarities,
+  with six three-piece sets (the Iron Duke's Panoply, the Regalia of the Royal
+  Aetheric Society, the Relics of the Starry Wisdom…), and ten **artifacts**,
+  one of each in the world (the Koh-i-Noor, the Holy Lance, Tesla's
+  Teleforce Projector…). Legendaries need a hero of level 4, artifacts level
+  6. Found in ruins and among the spoils of beaten monsters and rulers,
+  bought at exchanges.
 - **Diplomacy**: Powers start at peace and meet on first sight; war and
   peace, treaties that bind for twelve seasons, reputation, gifts, tribute
   and ultimatums in the **Foreign Office**. The AI weighs its sympathies,
