@@ -1,6 +1,6 @@
 // Electron entry point: a single window running the web build, plus an
 // in-game updater that pulls the latest version from your local git clone.
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, screen, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -142,9 +142,12 @@ async function update(win, cloneIfMissing) {
 // ───────────────────────── window ─────────────────────────
 
 function createWindow() {
+  const settings = loadSettings();
+  const area = screen.getPrimaryDisplay().workAreaSize;
   const win = new BrowserWindow({
-    width: 1600,
-    height: 900,
+    width: Math.min(1920, area.width),
+    height: Math.min(1080, area.height),
+    fullscreen: settings.fullscreen !== false,
     minWidth: 1100,
     minHeight: 680,
     backgroundColor: '#07060a',
@@ -153,7 +156,19 @@ function createWindow() {
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs'), autoplayPolicy: 'no-user-gesture-required' },
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    if (!win.isFullScreen() && (area.width <= 1920 || area.height <= 1080)) win.maximize();
+    win.show();
+  });
+  // Remember the choice, and tell the page so its settings stay in step.
+  const remember = () => {
+    const s = loadSettings();
+    s.fullscreen = win.isFullScreen();
+    saveSettings(s);
+    win.webContents.send('ages:fullscreen', s.fullscreen);
+  };
+  win.on('enter-full-screen', remember);
+  win.on('leave-full-screen', remember);
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
@@ -182,6 +197,14 @@ ipcMain.handle('ages:choose-repo', async (e) => {
   saveSettings(s);
   return { ok: true, repoDir: dir };
 });
+
+ipcMain.handle('ages:set-fullscreen', (e, on) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  win.setFullScreen(!!on);
+  return win.isFullScreen();
+});
+
+ipcMain.handle('ages:is-fullscreen', (e) => BrowserWindow.fromWebContents(e.sender).isFullScreen());
 
 ipcMain.handle('ages:update', (e, opts) => update(BrowserWindow.fromWebContents(e.sender), !!(opts && opts.clone)));
 

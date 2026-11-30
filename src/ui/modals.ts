@@ -40,7 +40,7 @@ export function openModal(title: string, body: HTMLElement | string, buttons: { 
   const bodyEl = typeof body === 'string' ? h('div', { html: body }) : body;
   const modal = h(
     'div',
-    { class: 'modal panel', style: opts.width ? { width: opts.width } : undefined },
+    { class: 'modal panel', style: opts.width ? { width: opts.width, maxWidth: 'calc(96 * var(--vw))' } : undefined },
     h('div', { class: 'mhead' }, h('span', { class: 'title' }, title), h('span', { class: 'spacer' }), opts.closable === false ? null : h('button', { class: 'btn icon', onclick: close }, icon(I.close))),
     h('div', { class: 'mbody scroll' }, bodyEl),
     buttons.length

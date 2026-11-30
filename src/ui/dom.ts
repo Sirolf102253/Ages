@@ -1,4 +1,5 @@
 /** Tiny DOM helpers — no framework. */
+import { uiZoom } from './display';
 
 type Child = Node | string | number | null | undefined | false | Child[];
 type Attrs = Record<string, unknown> & { class?: string; style?: string | Partial<CSSStyleDeclaration> };
@@ -83,7 +84,8 @@ function placeTip(e: MouseEvent) {
   let y = e.clientY + pad;
   if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - pad;
   if (y + r.height > window.innerHeight - 8) y = e.clientY - r.height - pad;
-  tipEl.style.transform = `translate(${x}px, ${y}px)`;
+  const z = uiZoom();
+  tipEl.style.transform = `translate(${x / z}px, ${y / z}px)`;
 }
 
 export function hideTip() {

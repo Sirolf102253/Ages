@@ -11,6 +11,7 @@ import { clear, h, hex, icon } from './dom';
 import { I } from './icons';
 import { openModal, type ModalHandle } from './modals';
 import { audio } from '../audio/audio';
+import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 
 export interface MenuHooks {
   newGame(opts: NewGameOptions): void;
@@ -52,14 +53,17 @@ export function settingsModal(hooks: MenuHooks) {
     body.appendChild(slider('Ambience', 'ambience'));
     body.appendChild(toggle('Mute (M)', vol.muted, (v) => audio.setVolumes({ muted: v }), 'silence everything'));
     body.appendChild(h('div', { class: 'sect-title' }, 'Display'));
+    body.appendChild(toggle('Full screen (F11)', isFullscreen(), (v) => void setFullscreen(v).then(render), 'remembered between sessions'));
+    const cur = uiScaleSetting();
+    body.appendChild(h('div', { class: 'field' }, h('label', null, 'Interface scale'), h('div', { class: 'seg' }, UI_SCALES.map((o) => h('button', { class: `btn ${cur === o.value ? 'active' : ''}`, onclick: () => { setUiScale(o.value); render(); } }, o.value === 'auto' ? `Auto (${Math.round(autoScale() * 100)}%)` : o.label)))));
     const g = hooks.gpu();
     body.appendChild(h('div', { class: `gpu-line ${g.software ? 'warn' : 'muted'}` }, `Graphics driver: ${g.renderer}${g.software ? ' — software rendering, no GPU acceleration' : ''}`));
     body.appendChild(h('div', { class: 'sect-title' }, 'Controls'));
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.7' }, html: `
       <b>Left click</b> select · <b>Right click</b> move / attack · <b>Drag</b> or <b>WASD</b> pan · <b>Wheel</b> zoom<br>
       <b>1 2 3</b> switch world · <b>Tab</b> next army · <b>Enter</b> end turn · <b>F</b> found city · <b>Z</b> sleep<br>
-      <b>R</b> research · <b>B</b> grimoire · <b>Space</b> center on selection · <b>Esc</b> menu / cancel<br>
-      <b>M</b> mute · <b>F3</b> frame rate · <b>F11</b> full screen (desktop)` }));
+      <b>R</b> research · <b>B</b> grimoire · <b>P</b> foreign office · <b>Space</b> center on selection · <b>Esc</b> menu / cancel<br>
+      <b>M</b> mute · <b>F3</b> frame rate · <b>F11</b> full screen` }));
   };
   render();
   openModal('Settings', body, [{ label: 'Close', primary: true }], { width: '520px' });
@@ -203,7 +207,7 @@ export function newGameScreen(hooks: MenuHooks) {
   m = openModal('Spring, 1899', body, [
     { label: 'Begin', primary: true, onClick: start },
     { label: 'Back' },
-  ], { width: 'min(1000px, 94vw)' });
+  ], { width: 'min(1000px, calc(94 * var(--vw)))' });
 }
 
 // ───────────────────────── desktop updater ─────────────────────────

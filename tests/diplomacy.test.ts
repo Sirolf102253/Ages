@@ -127,11 +127,11 @@ describe('diplomacy', () => {
 
   it('older saves load with everyone at war, as before diplomacy', () => {
     const s = testGame(7, undefined, false, true);
-    const old = JSON.parse(JSON.stringify(s)) as GameState & { diplomacy?: unknown; proposals?: unknown };
+    const old = JSON.parse(JSON.stringify(s)) as Partial<GameState>;
     old.version = 3;
     delete old.diplomacy;
     delete old.proposals;
-    for (const p of old.players) delete (p as { reputation?: number }).reputation;
+    for (const p of old.players!) delete (p as { reputation?: number }).reputation;
     const m = migrateState(old as GameState);
     expect(m.version).toBe(STATE_VERSION);
     expect(Object.values(m.diplomacy).every((r) => r.stance === 'war' && r.met)).toBe(true);
