@@ -59,6 +59,8 @@ export interface CampaignState {
   done: boolean[];
   /** Fail if the objectives aren't met by this turn. */
   deadline?: number;
+  /** A heading for the orders (when the campaign has no chapter list of its own). */
+  title?: string;
   /** Cities each Power held at the start (for 'take'). */
   startCities: Record<number, number[]>;
 }

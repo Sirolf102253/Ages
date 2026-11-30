@@ -10,7 +10,8 @@ import { greatWorkPct, keystonesHeld } from '../core/greatwork';
 import type { Controller } from '../game/controller';
 import { h, hex, icon, signed, tip, clear } from './dom';
 import { I } from './icons';
-import { heroesNeedAttention } from './heroes';
+import { heroesNeedAttention, itemTip } from './heroes';
+import { itemIcon } from './itemArt';
 import { campaignDef } from '../core/data/campaigns';
 import { rules } from '../core/campaign';
 
@@ -75,7 +76,7 @@ export class Hud {
     this.objectives.style.display = cs ? '' : 'none';
     if (!cs) return;
     const ch = campaignDef(cs.campaign)?.chapters.find((x) => x.id === cs.chapter);
-    this.objectives.append(h('div', { class: 'obj-title' }, ch?.title ?? 'Orders'));
+    this.objectives.append(h('div', { class: 'obj-title' }, ch?.title ?? cs.title ?? 'Orders'));
     cs.objectives.forEach((o, i) => this.objectives.appendChild(h('div', { class: `obj ${cs.done[i] ? 'done' : ''}` }, h('span', null, cs.done[i] ? '\u2714' : '\u25cb'), h('span', null, o.text))));
     if (cs.deadline) {
       const left = cs.deadline - this.c.state.turn;
@@ -258,7 +259,10 @@ export class Hud {
         : ['research', 'spell', 'tide', 'tide-warning', 'reformed'].includes(ev.kind)
           ? 'magic'
           : '';
-    const n = h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, turnDate(ev.turn)), ev.text);
+    const n = ev.item
+      ? h('div', { class: `note panel ${cls} with-item` }, itemIcon(ev.item, 44), h('div', null, h('div', { class: 'when' }, turnDate(ev.turn)), ev.text))
+      : h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, turnDate(ev.turn)), ev.text);
+    if (ev.item) tip(n, itemTip(ev.item));
     n.addEventListener('click', () => {
       if (ev.plane != null && ev.tile != null) {
         this.c.focus(ev.plane, ev.tile);

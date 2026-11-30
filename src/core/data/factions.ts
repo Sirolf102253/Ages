@@ -5,6 +5,7 @@
  */
 import type { RaceId } from './races';
 import type { UnitDef } from './units';
+import type { Thread } from './spells';
 
 export type TraitId =
   | 'thin_red_line' | 'rule_the_waves' | 'lombard_street'
@@ -114,4 +115,17 @@ export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
   brine: { aggression: 1.1, favour: ['navalyard', 'barracks', 'temple'], expansion: 1 },
   undermere: { aggression: 0.85, favour: ['market', 'navalyard', 'library'], expansion: 1.1 },
   sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.25 },
+};
+
+/** Schools of the Arcana each faction's Luminary studies (in campaigns and Empire scenarios). */
+export const FACTION_THREADS: Record<RaceId, Partial<Record<Thread, number>>> = {
+  albion: { alchemy: 2, galvanism: 2, druidry: 1 },
+  electorate: { galvanism: 3, geomancy: 2 },
+  tsardom: { necromancy: 2, mesmerism: 2, druidry: 1 },
+  agartha: { geomancy: 3, alchemy: 2 },
+  khem: { necromancy: 3, alchemy: 2 },
+  wisdom: { mesmerism: 3, necromancy: 2 },
+  brine: { necromancy: 2, druidry: 2, mesmerism: 1 },
+  undermere: { alchemy: 2, mesmerism: 2, galvanism: 1 },
+  sidereal: { galvanism: 3, geomancy: 2 },
 };

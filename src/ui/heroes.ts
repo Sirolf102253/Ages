@@ -4,6 +4,7 @@ import {
   type Attr, type Bonus, type HeroClassId, type OriginId, type SkillId,
 } from '../core/data/heroes';
 import { EQUIP_SLOTS, RARITY, SETS, SLOT_NAMES, itemDef, itemLevel, setPieces, type EquipSlot } from '../core/data/items';
+import { itemIcon, itemIconHtml } from './itemArt';
 import { ACTIVE_INFO } from '../core/data/abilities';
 import { ABILITY_INFO, unitDef } from '../core/data/units';
 import { PORTRAITS } from '../core/data/portraitList';
@@ -69,7 +70,7 @@ export function itemTip(id: string): string {
   const d = itemDef(id);
   const r = RARITY[d.rarity];
   const lvl = itemLevel(id);
-  let html = `<div class="tt-title" style="color:${r.color}">${d.name}</div><div class="muted">${r.name} · ${SLOT_NAMES[d.slot === 'ring' ? 'ring1' : d.slot]}${lvl > 1 ? ` · requires level ${lvl}` : ''}${d.rarity === 5 ? ' · the only one in the world' : ''}</div>${bonusLines(d.bonus).join('<br>')}<div class="muted" style="margin-top:4px;font-style:italic">${d.desc}</div>`;
+  let html = `<div class="tt-item">${itemIconHtml(id, 72)}<div><div class="tt-title" style="color:${r.color}">${d.name}</div><div class="muted">${r.name} · ${SLOT_NAMES[d.slot === 'ring' ? 'ring1' : d.slot]}${lvl > 1 ? ` · requires level ${lvl}` : ''}${d.rarity === 5 ? ' · the only one in the world' : ''}</div>${bonusLines(d.bonus).join('<br>')}</div></div><div class="muted" style="margin-top:4px;font-style:italic">${d.desc}</div>`;
   if (d.set) {
     const s = SETS[d.set];
     html += `<div style="margin-top:6px"><b>${s.name}</b><br>${setPieces(d.set).map((p) => p.name).join(', ')}<br>2 pieces: ${s.twoDesc}<br>3 pieces: ${s.threeDesc}</div>`;
@@ -326,8 +327,10 @@ export function heroSheet(c: Controller, unitId?: number): void {
     for (const s of EQUIP_SLOTS) {
       const id = hero.items[s];
       const el = h('div', { class: `equip-slot ${id ? 'full' : ''}`, onclick: () => { if (id) { unequipItem(c.state, c.human, u.id, s as EquipSlot); done(); } } },
-        h('span', { class: 'muted', style: { fontSize: '10px' } }, SLOT_NAMES[s]),
-        id ? h('span', { style: { color: RARITY[itemDef(id).rarity].color } }, itemDef(id).name) : h('span', { class: 'muted' }, '—'));
+        id ? itemIcon(id, 40) : h('div', { class: 'item-icon empty' }),
+        h('div', { class: 'col', style: { minWidth: '0' } },
+          h('span', { class: 'muted', style: { fontSize: '10px' } }, SLOT_NAMES[s]),
+          id ? h('span', { style: { color: RARITY[itemDef(id).rarity].color } }, itemDef(id).name) : h('span', { class: 'muted' }, '—')));
       if (id) tip(el, itemTip(id) + '<div class="muted">Click to take it off.</div>');
       slots.appendChild(el);
     }
@@ -341,6 +344,7 @@ export function heroSheet(c: Controller, unitId?: number): void {
       const d = itemDef(id);
       const tooLow = hero.level < itemLevel(id);
       const el = h('div', { class: `vault-item ${tooLow ? 'off' : ''}`, onclick: () => { if (tooLow) return; equipItem(c.state, c.human, u.id, id); done(); } },
+        itemIcon(id, 30),
         h('span', { style: { color: RARITY[d.rarity].color } }, d.name), count > 1 ? h('span', { class: 'muted' }, ` ×${count}`) : null,
         h('span', { class: 'muted', style: { marginLeft: 'auto', fontSize: '10px' } }, tooLow ? `level ${itemLevel(id)}` : SLOT_NAMES[d.slot === 'ring' ? 'ring1' : d.slot]));
       tip(el, itemTip(id) + (tooLow ? `<b class="bad">${hero.name} must reach level ${itemLevel(id)} to wield it.</b>` : '<div class="muted">Click to put it on.</div>'));

@@ -309,7 +309,7 @@ export function grantItem(state: GameState, pid: number, itemId: string, where: 
   const p = state.players[pid];
   if (!p) return;
   p.vault.push(itemId);
-  pushEvent(state, { to: pid, kind: 'hero', text: `${where}: ${itemDef(itemId).name} (${['', 'common', 'fine', 'rare', 'legendary', 'an artifact'][itemDef(itemId).rarity]}) is added to your strongroom.` });
+  pushEvent(state, { to: pid, kind: 'hero', item: itemId, text: `${where}: ${itemDef(itemId).name} (${['', 'common', 'fine', 'rare', 'legendary', 'an artifact'][itemDef(itemId).rarity]}) is added to your strongroom.` });
   if (p.ai) aiEquip(state, pid);
 }
 

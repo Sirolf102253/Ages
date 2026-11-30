@@ -11,23 +11,30 @@ import { Engine, type Quality } from '../render/engine';
 import { MapView } from '../render/mapView';
 import { Hud } from '../ui/hud';
 import { ArmyPanel, CityPanel } from '../ui/panels';
-import { battlePromptModal, battleResultModal, companionModal, openModal, researchModal, spellbookModal } from '../ui/modals';
+import { battlePromptModal, battleResultModal, companionModal, confirmModal, openModal, researchModal, spellbookModal } from '../ui/modals';
 import { loadModal, mainMenu, settingsModal, type MenuHooks } from '../ui/menu';
-import { h } from '../ui/dom';
+import { h, tip } from '../ui/dom';
 import { Controller } from './controller';
 import { BattleController } from './battleController';
-import { exportSave, saveGame } from './saves';
+import { deleteSave, exportSave, loadGame, saveGame } from './saves';
 import { audio } from '../audio/audio';
 import { diplomacyModal, proposalsModal } from '../ui/diplomacy';
-import { heroSheet } from '../ui/heroes';
+import { heroSheet, itemTip } from '../ui/heroes';
+import { itemIcon } from '../ui/itemArt';
 import { recordProgress } from './hall';
 import { completeChapter, saveRetinue } from './campaigns';
 import { retinueOf } from '../core/campaign';
 import { unitDef } from '../core/data/units';
 import { campaignDef } from '../core/data/campaigns';
 import { campaignScreen } from '../ui/campaign';
-import { EmpireScreen, empireSetup, loadEmpire } from '../ui/empire';
+import { EmpireScreen, empireSetup, loadEmpire, saveEmpire } from '../ui/empire';
 import { seasonName, type EmpireState } from '../core/empire';
+import { EMPIRE_CAMPAIGN, scenarioResult, scenarioSummary, settleScenario } from '../core/empireScenario';
+import { loadWorld } from '../ui/empireWorld';
+
+/** The save slot of an Empire scenario under way. */
+const EMPIRE_SLOT = 'empire-battle';
+const isEmpireBattle = (s: GameState) => s.campaign?.campaign === EMPIRE_CAMPAIGN;
 
 function storedQuality(): Quality | null {
   try {
@@ -147,16 +154,40 @@ export class App {
 
   // ───────────────────────── menu ─────────────────────────
 
-  /** Empire mode: continue the saved empire, or set up a new one. */
-  private openEmpire() {
-    const saved = loadEmpire();
-    const start = (es: EmpireState) => {
+  /** Show the Empire map (the baked world loaded first). */
+  private showEmpire(es: EmpireState, after?: () => void) {
+    void loadWorld().then((world) => {
       document.querySelectorAll('.modal-back').forEach((m) => m.remove());
       this.closeMenu?.();
       this.closeMenu = null;
       this.endSession();
-      this.empire = new EmpireScreen(this.engine, this.ui, this.labels, es, () => this.showMenu());
-    };
+      this.empire?.dispose();
+      this.empire = new EmpireScreen(this.engine, this.ui, this.labels, es, () => this.showMenu(), {
+        world,
+        scenario: (opts) => this.withLoading('Marching on…', () => {
+          const state = createGame(opts);
+          saveGame(state, EMPIRE_SLOT);
+          this.empire?.dispose();
+          this.empire = null;
+          this.startSession(state);
+        }),
+        resume: () => {
+          const state = loadGame(EMPIRE_SLOT);
+          if (!state || !isEmpireBattle(state)) return false;
+          this.empire?.dispose();
+          this.empire = null;
+          this.withLoading('Back to the field…', () => this.startSession(state));
+          return true;
+        },
+      });
+      after?.();
+    });
+  }
+
+  /** Empire mode: continue the saved empire, or set up a new one. */
+  private openEmpire() {
+    const saved = loadEmpire();
+    const start = (es: EmpireState) => this.showEmpire(es);
     if (!saved || saved.winner != null) return empireSetup({ start });
     openModal('Empire', h('div', { class: 'muted' }, `Your empire stands at ${seasonName(saved.turn)}.`), [
       { label: 'Continue', primary: true, onClick: () => start(saved) },
@@ -274,7 +305,12 @@ export class App {
       },
     };
     c.start();
-    if (state.campaign && state.turn === 1) {
+    if (isEmpireBattle(state)) {
+      c.onTurn = () => {
+        if (state.winner == null) saveGame(c.state, EMPIRE_SLOT);
+      };
+      if (state.turn === 1) setTimeout(() => this.empireBriefing(c), 300);
+    } else if (state.campaign && state.turn === 1) {
       const ch = campaignDef(state.campaign.campaign)?.chapters.find((x) => x.id === state.campaign!.chapter);
       setTimeout(() => hud.banner(ch ? `${ch.title} \u2014 ${ch.date}` : `${c.me.name}`), 300);
     } else if (state.turn === 1 && state.currentPlayer === c.human && !c.me.researching) {
@@ -304,10 +340,81 @@ export class App {
     ], { width: '560px' });
   }
 
+  /** The opening of an Empire scenario: where, against whom, and what for. */
+  private empireBriefing(c: Controller) {
+    const es = loadEmpire();
+    const link = es?.battle;
+    const cs = c.state.campaign;
+    if (!es || !link || !cs) return;
+    const p = es.provinces[link.prov];
+    const foe = c.state.players[1];
+    const title = link.kind === 'invade' ? `The Campaign for ${p.name}` : `The Defence of ${p.name}`;
+    c.prompter.banner(`${title} — ${seasonName(es.turn)}`);
+    const body = h('div', { class: 'col', style: { gap: '10px', lineHeight: '1.55' } },
+      h('div', { style: { fontStyle: 'italic' } }, p.desc),
+      h('div', null, link.kind === 'invade'
+        ? `${foe.name} holds ${p.name}. Your hero marches in from ${es.provinces[link.from].name} with the retinue, and nothing else: found towns, raise regiments and take the seat of the province.`
+        : `${foe.name} has fallen on ${p.name}, out of ${es.provinces[link.from].name}. Hold the province's seat, or drive the invaders from the field.`),
+      h('div', null, h('b', null, 'Objectives: '), cs.objectives.map((o) => o.text).join('; '), '.'),
+      h('div', { class: 'muted' }, 'Your hero keeps all they learn and find here, and the soldiers left standing at the end come home with them. The campaign is saved every season; from the menu you may withdraw from the field.'),
+    );
+    openModal(title, body, [{ label: 'To the field', primary: true }], { width: '560px' });
+  }
+
+  /** An Empire scenario is over: bring the outcome home and return to the Empire. */
+  private empireBattleOver(state: GameState) {
+    if (this.settled === state) return;
+    this.settled = state;
+    const es = loadEmpire();
+    const link = es?.battle;
+    deleteSave(EMPIRE_SLOT);
+    if (!es || !link || state.campaign?.chapter !== `${link.kind}:${link.prov}`) {
+      openModal('The Empire', h('div', null, 'This campaign belonged to an Empire that is no more.'), [{ label: 'Main menu', primary: true, onClick: () => this.showMenu() }], { width: '420px' });
+      return;
+    }
+    const r = scenarioResult(state);
+    settleScenario(es, link, r);
+    es.battle = null;
+    saveEmpire(es);
+    const won = r.won;
+    const body = h('div', { class: 'col', style: { gap: '10px' } },
+      h('div', { class: 'title', style: { fontSize: '26px', color: won ? 'var(--good)' : 'var(--bad)' } }, won ? (link.kind === 'invade' ? 'The Province Is Taken' : 'The Province Holds') : link.kind === 'invade' ? 'The Campaign Has Failed' : 'The Province Is Lost'),
+      h('div', { style: { lineHeight: '1.55' } }, scenarioSummary(es, link, r)),
+      r.items.length ? h('div', { class: 'col', style: { gap: '6px' } }, h('div', { class: 'muted' }, 'Relics carried home to the strongroom:'), h('div', { class: 'relic-row' }, ...r.items.map((id) => {
+        const el = itemIcon(id, 48);
+        tip(el, itemTip(id));
+        return el;
+      }))) : null,
+    );
+    openModal(won ? 'Victory' : 'Defeat', body, [
+      { label: 'Back to the Empire', primary: true, onClick: () => this.showEmpire(es) },
+      { label: 'Stay on the field' },
+    ], { width: '520px' });
+  }
+
+  private settled: GameState | null = null;
+
   private gameMenu() {
     const c = this.session?.controller;
     if (!c) return;
+    const empire = isEmpireBattle(c.state);
+    const withdraw = () => {
+      if (c.state.winner == null) {
+        c.state.winner = 1;
+        c.state.victory = 'chapter';
+      }
+      this.gameOver(c.state, c.human);
+    };
     const m = openModal('Menu', h('div', { class: 'col', style: { gap: '8px', minWidth: '300px' } },
+      empire ? h('button', { class: 'btn', onclick: () => {
+        m.close();
+        if (this.settled === c.state) {
+          const es = loadEmpire();
+          if (es) this.showEmpire(es);
+          else this.showMenu();
+        } else if (c.state.winner != null) this.gameOver(c.state, c.human);
+        else void confirmModal('Withdraw from the field?', 'The campaign is lost. Your hero falls back with the soldiers still at their side.', 'Withdraw').then((ok) => ok && withdraw());
+      } }, c.state.winner != null ? 'Back to the Empire' : 'Withdraw from the field') : null,
       h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, 'quick'); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Quick save'),
       h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, `s${Date.now()}`); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Save as new slot'),
       h('button', { class: 'btn', onclick: () => exportSave(c.state) }, 'Export save file'),
@@ -319,7 +426,11 @@ export class App {
 
   private gameOver(state: GameState, human: number) {
     // The Luminary returns to the Hall of Heroes with what they gained.
-    recordProgress(state, human, true);
+    if (this.settled !== state) recordProgress(state, human, true);
+    if (isEmpireBattle(state)) {
+      this.empireBattleOver(state);
+      return;
+    }
     if (state.campaign) {
       this.chapterOver(state, human);
       return;

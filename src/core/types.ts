@@ -173,6 +173,8 @@ export interface GameEvent {
   text: string;
   plane?: PlaneId;
   tile?: number;
+  /** An item it concerns (shown with its picture). */
+  item?: string;
 }
 
 export interface GameSettings {

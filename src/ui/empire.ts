@@ -23,13 +23,17 @@ import { clear, h, hex, icon, tip } from './dom';
 import { I } from './icons';
 import { openModal, confirmModal } from './modals';
 import { hallModal, heroCreator, heroPortrait as heroPortraitBase, heroSummary, itemTip, portraitUrl } from './heroes';
+import { itemIcon, itemIconHtml } from './itemArt';
 import { RACES, RACE_IDS, type RaceId } from '../core/data/races';
 import { PLAYER_COLORS } from '../core/mapgen';
 import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
 import { createEmpire } from '../core/empire';
 import { traitList } from './menu';
-import { atlasBase, atlasPainted, atlasPolitics, commissionSeal, riftMark, rulerPin, sheetOf, siteMark, townMark } from './atlas';
+import { atlasBaked, atlasBase, atlasPainted, atlasPolitics, commissionSeal, riftMark, rulerPin, sheetOf, siteMark, townMark } from './atlas';
+import { loadWorld, primeWorld, sheetUrl, type WorldBundle } from './empireWorld';
+import { abandonedResult, scenarioFor, settleScenario, type ScenarioLink } from '../core/empireScenario';
+import type { NewGameOptions } from '../core/mapgen';
 import { EPLANES, type EPlane } from '../core/empireMap';
 import { PLANES } from '../core/data/terrain';
 
@@ -56,7 +60,7 @@ export function loadEmpire(): EmpireState | null {
     const v = localStorage.getItem(SAVE_KEY);
     const es = v ? (JSON.parse(v) as EmpireState) : null;
     // Empires drawn before the atlas map had a different geography.
-    return es && es.version === 4 ? es : null;
+    return es && es.version === 5 ? es : null;
   } catch {
     return null;
   }
@@ -68,6 +72,16 @@ export function clearEmpire(): void {
   } catch {
     /* ignore */
   }
+}
+
+/** What the Empire screen hands back to the app. */
+export interface EmpireHooks {
+  /** The baked world (if this Empire is played in it). */
+  world?: WorldBundle | null;
+  /** Fight a battle out as a whole scenario on its own map. */
+  scenario?: (opts: NewGameOptions, link: ScenarioLink) => void;
+  /** Return to a scenario under way (false if it cannot be found). */
+  resume?: () => boolean;
 }
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -94,8 +108,13 @@ export class EmpireScreen {
   private busy = false;
   private scene = new THREE.Scene();
 
-  constructor(private engine: Engine, host: HTMLElement, labels: HTMLElement, private es: EmpireState, private onExit: () => void) {
+  /** The baked world, when this Empire is played in it. */
+  private baked: WorldBundle | null;
+
+  constructor(private engine: Engine, host: HTMLElement, labels: HTMLElement, private es: EmpireState, private onExit: () => void, private hooks: EmpireHooks = {}) {
     this.selected = es.at;
+    this.baked = hooks.world && hooks.world.world.seed === es.seed && hooks.world.world.provinces.length === es.provinces.length ? hooks.world : null;
+    if (this.baked) primeWorld(this.baked);
     this.plane = es.provinces[es.at].plane ?? 0;
     this.scene.background = new THREE.Color(0x07060a);
     this.engine.setScene(this.scene);
@@ -122,7 +141,39 @@ export class EmpireScreen {
     host.appendChild(this.root);
     audio.setMusic('world0');
     this.render();
-    if (es.threat) setTimeout(() => this.defend(), 300);
+    if (es.battle) setTimeout(() => this.battleUnderWay(), 300);
+    else if (es.threat) setTimeout(() => this.defend(), 300);
+  }
+
+  /** A scenario is still being fought: back to it, or give it up. */
+  private battleUnderWay() {
+    const es = this.es;
+    const link = es.battle;
+    if (!link) return;
+    const p = es.provinces[link.prov];
+    const what = link.kind === 'invade' ? `The campaign for ${p.name}` : `The defence of ${p.name}`;
+    openModal(what, h('div', { style: { lineHeight: '1.5' } }, `${what} is still being fought. Your hero and the retinue are in the field.`), [
+      { label: 'Return to the field', primary: true, onClick: () => { if (!this.hooks.resume?.()) setTimeout(() => this.giveUp(link), 0); } },
+      { label: 'Give it up (a defeat)', onClick: () => { setTimeout(() => this.giveUp(link), 0); } },
+    ], { width: '460px', onClose: () => {} });
+  }
+
+  private giveUp(link: ScenarioLink) {
+    const es = this.es;
+    settleScenario(es, link, abandonedResult(es, link));
+    es.battle = null;
+    this.save();
+    this.selected = es.at;
+    this.render();
+    this.checkEnd();
+  }
+
+  /** Fight it out on a map of its own: the Empire waits until the scenario is won or lost. */
+  private launch(provId: number, kind: 'invade' | 'defend') {
+    const { opts, link } = scenarioFor(this.es, provId, kind);
+    this.es.battle = link;
+    this.save();
+    this.hooks.scenario!(opts, link);
   }
 
   dispose() {
@@ -181,7 +232,7 @@ export class EmpireScreen {
       const p = at ?? this.es.provinces.find((x) => x.plane === plane && x.owner === this.es.human) ?? this.es.provinces.find((x) => x.plane === plane)!;
       this.setView(p.x, p.y, this.fullView().w / zoom);
     };
-    if (atlasPainted(this.es.seed, plane)) return go();
+    if (this.baked || atlasPainted(this.es.seed, plane)) return go();
     const survey = h('div', { class: 'emp-survey' }, plane === 1 ? 'Surveying the Hollow Earth\u2026' : plane === 2 ? 'Charting the Aether\u2026' : 'Surveying the continent\u2026');
     this.mapBox.appendChild(survey);
     requestAnimationFrame(() => setTimeout(() => {
@@ -279,7 +330,9 @@ export class EmpireScreen {
     const plane = this.plane;
     let base = this.bases.get(plane);
     if (!base) {
-      base = atlasBase(es.seed, CONTINENTS[es.seed % CONTINENTS.length], plane);
+      const title = es.worldName ?? CONTINENTS[es.seed % CONTINENTS.length];
+      const sheet = this.baked?.sheets[plane];
+      base = sheet ? atlasBaked(sheetUrl(sheet), sheet, title, plane) : atlasBase(es.seed, title, plane);
       this.bases.set(plane, base);
     }
     if (this.baseG !== base) {
@@ -446,7 +499,7 @@ export class EmpireScreen {
       es.commission ? (() => {
         const c = es.commission!;
         const el = h('div', { class: 'res emp-comm', onclick: () => { this.selected = c.prov; this.render(); } }, h('span', { class: 'seal' }, '!'), h('span', null, `Take ${es.provinces[c.prov].name} by ${seasonName(c.by)}`));
-        tip(el, `<div class="tt-title">A commission</div>${c.patron} will pay ${c.gold} gold and ${itemDef(c.item).name} if you take ${es.provinces[c.prov].name} by ${seasonName(c.by)}.`);
+        tip(el, `<div class="tt-item">${itemIconHtml(c.item, 56)}<div><div class="tt-title">A commission</div>${c.patron} will pay ${c.gold} gold and <span style="color:${RARITY[itemDef(c.item).rarity].color}">${itemDef(c.item).name}</span> if you take ${es.provinces[c.prov].name} by ${seasonName(c.by)}.</div></div>`);
         return el;
       })() : '',
       h('div', { class: 'emp-powers' }, es.powers.filter((p) => p.id !== es.human).map((p) => {
@@ -538,6 +591,7 @@ export class EmpireScreen {
       (es.shop[p.id] ?? []).forEach((id, i) => {
         const d = itemDef(id);
         const el = h('div', { class: 'vault-item', onclick: () => { const r = buy(es, p.id, i); if (!r.ok) this.flash(r.reason); else audio.chime?.(); this.save(); this.render(); } },
+          itemIcon(id, 30),
           h('span', { style: { color: RARITY[d.rarity].color } }, d.name), h('span', { class: 'muted', style: { marginLeft: 'auto' } }, `${itemPrice(id)} gold`));
         tip(el, itemTip(id) + '<div class="muted">Click to buy.</div>');
         shop.appendChild(el);
@@ -549,7 +603,9 @@ export class EmpireScreen {
         const sl = h('div', { class: 'vault' });
         for (const id of es.vault) {
           const d = itemDef(id);
-          sl.appendChild(h('div', { class: 'vault-item', onclick: () => { sell(es, id); this.save(); this.render(); } }, h('span', { style: { color: RARITY[d.rarity].color } }, d.name), h('span', { class: 'muted', style: { marginLeft: 'auto' } }, `sell ${Math.round(itemPrice(id) * 0.375)}`)));
+          const row = h('div', { class: 'vault-item', onclick: () => { sell(es, id); this.save(); this.render(); } }, itemIcon(id, 26), h('span', { style: { color: RARITY[d.rarity].color } }, d.name), h('span', { class: 'muted', style: { marginLeft: 'auto' } }, `sell ${Math.round(itemPrice(id) * 0.375)}`));
+          tip(row, itemTip(id) + '<div class="muted">Click to sell.</div>');
+          sl.appendChild(row);
         }
         this.side.appendChild(sl);
       }
@@ -610,25 +666,30 @@ export class EmpireScreen {
     return this.es.retinue.map((u) => ({ def: u.def, hp: u.hp, xp: u.xp, hero: u.hero, rid: u.id }));
   }
 
-  private async askFight(title: string, text: string): Promise<'fight' | 'auto' | null> {
+  private async askFight(title: string, text: string, campaign: string): Promise<'scenario' | 'fight' | 'auto' | null> {
     return new Promise((resolve) => {
-      let picked: 'fight' | 'auto' | null = null;
-      openModal(title, h('div', null, text), [
-        { label: '⚔ Fight', primary: true, onClick: () => { picked = 'fight'; } },
+      let picked: 'scenario' | 'fight' | 'auto' | null = null;
+      const can = !!this.hooks.scenario;
+      openModal(title, h('div', { class: 'col', style: { gap: '8px', lineHeight: '1.5' } }, h('div', null, text), can ? h('div', { class: 'muted', style: { fontSize: '13px' } }, campaign) : null), [
+        ...(can ? [{ label: '⚔ Lead the campaign', primary: true, onClick: () => { picked = 'scenario'; } }] : []),
+        { label: can ? 'One battle' : '⚔ Fight', primary: !can, onClick: () => { picked = 'fight'; } },
         { label: 'Auto-resolve', onClick: () => { picked = 'auto'; } },
         { label: 'Not yet' },
-      ], { width: '480px', onClose: () => resolve(picked) });
+      ], { width: '540px', onClose: () => resolve(picked) });
     });
   }
 
   private async invade(provId: number) {
     const es = this.es;
     const p = es.provinces[provId];
+    if (es.battle) return this.battleUnderWay();
     if (this.busy || !invasionTargets(es).includes(provId)) return;
     const defs = defendersOf(es, p);
     const ruler = defs.length > p.garrison.length ? ` ${es.powers[p.owner].name} leads the defence in person.` : '';
-    const how = await this.askFight(`Invade ${p.name}`, `${defs.length ? `${defs.length} defenders hold ${p.name}` : `${p.name} is undefended`}${p.buildings.includes('fort') || p.buildings.includes('bastion') || p.capital ? ', behind walls' : ''}.${ruler}`);
+    const how = await this.askFight(`Invade ${p.name}`, `${defs.length ? `${defs.length} defenders hold ${p.name}` : `${p.name} is undefended`}${p.buildings.includes('fort') || p.buildings.includes('bastion') || p.capital ? ', behind walls' : ''}.${ruler}`,
+      `Lead the campaign: march into ${p.name} on a map of its own, found towns, raise regiments and take its seat. Your hero keeps all they learn and find, and the soldiers left standing come home with them.`);
     if (!how) return;
+    if (how === 'scenario') return this.launch(provId, 'invade');
     this.busy = true;
     const st = stageBattle(es, p, es.human, this.retinueFighters(), p.owner, defs);
     let outcome;
@@ -655,7 +716,9 @@ export class EmpireScreen {
     const p = es.provinces[es.at];
     const attacker = es.powers[t.power];
     const rh = t.hero ? activeHero(es, t.power) : null;
-    const how = (await this.askFight(`${attacker.name} attacks!`, `${t.units.length} troops of ${attacker.name} fall on ${p.name}, where your hero stands${rh ? `, led by ${attacker.name} in person` : ''}. Your retinue and the garrison defend it together.`)) ?? 'auto';
+    const how = (await this.askFight(`${attacker.name} attacks!`, `${t.units.length} troops of ${attacker.name} fall on ${p.name}, where your hero stands${rh ? `, led by ${attacker.name} in person` : ''}. Your retinue and the garrison defend it together.`,
+      `Lead the campaign: hold ${p.name} on a map of its own for three years, or drive the invaders out. Your hero keeps all they learn and find.`)) ?? 'auto';
+    if (how === 'scenario') return this.launch(es.at, 'defend');
     // Defenders: the retinue, then the garrison, as many as the field will hold.
     const room = Math.max(0, RETINUE_CAP - es.retinue.length);
     const gar = p.garrison.slice(0, room);
@@ -681,6 +744,7 @@ export class EmpireScreen {
   private async endSeason() {
     const es = this.es;
     if (this.busy || es.winner != null) return;
+    if (es.battle) return this.battleUnderWay();
     if (es.threat) return void this.defend();
     this.busy = true;
     this.render();
@@ -748,7 +812,7 @@ export function empireSetup(opts: EmpireSetupOptions): void {
   const body = h('div', { class: 'col', style: { gap: '12px' } });
   const render = () => {
     clear(body);
-    body.appendChild(h('div', { class: 'muted', style: { lineHeight: '1.5' } }, 'A continent of provinces to conquer, one battle at a time. Your hero leads a retinue of up to eight; provinces pay every season; forts, barracks, war colleges, mines and exchanges are yours to build. Rival empires expand and strike back.'));
+    body.appendChild(h('div', { class: 'muted', style: { lineHeight: '1.5' } }, 'The grand campaign across Hesperia, the Hollow Earth beneath it and the Aether above. Every province you invade is fought out as a campaign of its own on its own map; your hero and the veterans who survive carry on to the next. Provinces pay every season; forts, barracks, war colleges, mines and exchanges are yours to build. Rival empires expand and strike back.'));
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Your hero'), h('div', { class: 'hero-pick' }, heroPortraitEl(cfg.hero), h('div', { class: 'col', style: { flex: '1', gap: '4px' } }, h('b', null, cfg.hero.name), h('span', { class: 'muted', style: { fontSize: '12px' } }, heroSummary(cfg.hero))),
       h('button', { class: 'btn small', onclick: () => heroCreator({ race: cfg.race, onDone: (hr) => { cfg.hero = hr; render(); } }) }, 'Design\u2026'),
       h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (r) => { cfg.hero = structuredClone(r.hero); render(); } }) }, 'From the Hall\u2026'))));
@@ -762,23 +826,23 @@ export function empireSetup(opts: EmpireSetupOptions): void {
   render();
   openModal('A New Empire', body, [
     {
-      label: 'Draw the map',
+      label: 'Begin',
       primary: true,
-      onClick: () => {
+      onClick: () => void loadWorld().then((bundle) => {
         const others = RACE_IDS.filter((r) => r !== cfg.race).sort(() => Math.random() - 0.5).slice(0, cfg.rivals);
         const names: Record<RaceId, string> = { albion: 'Lord Ashcombe', electorate: 'Margrave von Ketteler', tsardom: 'Grand Duchess Irina', agartha: 'The Vril-Ya Archon', khem: 'Neferkara', wisdom: 'The Hierophant', brine: 'Queen Dahut', undermere: 'Lord Mayor Gaunt', sidereal: 'Chairman Ashdown' };
         const veil = h('div', { class: 'emp-veil' }, h('div', { class: 'emp-survey' }, 'Surveying the continent\u2026'));
         document.body.appendChild(veil);
         requestAnimationFrame(() => setTimeout(() => {
           const es = createEmpire({
-            seed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: PLAYER_COLORS[0], hero: cfg.hero,
+            seed: bundle?.world.seed ?? cfg.seed, world: bundle?.world, gameSeed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: PLAYER_COLORS[0], hero: cfg.hero,
             rivals: others.map((r, i) => ({ race: r, name: names[r], color: PLAYER_COLORS[i + 1] })),
           });
           saveEmpire(es);
           veil.remove();
           opts.start(es);
         }, 20));
-      },
+      }),
     },
     { label: 'Back' },
   ], { width: '760px' });

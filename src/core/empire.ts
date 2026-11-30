@@ -20,6 +20,7 @@ import { aiDevelopHero, autoEquip, gainHeroXp, heroStats, rollArtifact, rollItem
 import { rivalHero } from './heroGen';
 import type { Unit } from './types';
 import { factionHas, unitCostFor } from './data/factions';
+import type { ScenarioLink } from './empireScenario';
 
 export type Resource = 'coal' | 'iron' | 'aether' | 'horses' | 'lore' | 'silver';
 export const RESOURCES: Record<Resource, { name: string; desc: string }> = {
@@ -136,7 +137,9 @@ export interface RetinueUnit {
 }
 
 export interface EmpireState {
-  version: 4;
+  version: 5;
+  /** The continent's name, for the cartouche. */
+  worldName?: string;
   /** Packet-boat lanes between provinces across the water (or the aether, or the rock). */
   lanes: [number, number][];
   /** Rifts between the worlds: each joins provinces on two planes. */
@@ -163,6 +166,8 @@ export interface EmpireState {
   /** An enemy army is attacking the province your retinue holds: fight it before the season ends. */
   threat: { from: number; power: number; units: { def: string; hp: number }[]; hero?: boolean } | null;
   commission?: Commission | null;
+  /** A scenario being fought out on its own map (see empireScenario). */
+  battle?: ScenarioLink | null;
 }
 
 /** A unit as it goes into an Empire battle. */
@@ -285,6 +290,10 @@ export interface EmpireOptions {
   hero: HeroData;
   rivals: { race: RaceId; name: string; color: number }[];
   provinces?: number;
+  /** The world to play in (the fixed one); made from `seed` if absent. */
+  world?: EmpireWorld;
+  /** Seed for this game's dice, garrisons and heroes (defaults to `seed`). */
+  gameSeed?: number;
 }
 
 /** How rich a country is: small, crowded provinces where it is high, great empty ones where it is low. */
@@ -485,15 +494,94 @@ const PLANE_MONSTERS: Record<EPlane, string[][]> = {
   2: [[], ['mon_wisp', 'mon_wisp', 'mon_spectre'], ['mon_nightgaunt', 'mon_wisp', 'mon_spectre'], ['mon_formless', 'mon_nightgaunt', 'mon_spectre'], ['mon_starspawn', 'mon_formless', 'mon_nightgaunt']],
 };
 
-/** A new continent with the worlds below and above: provinces, capitals and the starting retinue. */
-export function createEmpire(o: EmpireOptions): EmpireState {
-  const rng = makeRng(o.seed);
+/** The fixed world of Empire mode: three worlds of provinces, made once and kept. */
+export interface EmpireWorld {
+  version: 1;
+  seed: number;
+  /** What the cartouche calls the continent. */
+  name: string;
+  /** Provinces as the world holds them (independent, ungarrisoned). */
+  provinces: Province[];
+  lanes: [number, number][];
+  rifts: [number, number][];
+  /** Each nation's homeland: the province of its capital. */
+  homelands: Partial<Record<RaceId, number>>;
+}
+
+/** Every nation's home province, far apart in each world; the sea-going ones on the coast. */
+function placeHomelands(provinces: Province[], lore: LoreGeo[], riftEnds: Set<number>): Partial<Record<RaceId, number>> {
+  const out: Partial<Record<RaceId, number>> = {};
+  const unfit = new Set<TerrainId>(['mountain', 'magma', 'shardspire']);
+  for (const plane of EPLANES) {
+    const races = RACE_IDS.filter((r) => (RACES[r].plane as EPlane) === plane);
+    const pool = provinces.filter((p) => p.plane === plane && !unfit.has(p.terrain) && !riftEnds.has(p.id) && p.neighbors.length >= 2);
+    if (!pool.length) continue;
+    const chosen: Province[] = [];
+    // Start from the province farthest west, then always the farthest from those chosen.
+    chosen.push([...pool].sort((a, b) => a.x - b.x)[0]);
+    while (chosen.length < races.length) {
+      let best = pool[0];
+      let bd = -1;
+      for (const p of pool) {
+        if (chosen.includes(p)) continue;
+        const d = Math.min(...chosen.map((c) => Math.hypot(c.x - p.x, c.y - p.y)));
+        if (d > bd) {
+          bd = d;
+          best = p;
+        }
+      }
+      chosen.push(best);
+    }
+    // The seafaring nations take the most seaward homes.
+    const seaward = (p: Province) => (lore[p.id]?.coastal ? 1 : 0) + p.neighbors.filter((n) => lore[n]?.coastal).length * 0.2;
+    const order = [...races].sort((a, b) => (a === 'brine' || a === 'undermere' ? -1 : 0) - (b === 'brine' || b === 'undermere' ? -1 : 0));
+    const left = [...chosen];
+    for (const r of order) {
+      left.sort((a, b) => (r === 'brine' || r === 'undermere' ? seaward(b) - seaward(a) : 0));
+      const p = left.shift()!;
+      out[r] = p.id;
+    }
+  }
+  return out;
+}
+
+/** Sites of note, fixed with the world: ruins far from any homeland, shrines, academies, free companies. */
+function placeWorldSites(provinces: Province[], homes: number[], rng: RngState) {
+  const homeSet = new Set(homes);
+  const near = new Set<number>();
+  for (const h of homes) for (const n of provinces[h].neighbors) near.add(n);
+  const dist = (p: Province) => Math.min(...homes.filter((h) => provinces[h].plane === p.plane).map((h) => Math.hypot(provinces[h].x - p.x, provinces[h].y - p.y)), 1e9);
+  const free = shuffle(rng, provinces.filter((p) => !homeSet.has(p.id) && !near.has(p.id)));
+  const farOff = [...free].sort((a, b) => dist(b) - dist(a));
+  const few = Math.max(2, Math.round(provinces.length / 28));
+  const want: [ProvSite, number][] = [['ruins', Math.max(3, Math.round(provinces.length / 9))], ['shrine', few], ['academy', few], ['company', few]];
+  for (const [kind, n] of want) {
+    const names = shuffle(rng, [...PROV_SITES[kind].names]);
+    const cands = kind === 'ruins' ? farOff.slice(0, Math.ceil(farOff.length * 0.6)) : free;
+    let k = 0;
+    for (const p of cands) {
+      if (k >= n) break;
+      if (p.site) continue;
+      p.site = kind;
+      p.siteName = names[k % names.length];
+      k++;
+      if (kind === 'company') {
+        const pool = RACE_IDS.flatMap((r) => raceUnits(r).filter((u) => u.tier <= 2 && !u.abilities.includes('settler') && u.race !== 'navy' && !u.abilities.includes('naval')));
+        p.mercs = shuffle(rng, pool.map((u) => u.id)).slice(0, 3);
+      }
+    }
+  }
+}
+
+/** Make the world: provinces in all three worlds, lanes, Rifts, homelands, sites and the gazetteer. */
+export function buildWorld(seed: number, name = 'the Continent'): EmpireWorld {
+  const rng = makeRng(seed);
   const used = new Set<string>();
   const provinces: Province[] = [];
   const lanes: [number, number][] = [];
   const lore: LoreGeo[] = [];
   for (const plane of EPLANES) {
-    const b = buildPlane(o.seed, rng, plane, used);
+    const b = buildPlane(seed, rng, plane, used);
     const off = provinces.length;
     for (const p of b.provinces) {
       p.id += off;
@@ -504,45 +592,68 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     lore.push(...b.lore);
   }
   const rifts = placeRifts(provinces, rng);
+  const riftEnds = new Set(rifts.flat());
+  const homelands = placeHomelands(provinces, lore, riftEnds);
+  // Homelands carry their nations' own names.
+  for (const r of RACE_IDS) {
+    const h = homelands[r];
+    if (h == null) continue;
+    const cap = provinces[h];
+    cap.name = RACES[r].cityNames[0];
+    cap.income = 10;
+    cap.neighbors.map((n) => provinces[n]).filter((p) => p.plane === cap.plane && !Object.values(homelands).includes(p.id)).slice(0, 2)
+      .forEach((p, i) => (p.name = RACES[r].cityNames[1 + i] ?? p.name));
+  }
+  placeWorldSites(provinces, Object.values(homelands) as number[], rng);
+  // The gazetteer.
+  const riftTo = new Map<number, EPlane>();
+  for (const [a, b] of rifts) {
+    riftTo.set(a, provinces[b].plane);
+    riftTo.set(b, provinces[a].plane);
+  }
+  for (const p of provinces) {
+    p.desc = provinceLore({
+      seed, id: p.id, plane: p.plane, terrain: p.terrain, lat: p.y / PLANE_SIZE[p.plane].h, resource: p.resource, site: p.site, siteName: p.siteName,
+      rift: riftTo.get(p.id), ...lore[p.id],
+    });
+  }
+  return { version: 1, seed, name, provinces, lanes, rifts, homelands };
+}
 
-  // Powers: capitals in their home worlds, spread far apart.
+/** A new game in the world (the fixed one, or one made from the seed): capitals, garrisons and the starting retinue. */
+export function createEmpire(o: EmpireOptions): EmpireState {
+  const world = o.world ?? buildWorld(o.seed);
+  const rng = makeRng(o.gameSeed ?? o.seed);
+  const provinces: Province[] = structuredClone(world.provinces);
+  const { lanes, rifts } = world;
+  const riftEnds = new Set(rifts.flat());
+
+  // Powers: capitals in their homelands.
   const powers: EmpirePower[] = [{ id: 0, name: o.name, race: o.race, color: o.color, isAI: false, gold: 150, aether: 20, alive: true, capital: -1 }];
   o.rivals.forEach((r, i) => powers.push({ id: i + 1, name: r.name, race: r.race, color: r.color, isAI: true, gold: 150, aether: 20, alive: true, capital: -1 }));
   const dist = (a: Province, b: Province) => Math.hypot(a.x - b.x, a.y - b.y);
   const caps: Province[] = [];
   const unfit = new Set<TerrainId>(['mountain', 'magma', 'shardspire']);
-  const riftEnds = new Set(rifts.flat());
   for (const pw of powers) {
-    const home = RACES[pw.race].plane as EPlane;
-    const pool = provinces.filter((p) => p.plane === home && !caps.includes(p) && !unfit.has(p.terrain) && !riftEnds.has(p.id));
-    const cands = pool.length ? pool : provinces.filter((p) => p.plane === 0 && !caps.includes(p));
-    const here = caps.filter((c) => c.plane === cands[0].plane);
-    const spot = { x: PLANE_SIZE[cands[0].plane].w * (0.15 + 0.7 * rand(rng)), y: PLANE_SIZE[cands[0].plane].h * (0.2 + 0.6 * rand(rng)) } as Province;
-    let cap = cands[0];
-    let bestD = -Infinity;
-    for (const p of cands) {
-      const d = here.length ? Math.min(...here.map((c) => dist(c, p))) : -dist(p, spot);
-      if (d > bestD) {
-        bestD = d;
-        cap = p;
-      }
+    let cap = world.homelands[pw.race] != null ? provinces[world.homelands[pw.race]!] : undefined;
+    if (!cap || caps.includes(cap)) {
+      // No homeland in this world: the farthest free province in the nation's own world.
+      const home = RACES[pw.race].plane as EPlane;
+      const cands = provinces.filter((p) => p.plane === home && !caps.includes(p) && !unfit.has(p.terrain) && !riftEnds.has(p.id));
+      cap = cands.sort((a, b) => Math.min(...caps.map((c) => dist(c, b)), 1e9) - Math.min(...caps.map((c) => dist(c, a)), 1e9))[0];
+      cap.name = RACES[pw.race].cityNames[0];
     }
     caps.push(cap);
     cap.owner = pw.id;
     cap.capital = true;
     cap.income = 10;
     cap.buildings = ['fort', 'barracks'];
-    cap.name = RACES[pw.race].cityNames[0];
     pw.capital = cap.id;
     // A couple of home provinces.
-    const homes = cap.neighbors.map((n) => provinces[n]).filter((p) => p.owner === NEUTRAL_POWER && p.plane === cap.plane).slice(0, 2);
-    homes.forEach((hp, i) => {
-      hp.owner = pw.id;
-      hp.name = RACES[pw.race].cityNames[1 + i] ?? hp.name;
-    });
+    cap.neighbors.map((n) => provinces[n]).filter((p) => p.owner === NEUTRAL_POWER && p.plane === cap!.plane && !p.capital).slice(0, 2).forEach((hp) => (hp.owner = pw.id));
   }
   const state: EmpireState = {
-    version: 4, seed: o.seed, rng, turn: 1, width: MAP_W, height: MAP_H, provinces, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
+    version: 5, seed: world.seed, worldName: world.name, rng, turn: 1, width: MAP_W, height: MAP_H, provinces, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
     vault: [], shop: {}, log: [], nextId: 1, winner: null, threat: null, lanes, rifts,
   };
   // Garrisons: independents fiercer the farther from any capital (or, in a
@@ -558,8 +669,11 @@ export function createEmpire(o: EmpireOptions): EmpireState {
         const d = Math.min(...anchors.map((c) => dist(c, p)));
         let lvl = d < q(0.3) ? 1 : d < q(0.6) ? 2 : d < q(0.85) ? 3 : 4;
         if (!capsHere.length) lvl = Math.min(4, lvl + 1);
+        // Whatever lairs in the ruins is worse than the country round about.
+        if (p.site === 'ruins') lvl = Math.max(2, lvl);
         p.level = lvl;
-        p.garrison = neutralGarrison(rng, p.level, plane);
+        p.garrison = neutralGarrison(rng, p.site === 'ruins' ? Math.min(4, lvl + 1) : lvl, plane);
+        if (p.site === 'ruins' && p.garrison.length < RETINUE_MAX) p.garrison.push({ def: p.garrison[0].def, hp: unitDef(p.garrison[0].def).hp });
         if (p.level >= 3 && rand(rng) < 0.5) p.buildings.push('fort');
       } else {
         const pw = powers[p.owner];
@@ -573,7 +687,6 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     pw.hero = { data, hp: 0, at: pw.capital, back: 0 };
     pw.hero.hp = heroMaxHp(data);
   }
-  placeSites(state, rng);
   // The retinue: the hero and a few troops.
   const hero: RetinueUnit = { id: state.nextId++, def: 'ascendant', hp: 0, xp: 0, hero: structuredClone(o.hero) };
   hero.hp = retinueMaxHp(hero);
@@ -583,47 +696,8 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     state.retinue.push({ id: state.nextId++, def, hp: unitDef(def).hp, xp: 0 });
   }
   for (const p of provinces) if (p.buildings.includes('market')) restock(state, p.id);
-  // The gazetteer.
-  const riftTo = new Map<number, EPlane>();
-  for (const [a, b] of rifts) {
-    riftTo.set(a, provinces[b].plane);
-    riftTo.set(b, provinces[a].plane);
-  }
-  for (const p of provinces) {
-    p.desc = provinceLore({
-      seed: o.seed, id: p.id, plane: p.plane, terrain: p.terrain, lat: p.y / PLANE_SIZE[p.plane].h, resource: p.resource, site: p.site, siteName: p.siteName,
-      rift: riftTo.get(p.id), ...lore[p.id],
-    });
-  }
   note(state, `Spring 1899. ${o.name} takes command at ${caps[0].name}.`);
   return state;
-}
-
-function placeSites(state: EmpireState, rng: RngState) {
-  const free = shuffle(rng, state.provinces.filter((p) => p.owner === NEUTRAL_POWER));
-  const few = Math.max(2, Math.round(state.provinces.length / 28));
-  const want: [ProvSite, number][] = [['ruins', Math.max(3, Math.round(state.provinces.length / 9))], ['shrine', few], ['academy', few], ['company', few]];
-  for (const [kind, n] of want) {
-    const names = shuffle(rng, [...PROV_SITES[kind].names]);
-    let k = 0;
-    for (const p of free) {
-      if (k >= n) break;
-      if (p.site || (kind === 'ruins' && p.level < 2)) continue;
-      p.site = kind;
-      p.siteName = names[k % names.length];
-      k++;
-      if (kind === 'ruins') {
-        // Whatever lairs in the ruins is worse than the country round about.
-        p.garrison = neutralGarrison(rng, Math.min(4, p.level + 1), p.plane);
-        if (p.garrison.length < RETINUE_MAX) p.garrison.push({ def: p.garrison[0].def, hp: unitDef(p.garrison[0].def).hp });
-      }
-      if (kind === 'company') {
-        const pool = RACE_IDS.filter((r) => r !== state.powers[state.human].race)
-          .flatMap((r) => raceUnits(r).filter((u) => u.tier <= 2 && !u.abilities.includes('settler') && u.race !== 'navy' && !u.abilities.includes('naval')));
-        p.mercs = shuffle(rng, pool.map((u) => u.id)).slice(0, 3);
-      }
-    }
-  }
 }
 
 export function heroMaxHp(h: HeroData): number {
@@ -757,7 +831,7 @@ export function recruitOptions(state: EmpireState): { def: UnitDef; cost: number
     out.push({ def: d, cost, problem });
   }
   // A Free Company sells its swords to whoever holds it.
-  if (p.site === 'company' && p.owner === state.human) for (const id of p.mercs ?? []) {
+  if (p.site === 'company' && p.owner === state.human) for (const id of (p.mercs ?? []).filter((m) => unitDef(m).race !== pw.race)) {
     const d = unitDef(id);
     const cost = Math.round(recruitCost(state, state.human, id) * 1.3);
     out.push({ def: d, cost, problem: pw.gold < cost ? 'Not enough gold' : null, merc: true });
@@ -861,7 +935,6 @@ export function march(state: EmpireState, to: number): Result {
 /** After a fight for `prov`: write back the retinue and garrison, and take the province if won. */
 export function settleInvasion(state: EmpireState, prov: number, won: boolean, retinueHp: Map<number, number>, retinueXp: Map<number, number>, garrisonHp: number[]): void {
   const p = state.provinces[prov];
-  const prevOwner = p.owner;
   state.retinue = state.retinue.filter((u) => {
     const hp = retinueHp.get(u.id) ?? u.hp;
     u.xp += retinueXp.get(u.id) ?? 0;
@@ -874,42 +947,46 @@ export function settleInvasion(state: EmpireState, prov: number, won: boolean, r
   });
   applyDefenders(state, p, garrisonHp, state.human);
   state.acted = true;
-  if (won) {
-    p.garrison = [];
-    evictHero(state, p);
-    p.owner = state.human;
-    state.at = prov;
-    claimSite(state, p, state.human);
-    const c = state.commission;
-    if (c && c.prov === prov) {
-      state.powers[state.human].gold += c.gold;
-      state.vault.push(c.item);
-      note(state, `${c.patron} pays out on the commission for ${p.name}: ${c.gold} gold and ${ITEMS[c.item].name}.`);
-      state.commission = null;
-    }
-    if (prevOwner === NEUTRAL_POWER) {
-      // Spoils of the independents' hoard.
-      const gold = 20 + p.level * 25;
-      state.powers[state.human].gold += gold;
-      if (rand(state.rng) < 0.25 + 0.15 * p.level) {
-        const item = rollItem(state.rng, Math.min(4, p.level + 1) as 1 | 2 | 3 | 4);
-        state.vault.push(item);
-        note(state, `Among the spoils of ${p.name}: ${ITEMS[item].name}.`);
-      }
-      note(state, `${p.name} is taken, with ${gold} gold in plunder.`);
-    } else {
-      note(state, `${p.name} is wrested from ${state.powers[prevOwner].name}!`);
-      if (p.capital) {
-        p.capital = false;
-        note(state, `The capital of ${state.powers[prevOwner].name} has fallen.`);
-      }
-      checkPower(state, prevOwner);
-    }
-    if (p.buildings.includes('market')) restock(state, p.id);
-  } else {
-    // Fall back to the nearest province of your own.
-    note(state, `The attack on ${p.name} is thrown back.`);
+  if (won) takeProvince(state, prov);
+  else note(state, `The attack on ${p.name} is thrown back.`);
+  checkWinner(state);
+}
+
+/** The hero's retinue has taken a province: it changes hands, with its plunder, site and commission. */
+export function takeProvince(state: EmpireState, prov: number): void {
+  const p = state.provinces[prov];
+  const prevOwner = p.owner;
+  p.garrison = [];
+  evictHero(state, p);
+  p.owner = state.human;
+  state.at = prov;
+  claimSite(state, p, state.human);
+  const c = state.commission;
+  if (c && c.prov === prov) {
+    state.powers[state.human].gold += c.gold;
+    state.vault.push(c.item);
+    note(state, `${c.patron} pays out on the commission for ${p.name}: ${c.gold} gold and ${ITEMS[c.item].name}.`);
+    state.commission = null;
   }
+  if (prevOwner === NEUTRAL_POWER) {
+    // Spoils of the independents' hoard.
+    const gold = 20 + p.level * 25;
+    state.powers[state.human].gold += gold;
+    if (rand(state.rng) < 0.25 + 0.15 * p.level) {
+      const item = rollItem(state.rng, Math.min(4, p.level + 1) as 1 | 2 | 3 | 4);
+      state.vault.push(item);
+      note(state, `Among the spoils of ${p.name}: ${ITEMS[item].name}.`);
+    }
+    note(state, `${p.name} is taken, with ${gold} gold in plunder.`);
+  } else {
+    note(state, `${p.name} is wrested from ${state.powers[prevOwner].name}!`);
+    if (p.capital) {
+      p.capital = false;
+      note(state, `The capital of ${state.powers[prevOwner].name} has fallen.`);
+    }
+    checkPower(state, prevOwner);
+  }
+  if (p.buildings.includes('market')) restock(state, p.id);
   checkWinner(state);
 }
 
@@ -929,7 +1006,7 @@ function checkPower(state: EmpireState, pid: number) {
   }
 }
 
-function checkWinner(state: EmpireState) {
+export function checkWinner(state: EmpireState): void {
   if (state.winner != null) return;
   const alive = state.powers.filter((p) => p.alive);
   if (!state.powers[state.human].alive) {
@@ -970,7 +1047,7 @@ function applyDefenders(state: EmpireState, p: Province, defHp: number[], attack
 }
 
 /** A ruler is carried from the field: back in three seasons; the victor may take something of theirs. */
-function heroFalls(state: EmpireState, pid: number, victor: number) {
+export function heroFalls(state: EmpireState, pid: number, victor: number): void {
   const pw = state.powers[pid];
   const rh = pw.hero;
   if (!rh) return;
@@ -1232,18 +1309,23 @@ export function settleDefense(state: EmpireState, won: boolean, retinueHp: Map<n
   if (won) {
     note(state, `${pw.name}’s attack on ${p.name} is broken against your lines.`);
     if (rh && !rh.back) rh.at = t.from;
-  } else {
-    p.owner = t.power;
-    if (rh && !rh.back) rh.at = p.id;
-    p.garrison = t.units.map((u, i) => ({ ...u, hp: attackersHp[i] ?? u.hp })).filter((u) => u.hp > 0);
-    const wasCapital = p.capital;
-    p.capital = false;
-    note(state, `${p.name} falls to ${pw.name}. Your hero escapes with what is left of the retinue.`);
-    const home = provincesOf(state, state.human).sort((a, b) => (a.plane !== p.plane ? 1e6 : 0) + Math.hypot(a.x - p.x, a.y - p.y) - (b.plane !== p.plane ? 1e6 : 0) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-    if (home) state.at = home.id;
-    if (wasCapital) checkPower(state, state.human);
-    else if (!home) checkPower(state, state.human);
-    checkWinner(state);
-  }
+  } else loseProvince(state, t.power, t.units.map((u, i) => ({ ...u, hp: attackersHp[i] ?? u.hp })).filter((u) => u.hp > 0));
   state.threat = null;
+}
+
+/** The province your hero holds falls to `power`, whose `units` garrison it; the hero escapes to the nearest of your own. */
+export function loseProvince(state: EmpireState, power: number, units: { def: string; hp: number }[]): void {
+  const p = state.provinces[state.at];
+  const pw = state.powers[power];
+  const rh = activeHero(state, power);
+  p.owner = power;
+  if (rh && state.threat?.hero) rh.at = p.id;
+  p.garrison = units.slice(0, RETINUE_MAX);
+  const wasCapital = p.capital;
+  p.capital = false;
+  note(state, `${p.name} falls to ${pw.name}. Your hero escapes with what is left of the retinue.`);
+  const home = provincesOf(state, state.human).sort((a, b) => (a.plane !== p.plane ? 1e6 : 0) + Math.hypot(a.x - p.x, a.y - p.y) - (b.plane !== p.plane ? 1e6 : 0) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+  if (home) state.at = home.id;
+  if (wasCapital || !home) checkPower(state, state.human);
+  checkWinner(state);
 }

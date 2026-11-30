@@ -191,7 +191,7 @@ describe('empire mode', () => {
     expect(by('academy').length).toBeGreaterThanOrEqual(2);
     expect(by('company').length).toBeGreaterThanOrEqual(2);
     for (const p of by('ruins')) expect(p.level).toBeGreaterThanOrEqual(2);
-    for (const p of by('company')) for (const m of p.mercs!) expect(unitDef(m).race).not.toBe('albion');
+    for (const p of by('company')) expect(p.mercs!.length).toBe(3);
   });
 
   it('taking a site claims it: a relic, an attribute point, a skill point, mercenaries', () => {
@@ -217,7 +217,7 @@ describe('empire mode', () => {
     es.at = co.id;
     es.powers[0].gold = 1000;
     const mercs = recruitOptions(es).filter((o) => o.merc);
-    expect(mercs.map((o) => o.def.id)).toEqual(co.mercs);
+    expect(mercs.map((o) => o.def.id)).toEqual(co.mercs!.filter((m) => unitDef(m).race !== 'albion'));
     expect(mercs.every((o) => !o.problem)).toBe(true);
   });
 

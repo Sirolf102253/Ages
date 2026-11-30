@@ -810,7 +810,7 @@ function ringArea(ring: number[][]): number {
 }
 
 /** Douglas–Peucker. */
-function simplify(pts: [number, number][], tol: number): [number, number][] {
+export function simplify(pts: [number, number][], tol: number): [number, number][] {
   if (pts.length < 4) return pts;
   const keep = new Uint8Array(pts.length);
   keep[0] = keep[pts.length - 1] = 1;

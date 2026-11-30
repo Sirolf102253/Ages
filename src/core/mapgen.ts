@@ -10,7 +10,7 @@ import { RACES, RACE_IDS, type RaceId } from './data/races';
 import { STARTING_SPELL, THREADS, THREAD_INFO, type Thread } from './data/spells';
 import { UNITS, raceUnits, settlerFor } from './data/units';
 import { createCity } from './cities';
-import { createArmy, createUnit, gridOf, unitMaxHp } from './state';
+import { armyAt, createArmy, createUnit, gridOf, unitMaxHp } from './state';
 import type { GameState, PlaneState, Player, Seam, Site, SiteKind } from './types';
 import { MAX_STACK, NEUTRAL, TIDE_INTERVAL } from './types';
 import { updateAllVision } from './vision';
@@ -33,10 +33,18 @@ export interface PlayerSetup {
   hero?: HeroData;
   /** Veterans who follow the hero from the last campaign chapter. */
   retinue?: { def: string; xp: number }[];
+  /** The Luminary brings only the retinue: no regiments of the line beside it. */
+  retinueOnly?: boolean;
+  /** The capital's name (one of the faction's own if absent). */
+  capitalName?: string;
 }
 
 export interface NewGameOptions {
   seed: number;
+  /** Every Power starts in this world (each in its own if absent). */
+  plane?: PlaneId;
+  /** Lean the starting world's land toward this terrain (an Empire province's own country). */
+  biome?: TerrainId;
   width?: number;
   height?: number;
   difficulty?: 0 | 1 | 2;
@@ -49,6 +57,7 @@ export interface NewGameOptions {
     setup: SetupOp[];
     objectives: Objective[];
     deadline?: number;
+    title?: string;
   };
 }
 
@@ -279,11 +288,34 @@ interface Placement {
   tile: number;
 }
 
-function placeCapitals(state: GameState, rng: RngState): Placement[] {
+/**
+ * Make one world's land look more like `biome` (an Empire province's own
+ * country): broad patches of it across the land, fewer where it cannot be
+ * settled, and hills standing in for mountains.
+ */
+function leanToward(grid: Grid, terr: TerrainId[], biome: TerrainId, seed: number) {
+  const def = TERRAIN[biome];
+  if (!def || def.water) return;
+  const fill: TerrainId = biome === 'mountain' ? 'hills' : biome;
+  const share = def.settle ? 0.45 : 0.18;
+  const n = new Noise2D(seed + 91);
+  const land: { i: number; v: number }[] = [];
+  for (let i = 0; i < grid.size; i++) {
+    const t = TERRAIN[terr[i]];
+    if (t.water || t.move == null || t.plane !== def.plane) continue;
+    const p = noiseCoord(grid, i, 5.5);
+    land.push({ i, v: n.fbm(p.x, p.y, 3) });
+  }
+  if (!land.length) return;
+  const cut = percentile(land.map((l) => l.v), 1 - share);
+  for (const l of land) if (l.v >= cut) terr[l.i] = l.v >= cut + 0.25 && biome === 'mountain' ? 'mountain' : fill;
+}
+
+function placeCapitals(state: GameState, rng: RngState, only?: PlaneId): Placement[] {
   const grid = gridOf(state);
   const placed: Placement[] = [];
   for (const p of state.players) {
-    const plane = RACES[p.race].plane;
+    const plane = only ?? RACES[p.race].plane;
     const terr = state.planes[plane].terrain;
     const comps = components(grid, (i) => walkable(terr[i]));
     const big = new Set<number>();
@@ -575,7 +607,8 @@ export function createGame(opts: NewGameOptions): GameState {
   });
   initDiplomacy(state);
 
-  const capitals = placeCapitals(state, rng);
+  if (opts.biome) leanToward(grid, planes[opts.plane ?? TERRAIN[opts.biome].plane].terrain, opts.biome, opts.seed);
+  const capitals = placeCapitals(state, rng, opts.plane);
 
   const r = opts.chapter?.rules ?? ALL_RULES;
   // Anchored Rifts near each capital so every faction can reach another world.
@@ -600,12 +633,12 @@ export function createGame(opts: NewGameOptions): GameState {
   state.players.forEach((p, i) => {
     const cap = capitals[i];
     // Clear any guard that landed on the capital tile (shouldn't happen).
-    const city = createCity(state, { owner: p.id, race: p.race, plane: cap.plane, tile: cap.tile, pop: 4, capital: true, buildings: ['barracks', 'palisade'] });
+    const setup = opts.players[i];
+    const city = createCity(state, { owner: p.id, race: p.race, plane: cap.plane, tile: cap.tile, pop: 4, capital: true, name: setup.capitalName, buildings: ['barracks', 'palisade'] });
     city.founded = 0;
     const asc = createUnit(state, 'ascendant', p.id);
     asc.name = p.name;
     asc.race = p.race;
-    const setup = opts.players[i];
     asc.hero = setup.hero ? structuredClone(setup.hero) : heroForUnit(state, 'ascendant', p.id, p.name);
     asc.hero.name = p.name;
     asc.hp = unitMaxHp(asc);
@@ -613,21 +646,32 @@ export function createGame(opts: NewGameOptions): GameState {
     const roster = raceUnits(p.race);
     const melee = roster.find((u) => u.tier === 1 && u.requires.includes('barracks'))!;
     const ranged = roster.find((u) => u.tier === 1 && u.requires.includes('archery'))!;
-    const ids = [asc.id, createUnit(state, melee.id, p.id).id, createUnit(state, melee.id, p.id).id, createUnit(state, ranged.id, p.id).id];
-    for (const v of (setup.retinue ?? []).slice(0, MAX_STACK - ids.length)) {
+    const ids = setup.retinueOnly ? [asc.id] : [asc.id, createUnit(state, melee.id, p.id).id, createUnit(state, melee.id, p.id).id, createUnit(state, ranged.id, p.id).id];
+    // Veterans march with the Luminary; any the stack cannot hold camp beside the capital.
+    const spill: number[] = [];
+    for (const v of setup.retinue ?? []) {
       if (!UNITS[v.def]) continue;
       const vet = createUnit(state, v.def, p.id);
       vet.xp = v.xp;
       vet.hp = unitMaxHp(vet);
-      ids.push(vet.id);
+      (ids.length < MAX_STACK ? ids : spill).push(vet.id);
     }
     createArmy(state, p.id, cap.plane, cap.tile, ids);
+    for (let k = 0; k < spill.length; k += MAX_STACK) {
+      const at = gridOf(state).neighbors(cap.tile).find((t) => walkable(state.planes[cap.plane].terrain[t]) && !armyAt(state, cap.plane, t) && state.planes[cap.plane].site[t] < 0) ?? cap.tile;
+      if (at === cap.tile) ids.push(...spill.slice(k, k + MAX_STACK).slice(0, MAX_STACK - ids.length));
+      else createArmy(state, p.id, cap.plane, at, spill.slice(k, k + MAX_STACK));
+    }
     const settler = createUnit(state, settlerFor(p.race).id, p.id);
     const spot =
       gridOf(state)
         .neighbors(cap.tile)
-        .find((t) => walkable(state.planes[cap.plane].terrain[t]) && state.planes[cap.plane].site[t] < 0 && !state.seams.some((s) => s.tile === t)) ?? cap.tile;
-    createArmy(state, p.id, cap.plane, spot, [settler.id]);
+        .find((t) => walkable(state.planes[cap.plane].terrain[t]) && state.planes[cap.plane].site[t] < 0 && !state.seams.some((s) => s.tile === t) && !armyAt(state, cap.plane, t)) ?? cap.tile;
+    if (spot === cap.tile) {
+      const here = armyAt(state, cap.plane, cap.tile)!;
+      if (here.units.length < MAX_STACK) here.units.push(settler.id);
+      else delete state.units[settler.id];
+    } else createArmy(state, p.id, cap.plane, spot, [settler.id]);
     city.queue.push({ kind: 'unit', id: melee.id });
     p.castingSkill = playerCastingSkill(state, p);
     p.castingLeft = p.castingSkill;
@@ -642,7 +686,7 @@ export function createGame(opts: NewGameOptions): GameState {
     const ch = opts.chapter;
     applySetup(state, ch.setup);
     // The opening position is the baseline for "take N cities".
-    startCampaignState(state, { campaign: ch.campaign, chapter: ch.chapter, rules: ch.rules, objectives: ch.objectives, deadline: ch.deadline });
+    startCampaignState(state, { campaign: ch.campaign, chapter: ch.chapter, rules: ch.rules, objectives: ch.objectives, deadline: ch.deadline, title: ch.title });
   }
 
   // Each Luminary knows the lands around their capital.

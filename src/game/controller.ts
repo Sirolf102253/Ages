@@ -64,6 +64,8 @@ export class Controller {
   private seenEvents = 0;
   prompter!: Prompter;
   battles!: BattleRunner;
+  /** Called when the human's turn comes round again (autosaves). */
+  onTurn: (() => void) | null = null;
   animateAI = true;
 
   constructor(readonly engine: Engine, state: GameState, labelLayer: HTMLElement) {
@@ -504,6 +506,7 @@ export class Controller {
       return;
     }
     this.prompter.banner(turnDate(this.state.turn));
+    this.onTurn?.();
     // Continue multi-turn moves for the human.
     await this.continueOrders();
     this.changed();

@@ -413,7 +413,7 @@ function paintOther(g: Geography, c: RGB, s: RGB, x: number, y: number, px: numb
 // ───────────────────────── the sheet ─────────────────────────
 
 /** The unchanging layers of one world under the politics. */
-export function atlasBase(seed: number, title: string, plane: EPlane = 0): SVGGElement {
+export function atlasBase(seed: number, title: string, plane: EPlane = 0, only?: 'raster'): SVGGElement {
   const art = atlasArt(seed, plane);
   const st = STYLE[plane];
   const SHEET = sheetOf(plane);
@@ -469,9 +469,35 @@ export function atlasBase(seed: number, title: string, plane: EPlane = 0): SVGGE
   pk.appendChild(svgEl('path', { d: line.join(''), fill: 'none', stroke: st.ink, 'stroke-width': 0.6, 'stroke-linejoin': 'round' }));
   g.appendChild(pk);
   g.appendChild(svgEl('path', { d: art.coast, fill: 'none', stroke: st.ink, 'stroke-width': plane === 1 ? 1.6 : 1.1, 'fill-rule': 'evenodd', opacity: 0.85 }));
+  if (only === 'raster') return g;
+  g.appendChild(atlasOverlay(art, plane, title, defs, `${seed}`));
+  return g;
+}
+
+/** What a baked world carries for each of its sheets: the coast (to clip by) and the lettering. */
+export type BakedArt = Pick<AtlasArt, 'coast' | 'riverNames' | 'rangeNames' | 'seaNames' | 'corners'>;
+
+/** A sheet from a baked world: the painted image, with the lettering, cartouche and compass drawn on top. */
+export function atlasBaked(href: string, art: BakedArt, title: string, plane: EPlane): SVGGElement {
+  const SHEET = sheetOf(plane);
+  const g = svgEl('g', { class: 'atlas-base', 'pointer-events': 'none' });
+  const defs = svgEl('defs');
+  defs.innerHTML = `<clipPath id="atlas-land-${plane}"><path d="${art.coast}" clip-rule="evenodd"/></clipPath>`;
+  g.appendChild(defs);
+  g.appendChild(svgEl('image', { href, x: SHEET.x, y: SHEET.y, width: SHEET.w, height: SHEET.h, preserveAspectRatio: 'none' }));
+  g.appendChild(atlasOverlay(art, plane, title, defs, 'baked'));
+  return g;
+}
+
+/** River, range and sea names, the cartouche, the compass and the neat-line. */
+function atlasOverlay(art: BakedArt, plane: EPlane, title: string, defs: SVGDefsElement, key: string): SVGGElement {
+  const st = STYLE[plane];
+  const SHEET = sheetOf(plane);
+  const { w: MW, h: MH } = { w: SHEET.w + 2 * SHEET.x, h: SHEET.h + 2 * SHEET.y };
+  const g = svgEl('g');
   // River and mountain names.
   art.riverNames.forEach((r, i) => {
-    const id = `atlas-river-${seed}-${plane}-${i}`;
+    const id = `atlas-river-${key}-${plane}-${i}`;
     defs.appendChild(svgEl('path', { id, d: r.d }));
     const t = svgEl('text', { class: 'atlas-river' });
     const tp = svgEl('textPath', { href: `#${id}`, startOffset: '50%', 'text-anchor': 'middle' });
@@ -560,14 +586,26 @@ function frame(sheet: { x: number; y: number; w: number; h: number }, INK: strin
 
 const bordersCache = new Map<string, BorderLine[]>();
 
-/** The borders between one world's provinces (they follow the land, so are worked out once), by province id. */
+/** The borders between one world's provinces, by province id (worked out from the land). */
+export function computeBorders(seed: number, plane: EPlane, provinces: Province[]): BorderLine[] {
+  const g = geography(seed, plane);
+  const here = provinces.filter((p) => p.plane === plane);
+  return borderLines(g, provinceRegions(g, here.map((p) => [p.x, p.y]))).map((l) => ({ ...l, a: here[l.a].id, b: here[l.b].id }));
+}
+
+const coastCache = new Map<string, string>();
+
+/** Hand over a baked world's borders and coastline, so they are never worked out in play. */
+export function primeBorders(seed: number, plane: EPlane, provinceCount: number, lines: BorderLine[], coast?: string): void {
+  bordersCache.set(`${seed}:${plane}:${provinceCount}`, lines);
+  if (coast) coastCache.set(`${seed}:${plane}`, coast);
+}
+
 function bordersOf(es: EmpireState, plane: EPlane): BorderLine[] {
   const key = `${es.seed}:${plane}:${es.provinces.length}`;
   let lines = bordersCache.get(key);
   if (!lines) {
-    const g = geography(es.seed, plane);
-    const here = es.provinces.filter((p) => p.plane === plane);
-    lines = borderLines(g, provinceRegions(g, here.map((p) => [p.x, p.y]))).map((l) => ({ ...l, a: here[l.a].id, b: here[l.b].id }));
+    lines = computeBorders(es.seed, plane, es.provinces);
     if (bordersCache.size > 8) bordersCache.delete(bordersCache.keys().next().value!);
     bordersCache.set(key, lines);
   }
@@ -578,13 +616,14 @@ const line = (pts: [number, number][]) => 'M' + pts.map(([x, y]) => `${x},${y}`)
 
 const REALM: Record<string, string> = {
   albion: 'ALBION', electorate: 'THE ELECTORATE', tsardom: 'THE TSARDOM', agartha: 'AGARTHA', khem: 'KHEM', wisdom: 'THE STARRY WISDOM',
+  brine: 'THE BRINE COURT', undermere: 'UNDERMERE', sidereal: 'THE SIDEREAL COMPANY',
 };
 
 const hexCol = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** Realm colours, province borders and realm names in one world. */
 export function atlasPolitics(es: EmpireState, plane: EPlane = 0): SVGGElement {
-  const art = atlasArt(es.seed, plane);
+  const art = { coast: coastCache.get(`${es.seed}:${plane}`) ?? atlasArt(es.seed, plane).coast };
   const st = STYLE[plane];
   const SHEET = sheetOf(plane);
   const INK = st.border;
