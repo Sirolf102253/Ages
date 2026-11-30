@@ -12,6 +12,9 @@ import { I } from './icons';
 import { openModal, type ModalHandle } from './modals';
 import { audio } from '../audio/audio';
 import { trackCount } from '../audio/music';
+import { defaultHero } from '../core/heroGen';
+import type { HeroData } from '../core/heroes';
+import { hallModal, heroCreator, heroPortrait, heroSummary } from './heroes';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 
 export interface MenuHooks {
@@ -67,7 +70,7 @@ export function settingsModal(hooks: MenuHooks) {
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.7' }, html: `
       <b>Left click</b> select · <b>Right click</b> move / attack · <b>Drag</b> or <b>WASD</b> pan · <b>Wheel</b> zoom<br>
       <b>1 2 3</b> switch world · <b>Tab</b> next army · <b>Enter</b> end turn · <b>F</b> found city · <b>Z</b> sleep<br>
-      <b>R</b> research · <b>B</b> grimoire · <b>P</b> foreign office · <b>Space</b> center on selection · <b>Esc</b> menu / cancel<br>
+      <b>R</b> research · <b>B</b> grimoire · <b>P</b> foreign office · <b>H</b> heroes · <b>Space</b> center on selection · <b>Esc</b> menu / cancel<br>
       <b>M</b> mute · <b>F3</b> frame rate · <b>F11</b> full screen` }));
   };
   render();
@@ -133,6 +136,7 @@ const AI_NAMES = ['Lord Ashcombe', 'Baroness von Steinhardt', 'Grand Duchess Iri
 export function newGameScreen(hooks: MenuHooks) {
   const cfg = {
     name: 'Lady Evelyn Ashgrove',
+    hero: defaultHero('Lady Evelyn Ashgrove', 'albion') as HeroData,
     race: 'albion' as RaceId,
     threads: { alchemy: 2, galvanism: 2, druidry: 1 } as Record<string, number>,
     rivals: 3,
@@ -146,14 +150,18 @@ export function newGameScreen(hooks: MenuHooks) {
   const render = () => {
     clear(body);
     const left = h('div', { class: 'col', style: { gap: '12px' } });
-    left.appendChild(h('div', { class: 'field' }, h('label', null, 'Your Luminary'), (() => {
-      const inp = h('input', { type: 'text', value: cfg.name, maxlength: '24' }) as HTMLInputElement;
-      inp.addEventListener('input', () => (cfg.name = inp.value));
-      return inp;
-    })()));
+    const inp = h('input', { type: 'text', value: cfg.hero.name, maxlength: '28', disabled: !!cfg.hero.recordId }) as HTMLInputElement;
+    inp.addEventListener('input', () => (cfg.hero.name = cfg.name = inp.value));
+    left.appendChild(h('div', { class: 'field' }, h('label', null, 'Your Luminary'),
+      h('div', { class: 'hero-pick' }, heroPortrait(cfg.hero, 72),
+        h('div', { class: 'col', style: { flex: '1', gap: '5px' } }, inp,
+          h('span', { class: 'muted', style: { fontSize: '12px' } }, cfg.hero.recordId ? `${heroSummary(cfg.hero)} \u00b7 from the Hall of Heroes` : `${heroSummary(cfg.hero)} \u00b7 a stranger to the Hall`),
+          h('div', { class: 'row', style: { gap: '6px' } },
+            h('button', { class: 'btn small', onclick: () => heroCreator({ race: cfg.race, hero: cfg.hero.recordId ? undefined : cfg.hero, onDone: (hr) => { cfg.hero = hr; cfg.name = hr.name; render(); } }) }, 'Design a hero\u2026'),
+            h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (rec) => { cfg.hero = structuredClone(rec.hero); cfg.name = rec.hero.name; render(); } }) }, 'From the Hall\u2026'))))));
     const cards = h('div', { class: 'racecards' });
     for (const r of RACE_IDS) {
-      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; render(); } }, h('img', { src: portrait('ascendant', PLAYER_COLORS[cfg.color], r) }), h('div', null, RACES[r].short)));
+      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', PLAYER_COLORS[cfg.color], r) }), h('div', null, RACES[r].short)));
     }
     left.appendChild(h('div', { class: 'field' }, h('label', null, 'Faction'), cards));
     const race = RACES[cfg.race];
@@ -202,7 +210,8 @@ export function newGameScreen(hooks: MenuHooks) {
     const pool = [...others].sort(() => rng() - 0.5);
     const names = [...AI_NAMES].sort(() => rng() - 0.5);
     const colors = PLAYER_COLORS.filter((_, i) => i !== cfg.color);
-    const players: NewGameOptions['players'] = [{ name: cfg.name || 'The Luminary', race: cfg.race, isAI: false, color: PLAYER_COLORS[cfg.color], threads: cfg.threads as Partial<Record<Thread, number>> }];
+    const name = cfg.hero.name.trim() || 'The Luminary';
+    const players: NewGameOptions['players'] = [{ name, race: cfg.race, isAI: false, color: PLAYER_COLORS[cfg.color], threads: cfg.threads as Partial<Record<Thread, number>>, hero: { ...cfg.hero, name } }];
     for (let i = 0; i < cfg.rivals; i++) players.push({ name: names[i], race: pool[i % pool.length], isAI: true, color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
     const size = MAP_SIZES[cfg.size];
     m?.close();
@@ -334,6 +343,7 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
       : null,
     h('button', { class: `btn ${latest ? '' : 'primary'}`, onclick: () => newGameScreen(hooks) }, icon(I.star), 'New Game'),
     h('button', { class: 'btn', onclick: () => loadModal((s) => hooks.load(s)) }, icon(I.book), 'Load Game'),
+    h('button', { class: 'btn', onclick: () => hallModal({ race: 'albion' }) }, icon(I.star), 'Hall of Heroes'),
     h('button', { class: 'btn', onclick: () => settingsModal(hooks) }, icon(I.menu), 'Settings'),
     desktop() ? h('button', { class: 'btn', onclick: () => updateModal() }, icon(I.next), 'Update to Latest Version') : null,
     navigator.userAgent.includes('Electron') ? h('button', { class: 'btn', onclick: () => window.close() }, icon(I.close), 'Quit') : null,

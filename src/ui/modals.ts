@@ -14,6 +14,8 @@ import { NEUTRAL } from '../core/types';
 import { portrait } from '../render/portraits';
 import { companionCost, hireProblem } from '../core/companions';
 import { unitTooltip } from './panels';
+import { heroPortrait } from './heroes';
+import { COMPANION_HEROES } from '../core/heroGen';
 import { h, hex, icon } from './dom';
 import { I } from './icons';
 
@@ -25,14 +27,20 @@ export interface ModalHandle {
 export function openModal(title: string, body: HTMLElement | string, buttons: { label: string; primary?: boolean; danger?: boolean; onClick?: () => void | boolean }[] = [], opts: { width?: string; onClose?: () => void; closable?: boolean } = {}): ModalHandle {
   audio.paper();
   const back = h('div', { class: 'modal-back' });
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     back.remove();
     document.removeEventListener('keydown', onKey, true);
     opts.onClose?.();
   };
   const onKey = (e: KeyboardEvent) => {
+    // Only the topmost dialog answers Escape.
+    const all = document.querySelectorAll('.modal-back');
+    if (all[all.length - 1] !== back) return;
     if (e.key === 'Escape' && opts.closable !== false) {
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       close();
     }
   };
@@ -224,7 +232,7 @@ export function companionModal(state: GameState, pid: number, onHire: () => bool
   const body = h(
     'div',
     { class: 'row', style: { alignItems: 'flex-start', gap: '16px' } },
-    h('img', { src: portrait(def.id, p.color), style: { width: '150px', height: '150px', borderRadius: '10px', border: '1px solid var(--line-strong)', background: 'radial-gradient(circle at 50% 40%, #4a3828, #1a120c)' } }),
+    COMPANION_HEROES[def.id] ? heroPortrait({ portrait: COMPANION_HEROES[def.id].portrait, name: def.name }, 150, 'big') : h('img', { src: portrait(def.id, p.color), style: { width: '150px', height: '150px', borderRadius: '10px', border: '1px solid var(--line-strong)', background: 'radial-gradient(circle at 50% 40%, #4a3828, #1a120c)' } }),
     h('div', { class: 'col', style: { gap: '8px', flex: '1' } },
       h('div', { style: { fontFamily: 'var(--italic)', fontStyle: 'italic', color: 'var(--muted)' } }, 'A visitor has been shown into the drawing room\u2026'),
       h('div', { html: unitTooltip(fake) }),

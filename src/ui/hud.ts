@@ -10,6 +10,7 @@ import { greatWorkPct, keystonesHeld } from '../core/greatwork';
 import type { Controller } from '../game/controller';
 import { h, hex, icon, signed, tip, clear } from './dom';
 import { I } from './icons';
+import { heroesNeedAttention } from './heroes';
 
 const PLANE_SWATCH: Record<PlaneId, string> = {
   0: 'radial-gradient(circle at 35% 30%, #c8d8a0, #4f7a3a 55%, #2a4a5a)',
@@ -33,6 +34,8 @@ export class Hud {
   onResearch: () => void = () => {};
   onSpellbook: () => void = () => {};
   onDiplomacy: () => void = () => {};
+  onHeroes: () => void = () => {};
+  private heroBtn = h('button', { class: 'btn icon', title: 'Heroes (H)', onclick: () => this.onHeroes() }, icon(I.star));
 
   constructor(private c: Controller, host: HTMLElement) {
     this.root = h('div', { class: 'hud' }, this.top, this.work, this.planes, this.mini, this.end, this.notes, this.corner, this.status, this.bannerHost);
@@ -45,12 +48,16 @@ export class Hud {
       h('button', { class: 'btn icon', title: 'Research (R)', onclick: () => this.onResearch() }, icon(I.flask)),
       h('button', { class: 'btn icon', title: 'Grimoire (B)', onclick: () => this.onSpellbook() }, icon(I.book)),
       h('button', { class: 'btn icon', title: 'Foreign Office (P)', onclick: () => this.onDiplomacy() }, icon(I.treaty)),
+      this.heroBtn,
     );
     c.onChange(() => this.render());
     this.render();
   }
 
   render() {
+    // A glowing dot when heroes have points to spend or relics wait in the strongroom.
+    this.heroBtn.querySelector('.dot-badge')?.remove();
+    if (heroesNeedAttention(this.c)) this.heroBtn.appendChild(h('span', { class: 'dot-badge' }));
     this.renderTop();
     this.renderPlanes();
     this.renderEnd();
@@ -219,7 +226,7 @@ export class Hud {
     if (!ev.text) return;
     const cls = ['city-lost', 'unbound', 'eliminated', 'revolt', 'desertion'].includes(ev.kind)
       ? 'bad'
-      : ['city-captured', 'city-founded', 'victory', 'site'].includes(ev.kind)
+      : ['city-captured', 'city-founded', 'victory', 'site', 'hero'].includes(ev.kind)
         ? 'good'
         : ['research', 'spell', 'tide', 'tide-warning', 'reformed'].includes(ev.kind)
           ? 'magic'

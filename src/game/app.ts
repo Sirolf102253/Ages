@@ -19,6 +19,8 @@ import { BattleController } from './battleController';
 import { exportSave, saveGame } from './saves';
 import { audio } from '../audio/audio';
 import { diplomacyModal, proposalsModal } from '../ui/diplomacy';
+import { heroSheet } from '../ui/heroes';
+import { recordProgress } from './hall';
 
 function storedQuality(): Quality | null {
   try {
@@ -227,6 +229,7 @@ export class App {
     hud.onResearch = () => researchModal(c.state, c.human, (id) => c.setResearch(id));
     hud.onSpellbook = () => spellbookModal(c.state, c.human, (id) => c.beginCast(id));
     hud.onDiplomacy = () => diplomacyModal(c);
+    hud.onHeroes = () => heroSheet(c);
     const unbind = this.bindInput(c, hud);
     const miniTimer = setInterval(() => hud.tickMinimap(), 250);
     this.session = {
@@ -274,8 +277,8 @@ export class App {
     const c = this.session?.controller;
     if (!c) return;
     const m = openModal('Menu', h('div', { class: 'col', style: { gap: '8px', minWidth: '300px' } },
-      h('button', { class: 'btn', onclick: () => { const err = saveGame(c.state, 'quick'); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Quick save'),
-      h('button', { class: 'btn', onclick: () => { const err = saveGame(c.state, `s${Date.now()}`); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Save as new slot'),
+      h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, 'quick'); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Quick save'),
+      h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, `s${Date.now()}`); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Save as new slot'),
       h('button', { class: 'btn', onclick: () => exportSave(c.state) }, 'Export save file'),
       h('button', { class: 'btn', onclick: () => { m.close(); loadModal((s) => this.startSession(s)); } }, 'Load game'),
       h('button', { class: 'btn', onclick: () => { m.close(); settingsModal(this.hooks); } }, 'Settings'),
@@ -284,6 +287,8 @@ export class App {
   }
 
   private gameOver(state: GameState, human: number) {
+    // The Luminary returns to the Hall of Heroes with what they gained.
+    recordProgress(state, human, true);
     const won = state.winner === human;
     const work = state.victory === 'greatwork';
     const winner = state.winner != null ? state.players[state.winner] : null;
@@ -369,6 +374,7 @@ export class App {
       else if (k === 'r') hud.onResearch();
       else if (k === 'b') hud.onSpellbook();
       else if (k === 'p') hud.onDiplomacy();
+      else if (k === 'h') heroSheet(c, c.selectedArmy()?.units.find((id) => c.state.units[id]?.hero));
       else if (k === ' ') {
         e.preventDefault();
         const a = c.selectedArmy();

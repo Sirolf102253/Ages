@@ -9,7 +9,8 @@ import { armyPower } from '../core/ai/strategic';
 import { isFleet } from '../core/movement';
 import { estimateOdds } from '../core/combat/battleAI';
 import { cityWallLevel, isBesieged, STARVE_AFTER, wallsStanding } from '../core/siege';
-import { LEVEL_NAMES, armyAt, armyMoves, atPeace, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitName } from '../core/state';
+import { LEVEL_NAMES, armyAt, armyMoves, atPeace, cityAt, ownerName, seamAt, seamOtherPlane, siteAt, unitLevel, unitMaxHp, unitMaxMoves, unitName } from '../core/state';
+import { heroSheet, portraitUrl } from './heroes';
 import type { Unit } from '../core/types';
 import type { Controller } from '../game/controller';
 import { portrait } from '../render/portraits';
@@ -40,9 +41,10 @@ function unitCard(c: Controller, u: Unit, selected: boolean, onClick: () => void
   const card = h(
     'div',
     { class: `ucard ${selected ? 'sel' : ''} ${u.moves <= 0 ? 'off' : ''} ${d.race === 'companion' ? 'companion' : ''}`, onclick: onClick },
-    h('img', { src: portrait(u.def, owner, u.race), draggable: 'false' }),
-    lvl ? h('span', { class: 'lvl' }, '★'.repeat(lvl)) : null,
-    h('span', { class: 'mv' }, `${u.moves}/${d.moves}`),
+    u.hero?.portrait ? h('img', { class: 'hero-face', src: portraitUrl(u.hero.portrait), draggable: 'false' }) : h('img', { src: portrait(u.def, owner, u.race), draggable: 'false' }),
+    u.hero ? h('span', { class: 'lvl' }, `Lv ${u.hero.level}`) : lvl ? h('span', { class: 'lvl' }, '★'.repeat(lvl)) : null,
+    u.hero && u.owner === c.human && (u.hero.attrPoints || u.hero.skillPoints) ? h('span', { class: 'dot-badge', style: { position: 'absolute', top: '4px', left: '4px' } }) : null,
+    h('span', { class: 'mv' }, `${u.moves}/${unitMaxMoves(c.state, u)}`),
     h('div', { class: 'nm' }, unitName(u)),
     h('div', { class: 'bar' }, h('i', { style: { width: `${pct}%`, background: pct > 60 ? 'var(--good)' : pct > 30 ? 'var(--warn)' : 'var(--bad)' } })),
   );
@@ -97,6 +99,8 @@ export class ArmyPanel {
     }
     if (c.canFound()) acts.appendChild(h('button', { class: 'btn primary', onclick: () => c.foundCity(), disabled: !c.myTurn }, icon(I.settle), 'Found City (F)'));
     acts.appendChild(h('button', { class: 'btn', onclick: () => c.sleep() }, icon(I.sleep), a.sleeping ? 'Wake' : 'Sleep'));
+    const heroId = a.units.find((id) => c.state.units[id]?.hero);
+    if (heroId != null) acts.appendChild(h('button', { class: 'btn', onclick: () => heroSheet(c, heroId) }, icon(I.star), 'Hero (H)'));
     if (c.sel.units.size) {
       acts.appendChild(h('button', { class: 'btn small', onclick: () => { c.sel.units.clear(); c.changed(); } }, 'Clear selection'));
       const dis = h('button', { class: 'btn small danger', onclick: () => { for (const u of [...c.sel.units]) c.disband(u); } }, icon(I.skull), 'Disband');

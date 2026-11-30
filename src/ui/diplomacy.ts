@@ -8,6 +8,7 @@ import type { Controller } from '../game/controller';
 import { portrait } from '../render/portraits';
 import { clear, h, hex, tip } from './dom';
 import { confirmModal, openModal } from './modals';
+import { heroPortrait } from './heroes';
 
 function strengthWord(mine: number, theirs: number): { text: string; cls: string } {
   const r = theirs / Math.max(1, mine);
@@ -24,6 +25,12 @@ function reputationWord(r: number): string {
 
 function leaderImg(c: Controller, pid: number, size = 84): HTMLElement {
   const p = c.state.players[pid];
+  const hero = (p.ascendantId != null ? c.state.units[p.ascendantId]?.hero : undefined) ?? p.luminary;
+  if (hero?.portrait) {
+    const el = heroPortrait(hero, Math.round(size * 0.8));
+    el.style.borderColor = hex(p.color);
+    return el;
+  }
   return h('img', {
     class: 'diplo-portrait',
     src: portrait('ascendant', p.color, p.race),
