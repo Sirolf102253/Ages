@@ -461,8 +461,19 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   is dear, so borders come to rest along the rivers and the crests; each
   takes its terrain from the majority of its land and gets a gazetteer entry
   (`core/data/provinceLore.ts`: the lie of the land, rivers, coast, ranges,
-  lakes, resources, sites and rumour). The map is drawn as a period atlas
-  (`ui/atlas.ts`) and can be scrolled and zoomed. The hero's
+  lakes, resources, sites and rumour). Seats are spaced by how rich the
+  country is (and, on the Surface, how deep into the interior), so provinces
+  range from small lowland states to vast steppe and mountain governorates,
+  and income follows the land's fertility. Below lies the Hollow Earth
+  (1280 × 800: cavern-halls and galleries in the living rock, spore-forests,
+  vril crystal, the hot deeps, underground rivers), above it the Aether
+  (floating islands of meteoric glass, coral and nebula-moor, joined by
+  aether-currents), each with its own provinces, monsters (fiercer than on
+  the Surface) and lore. Seven Rifts join the worlds at the same spot in
+  each; capitals stand in each nation's home world, and battles are fought in
+  the province's world (darkness below, aether-sickness above). The map is
+  drawn per world as a period atlas, a cave survey and a star chart
+  (`ui/atlas.ts`), scrolled and zoomed, with tabs between the worlds. The hero's
   retinue invades one province a season (a tactical battle, staged by
   `core/empireBattle.ts`), provinces pay gold and resources, buildings and an
   exchange, rival empires that garrison and attack. Sites, after the

@@ -51,7 +51,9 @@ function fakePlayer(es: EmpireState, id: number, hero?: HeroData): Player {
 export function stageBattle(es: EmpireState, prov: Province, attOwner: number, att: Fighter[], defOwner: number, def: Fighter[]): StagedBattle {
   const n = W * H;
   const terrain = Array(n).fill(prov.terrain);
-  const plane = (id: 0 | 1 | 2) => ({ id, terrain: id === 0 ? terrain : Array(n).fill(id === 1 ? 'cavern' : 'starglass'), site: Array(n).fill(-1), rail: Array(n).fill(0) });
+  // The fight takes place in the province's own world: darkness below, the open aether above.
+  const pl = (prov.plane ?? 0) as 0 | 1 | 2;
+  const plane = (id: 0 | 1 | 2) => ({ id, terrain: id === pl ? terrain : Array(n).fill(id === 0 ? 'grass' : id === 1 ? 'cavern' : 'starglass'), site: Array(n).fill(-1), rail: Array(n).fill(0) });
   const players: Player[] = es.powers.map((pw) => fakePlayer(es, pw.id, pw.id === es.human ? es.retinue.find((u) => u.hero)?.hero : undefined));
   const state = {
     version: 5, seed: es.seed, rng: makeRng(es.seed * 31 + es.turn * 977 + prov.id * 13 + 1), width: W, height: H,
@@ -74,21 +76,21 @@ export function stageBattle(es: EmpireState, prov: Province, attOwner: number, a
   const attackers = att.map((f) => make(f, attOwner));
   const defenders = def.map((f) => make(f, defOwner));
   const attArmy = state.nextId++;
-  state.armies[attArmy] = { id: attArmy, owner: owner(attOwner), plane: 0, tile: ATT_TILE, units: attackers, crossedTurn: 0, dest: null, sleeping: false, guard: false } as GameState['armies'][number];
+  state.armies[attArmy] = { id: attArmy, owner: owner(attOwner), plane: pl, tile: ATT_TILE, units: attackers, crossedTurn: 0, dest: null, sleeping: false, guard: false } as GameState['armies'][number];
   let defArmy: number | null = null;
   if (defenders.length) {
     defArmy = state.nextId++;
-    state.armies[defArmy] = { id: defArmy, owner: owner(defOwner), plane: 0, tile: DEF_TILE, units: defenders, crossedTurn: 0, dest: null, sleeping: false, guard: false } as GameState['armies'][number];
+    state.armies[defArmy] = { id: defArmy, owner: owner(defOwner), plane: pl, tile: DEF_TILE, units: defenders, crossedTurn: 0, dest: null, sleeping: false, guard: false } as GameState['armies'][number];
   }
   let cityId: number | null = null;
   const walls = prov.buildings.includes('bastion') ? 'walls' : prov.buildings.includes('fort') || prov.capital ? 'palisade' : null;
   if (walls) {
     cityId = state.nextId++;
     const race = defOwner === NEUTRAL_POWER ? es.powers[0].race : es.powers[defOwner].race;
-    const city: City = { id: cityId, name: prov.name, owner: owner(defOwner), plane: 0, tile: DEF_TILE, race, pop: 4, buildings: [walls], queue: [], stored: 0, founded: 0, conqueredTurn: 0, isCapital: false, riot: 0, coastal: false };
+    const city: City = { id: cityId, name: prov.name, owner: owner(defOwner), plane: pl, tile: DEF_TILE, race, pop: 4, buildings: [walls], queue: [], stored: 0, founded: 0, conqueredTurn: 0, isCapital: false, riot: 0, coastal: false };
     state.cities[cityId] = city;
   }
-  const e: Engagement = { attackerArmyId: attArmy, attacker: owner(attOwner), defender: owner(defOwner), plane: 0, tile: DEF_TILE, fromPlane: 0, fromTile: ATT_TILE, defenderArmyId: defArmy, cityId, siteId: null };
+  const e: Engagement = { attackerArmyId: attArmy, attacker: owner(attOwner), defender: owner(defOwner), plane: pl, tile: DEF_TILE, fromPlane: pl, fromTile: ATT_TILE, defenderArmyId: defArmy, cityId, siteId: null };
   return { state, e, attackers, defenders };
 }
 

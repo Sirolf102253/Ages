@@ -54,7 +54,8 @@ describe('empire mode', () => {
     const g = geography(es.seed);
     expect(geography(es.seed)).toBe(g);
     for (const p of es.provinces) {
-      expect(g.land[cellAt(g, p.x, p.y)]).toBe(1);
+      const gp = geography(es.seed, p.plane);
+      expect(gp.land[cellAt(gp, p.x, p.y)]).toBe(1);
       expect(TERRAIN[p.terrain].water).toBeFalsy();
       expect(p.poly.length).toBeGreaterThan(4);
       expect(p.desc.length).toBeGreaterThan(40);
@@ -62,7 +63,7 @@ describe('empire mode', () => {
     }
     const kinds = new Set(es.provinces.map((p) => p.terrain));
     expect(kinds.size).toBeGreaterThanOrEqual(4);
-    expect(es.provinces.length).toBeGreaterThan(60);
+    expect(es.provinces.filter((p) => p.plane === 0).length).toBeGreaterThan(50);
     // Not an island: the land runs off at least one edge of the map, and there is open sea off another.
     const edgeLand = (cells: number[]) => cells.filter((c) => g.land[c] === 1).length / cells.length;
     const col = (i: number) => Array.from({ length: g.gh }, (_, j) => j * g.gw + i);
@@ -76,7 +77,7 @@ describe('empire mode', () => {
   it('borders run along the great rivers', () => {
     const es = empire();
     const g = geography(es.seed);
-    const owner = provinceRegions(g, es.provinces.map((p) => [p.x, p.y]));
+    const owner = provinceRegions(g, es.provinces.filter((p) => p.plane === 0).map((p) => [p.x, p.y]));
     let onBorder = 0;
     let total = 0;
     for (const r of riversOf(g)) {
@@ -120,6 +121,8 @@ describe('empire mode', () => {
     const es = empire();
     // A strong retinue against the weakest neighbour.
     for (let i = 0; i < 4; i++) es.retinue.push({ id: es.nextId++, def: 'albion_riflemen', hp: 10, xp: 0 });
+    // From one of your provinces on the frontier.
+    es.at = provincesOf(es, 0).find((p) => p.neighbors.some((n) => es.provinces[n].owner !== 0))!.id;
     const target = invasionTargets(es).sort((a, b) => es.provinces[a].garrison.length - es.provinces[b].garrison.length)[0];
     const gold = es.powers[0].gold;
     const won = fight(es, target);
@@ -265,5 +268,51 @@ describe('empire mode', () => {
     expect(rollArtifact(rng, ARTIFACTS)).toBeNull();
     for (const a of ARTIFACTS) expect(itemLevel(a)).toBe(6);
     expect(Object.values(ITEMS).length).toBeGreaterThan(70);
+  });
+
+  it('three worlds: the Surface, the Hollow Earth and the Aether, joined by Rifts', () => {
+    const es = createEmpire({
+      seed: 31, race: 'albion', name: 'Lady Test', color: 0x4a72a8, hero: newHero('Lady Test', 'aic11', 'officer'),
+      rivals: [{ race: 'agartha', name: 'Archon', color: 0xa83a2a }, { race: 'khem', name: 'Neferkara', color: 0xb89430 }],
+    });
+    const on = (pl: number) => es.provinces.filter((p) => p.plane === pl);
+    expect(on(0).length).toBeGreaterThan(on(1).length);
+    expect(on(1).length).toBeGreaterThan(15);
+    expect(on(2).length).toBeGreaterThan(12);
+    for (const pl of [1, 2]) for (const p of on(pl)) expect(TERRAIN[p.terrain].plane).toBe(pl);
+    // Capitals in each nation's own world.
+    expect(es.provinces[es.powers[0].capital].plane).toBe(0);
+    expect(es.provinces[es.powers[1].capital].plane).toBe(1);
+    expect(es.provinces[es.powers[2].capital].plane).toBe(2);
+    // Rifts join different worlds, and everything is reachable.
+    expect(es.rifts.length).toBe(7);
+    for (const [a, b] of es.rifts) {
+      expect(es.provinces[a].plane).not.toBe(es.provinces[b].plane);
+      expect(es.provinces[a].neighbors).toContain(b);
+    }
+    const seen = new Set([0]);
+    const q = [0];
+    while (q.length) for (const n of es.provinces[q.pop()!].neighbors) if (!seen.has(n)) seen.add(n), q.push(n);
+    expect(seen.size).toBe(es.provinces.length);
+    // Below and above, the independents are worse.
+    const avg = (ps: typeof es.provinces) => ps.reduce((s, p) => s + p.level, 0) / ps.length;
+    expect(avg(on(2).filter((p) => p.owner < 0))).toBeGreaterThan(avg(on(0).filter((p) => p.owner < 0)));
+    // A battle below is fought in the dark of the Hollow Earth.
+    const deep = on(1).find((p) => p.owner < 0)!;
+    const st = stageBattle(es, deep, 0, [{ def: 'albion_fusiliers', hp: 10 }], -1, deep.garrison);
+    expect(st.e.plane).toBe(1);
+    expect(createBattle(st.state, st.e).plane).toBe(1);
+  });
+
+  it('provinces differ in size: crowded in rich country, vast in the wilds', () => {
+    const es = empire();
+    const g = geography(es.seed);
+    const here = es.provinces.filter((p) => p.plane === 0);
+    const owner = provinceRegions(g, here.map((p) => [p.x, p.y]));
+    const area = new Array(here.length).fill(0);
+    for (const o of owner) if (o >= 0) area[o]++;
+    area.sort((a, b) => a - b);
+    expect(area[area.length - 1] / area[Math.floor(area.length / 2)]).toBeGreaterThan(2.5);
+    expect(area[area.length - 1] / Math.max(1, area[0])).toBeGreaterThan(6);
   });
 });

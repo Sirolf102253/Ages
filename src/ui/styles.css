@@ -410,6 +410,21 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .emp-zoom .btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
 .emp-map { cursor: grab; }
 .emp-map.panning { cursor: grabbing; }
+.emp-planes { position: absolute; left: 10px; top: 10px; display: flex; gap: 4px; z-index: 2; }
+.emp-planes .btn { background: rgba(14, 10, 8, 0.82); }
+.emp-planes .btn.active { border-color: var(--gold-2); color: var(--gold); }
+.emp-riftrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-left-color: #9a8aff; }
+.emp-map .atlas-rift { cursor: pointer; }
+.emp-map .atlas-rift:hover circle:first-child { opacity: 0.5; }
+.emp-map .atlas-rift.inv circle:first-child { fill: #d03a2a; opacity: 0.45; }
+.emp-map .atlas-rift.mar circle:first-child { fill: #5aa04a; opacity: 0.45; }
+.emp-map.plane-1 .prov-name, .emp-map.plane-1 .prov-res { fill: #f2e6c8; stroke: rgba(14, 9, 6, 0.85); }
+.emp-map.plane-1 .prov-lvl { fill: #ff8a6a; stroke: rgba(14, 9, 6, 0.85); }
+.emp-map.plane-1 .atlas-river { fill: #8ad8e0; stroke: rgba(10, 6, 4, 0.7); }
+.emp-map.plane-1 .atlas-range { fill: #ffb070; stroke: rgba(20, 8, 4, 0.7); }
+.emp-map.plane-2 .atlas-sea { fill: #c8d4ff; }
+.emp-map.plane-2 .atlas-range { fill: #e0d8ff; stroke: rgba(20, 16, 50, 0.7); }
+.emp-map.plane-1 .atlas-realm, .emp-map.plane-2 .atlas-realm { opacity: 0.7; }
 .atlas-sea { font-family: 'IM Fell English', Georgia, serif; font-style: italic; fill: #23393e; opacity: 0.75; letter-spacing: 3px; }
 .atlas-realm { font: 19px 'IM Fell English SC', Georgia, serif; letter-spacing: 7px; opacity: 0.5; }
 .atlas-cart-a { font: italic 11px 'IM Fell English', Georgia, serif; fill: #2b2116; }

@@ -29,7 +29,9 @@ import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
 import { createEmpire } from '../core/empire';
 import { traitList } from './menu';
-import { SHEET, atlasBase, atlasPolitics, commissionSeal, rulerPin, siteMark, townMark } from './atlas';
+import { atlasBase, atlasPainted, atlasPolitics, commissionSeal, riftMark, rulerPin, sheetOf, siteMark, townMark } from './atlas';
+import { EPLANES, type EPlane } from '../core/empireMap';
+import { PLANES } from '../core/data/terrain';
 
 /** What the cartouche calls the continent. */
 const CONTINENTS = ['Hyperborea', 'Hesperia', 'Thule', 'Lemuria', 'Avalonia', 'Antillia', 'Mu', 'Ys'];
@@ -54,7 +56,7 @@ export function loadEmpire(): EmpireState | null {
     const v = localStorage.getItem(SAVE_KEY);
     const es = v ? (JSON.parse(v) as EmpireState) : null;
     // Empires drawn before the atlas map had a different geography.
-    return es && es.version === 3 ? es : null;
+    return es && es.version === 4 ? es : null;
   } catch {
     return null;
   }
@@ -83,7 +85,10 @@ export class EmpireScreen {
   private top = h('div', { class: 'emp-top panel' });
   private bottom = h('div', { class: 'emp-bottom panel' });
   private logEl = h('div', { class: 'emp-log panel' });
-  private svg = s('svg', { viewBox: `${SHEET.x} ${SHEET.y} ${SHEET.w} ${SHEET.h}`, preserveAspectRatio: 'xMidYMid meet' });
+  private svg = s('svg', { viewBox: '-20 -20 1640 1040', preserveAspectRatio: 'xMidYMid meet' });
+  /** The world in view. */
+  private plane: EPlane = 0;
+  private planeTabs = h('div', { class: 'emp-planes' });
   private selected: number;
   private battles: BattleController;
   private busy = false;
@@ -91,6 +96,7 @@ export class EmpireScreen {
 
   constructor(private engine: Engine, host: HTMLElement, labels: HTMLElement, private es: EmpireState, private onExit: () => void) {
     this.selected = es.at;
+    this.plane = es.provinces[es.at].plane ?? 0;
     this.scene.background = new THREE.Color(0x07060a);
     this.engine.setScene(this.scene);
     this.engine.idle = true;
@@ -111,6 +117,7 @@ export class EmpireScreen {
       survey.remove();
       this.focus(es.provinces[es.at], 1.9);
     }, 20));
+    this.mapBox.appendChild(this.planeTabs);
     this.root.append(this.mapBox, this.top, this.side, this.bottom, this.logEl);
     host.appendChild(this.root);
     audio.setMusic('world0');
@@ -127,19 +134,23 @@ export class EmpireScreen {
   // ───────────────────────── the view ─────────────────────────
 
   /** The part of the sheet in view (map units). */
-  private view = { x: SHEET.x, y: SHEET.y, w: SHEET.w, h: SHEET.h };
+  private view = { x: -20, y: -20, w: 1640, h: 1040 };
+  private get sheet() {
+    return sheetOf(this.plane);
+  }
   /** A drag has just panned the map: swallow the click that ends it. */
   private dragged = false;
 
   private boxAspect(): number {
     const r = this.mapBox.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 ? r.width / r.height : SHEET.w / SHEET.h;
+    return r.width > 0 && r.height > 0 ? r.width / r.height : this.sheet.w / this.sheet.h;
   }
 
   /** The whole sheet, fitted to the box. */
   private fullView() {
     const a = this.boxAspect();
-    return SHEET.w / SHEET.h > a ? { w: SHEET.w, h: SHEET.w / a } : { w: SHEET.h * a, h: SHEET.h };
+    const S = this.sheet;
+    return S.w / S.h > a ? { w: S.w, h: S.w / a } : { w: S.h * a, h: S.h };
   }
 
   private setView(cx: number, cy: number, w: number) {
@@ -148,16 +159,35 @@ export class EmpireScreen {
     w = Math.max(full.w / 3.2, Math.min(full.w, w));
     const h = w / a;
     // Keep the sheet in view.
-    const x = w >= SHEET.w ? SHEET.x + (SHEET.w - w) / 2 : Math.max(SHEET.x, Math.min(SHEET.x + SHEET.w - w, cx - w / 2));
-    const y = h >= SHEET.h ? SHEET.y + (SHEET.h - h) / 2 : Math.max(SHEET.y, Math.min(SHEET.y + SHEET.h - h, cy - h / 2));
+    const S = this.sheet;
+    const x = w >= S.w ? S.x + (S.w - w) / 2 : Math.max(S.x, Math.min(S.x + S.w - w, cx - w / 2));
+    const y = h >= S.h ? S.y + (S.h - h) / 2 : Math.max(S.y, Math.min(S.y + S.h - h, cy - h / 2));
     this.view = { x, y, w, h };
     this.svg.setAttribute('viewBox', `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
   }
 
   /** Centre the view on a province, zoomed in `zoom` times over the whole map. */
   private focus(p: Province, zoom = 0) {
+    if ((p.plane ?? 0) !== this.plane) return this.showPlane(p.plane, p, zoom || 1.9);
     const w = zoom ? this.fullView().w / zoom : this.view.w;
     this.setView(p.x, p.y, w);
+  }
+
+  /** Turn the map to another world (painting it first, the first time). */
+  private showPlane(plane: EPlane, at?: Province, zoom = 1.6) {
+    const go = () => {
+      this.plane = plane;
+      this.renderMap();
+      const p = at ?? this.es.provinces.find((x) => x.plane === plane && x.owner === this.es.human) ?? this.es.provinces.find((x) => x.plane === plane)!;
+      this.setView(p.x, p.y, this.fullView().w / zoom);
+    };
+    if (atlasPainted(this.es.seed, plane)) return go();
+    const survey = h('div', { class: 'emp-survey' }, plane === 1 ? 'Surveying the Hollow Earth\u2026' : plane === 2 ? 'Charting the Aether\u2026' : 'Surveying the continent\u2026');
+    this.mapBox.appendChild(survey);
+    requestAnimationFrame(() => setTimeout(() => {
+      go();
+      survey.remove();
+    }, 20));
   }
 
   private zoomBy(f: number, fx = 0.5, fy = 0.5) {
@@ -211,7 +241,7 @@ export class EmpireScreen {
     const zoom = h('div', { class: 'emp-zoom' },
       h('button', { class: 'btn', title: 'Zoom in', onclick: () => this.zoomBy(1.4) }, '+'),
       h('button', { class: 'btn', title: 'Zoom out', onclick: () => this.zoomBy(1 / 1.4) }, '−'),
-      h('button', { class: 'btn', title: 'The whole continent', onclick: () => this.setView(SHEET.x + SHEET.w / 2, SHEET.y + SHEET.h / 2, Infinity) }, '⤢'),
+      h('button', { class: 'btn', title: 'The whole map', onclick: () => this.setView(this.sheet.x + this.sheet.w / 2, this.sheet.y + this.sheet.h / 2, Infinity) }, '⤢'),
       h('button', { class: 'btn', title: 'To your hero', onclick: () => this.focus(this.es.provinces[this.es.at], 1.9) }, '⌖'));
     box.appendChild(zoom);
   }
@@ -226,26 +256,50 @@ export class EmpireScreen {
     this.renderLog();
   }
 
+  private bases = new Map<EPlane, SVGGElement>();
   private baseG: SVGGElement | null = null;
   private polG = s('g');
-  private hitG = s('g', { 'clip-path': 'url(#atlas-land)' });
+  private hitG = s('g');
+  private riftG = s('g');
   private markG = s('g', { 'pointer-events': 'none' });
+  private lastAt = -1;
 
   private mapReady = false;
 
   private renderMap() {
     const es = this.es;
     if (!this.mapReady) return;
-    if (!this.baseG) {
-      this.baseG = atlasBase(es.seed, CONTINENTS[es.seed % CONTINENTS.length]);
-      this.svg.append(this.baseG, this.polG, this.hitG, this.markG);
+    // The hero has moved into another world: follow.
+    if (this.lastAt !== es.at) {
+      const moved = this.lastAt >= 0;
+      this.lastAt = es.at;
+      const pl = es.provinces[es.at].plane ?? 0;
+      if (moved && pl !== this.plane) return this.showPlane(pl, es.provinces[es.at], 1.9);
     }
-    this.polG.replaceChildren(atlasPolitics(es));
+    const plane = this.plane;
+    let base = this.bases.get(plane);
+    if (!base) {
+      base = atlasBase(es.seed, CONTINENTS[es.seed % CONTINENTS.length], plane);
+      this.bases.set(plane, base);
+    }
+    if (this.baseG !== base) {
+      this.baseG?.remove();
+      this.baseG = base;
+      this.svg.prepend(base);
+      if (!this.polG.parentNode) this.svg.append(this.polG, this.hitG, this.riftG, this.markG);
+    }
+    this.mapBox.classList.remove('plane-0', 'plane-1', 'plane-2');
+    this.mapBox.classList.add(`plane-${plane}`);
+    this.hitG.setAttribute('clip-path', `url(#atlas-land-${plane})`);
+    this.polG.replaceChildren(atlasPolitics(es, plane));
     clear(this.hitG as unknown as HTMLElement);
+    clear(this.riftG as unknown as HTMLElement);
     clear(this.markG as unknown as HTMLElement);
+    this.renderPlaneTabs();
     const inv = new Set(invasionTargets(es));
     const mar = new Set(marchTargets(es));
-    for (const p of es.provinces) {
+    const here = es.provinces.filter((p) => (p.plane ?? 0) === plane);
+    for (const p of here) {
       const poly = s('polygon', { points: p.poly.map((pt) => pt.join(',')).join(' '), class: `prov${inv.has(p.id) ? ' inv' : ''}${mar.has(p.id) ? ' mar' : ''}` });
       poly.addEventListener('click', () => {
         if (this.dragged) return;
@@ -266,14 +320,33 @@ export class EmpireScreen {
     }
     // Where you can go, and the province in hand.
     const outline = (p: Province, cls: string) => s('polygon', { points: p.poly.map((pt) => pt.join(',')).join(' '), class: `prov-hi ${cls}` });
-    const hi = s('g', { 'clip-path': 'url(#atlas-land)' });
-    for (const id of inv) hi.appendChild(outline(es.provinces[id], 'inv'));
-    for (const id of mar) hi.appendChild(outline(es.provinces[id], 'mar'));
-    hi.appendChild(outline(es.provinces[this.selected], 'sel'));
+    const hi = s('g', { 'clip-path': `url(#atlas-land-${plane})` });
+    const onPlane = (id: number) => (es.provinces[id].plane ?? 0) === plane;
+    for (const id of inv) if (onPlane(id)) hi.appendChild(outline(es.provinces[id], 'inv'));
+    for (const id of mar) if (onPlane(id)) hi.appendChild(outline(es.provinces[id], 'mar'));
+    if (onPlane(this.selected)) hi.appendChild(outline(es.provinces[this.selected], 'sel'));
     this.markG.appendChild(hi);
+    // Rifts to the other worlds: click to look through.
+    for (const [a, b] of es.rifts ?? []) for (const [from, to] of [[a, b], [b, a]]) {
+      const p = es.provinces[from];
+      const q = es.provinces[to];
+      if (!onPlane(from)) continue;
+      const m = riftMark(p, q.plane);
+      if (inv.has(to) || mar.has(to)) m.classList.add(inv.has(to) ? 'inv' : 'mar');
+      m.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.dragged) return;
+        this.selected = q.id;
+        audio.click();
+        this.focus(q);
+        this.render();
+      });
+      tip(m as unknown as HTMLElement, `<div class="tt-title">A Rift</div>From ${p.name} to ${q.name}, in ${PLANES[q.plane].name}.${inv.has(to) ? '<br><b class="bad">Your retinue can invade through it.</b>' : mar.has(to) ? '<br><b class="good">Your retinue can march through it.</b>' : ''}<div class="muted">Click to look through.</div>`);
+      this.riftG.appendChild(m);
+    }
     // Towns, forts and capitals with their names.
     const marks = this.markG;
-    for (const p of es.provinces) {
+    for (const p of here) {
       marks.appendChild(townMark(p, p.owner >= 0 ? hex(es.powers[p.owner].color) : null));
       const label = s('text', { x: p.x, y: p.y + (p.capital ? 19 : 15), 'text-anchor': 'middle', class: `prov-name${p.capital ? ' cap' : ''}` });
       label.textContent = p.name;
@@ -289,22 +362,23 @@ export class EmpireScreen {
         marks.appendChild(lv);
       }
     }
-    for (const p of es.provinces) {
+    for (const p of here) {
       const sm = siteMark(p);
       if (sm) marks.appendChild(sm);
     }
-    if (es.commission) marks.appendChild(commissionSeal(es.provinces[es.commission.prov]));
+    if (es.commission && onPlane(es.commission.prov)) marks.appendChild(commissionSeal(es.provinces[es.commission.prov]));
     // Rival rulers in the field.
     for (const pw of es.powers) {
       const rh = activeHero(es, pw.id);
       if (!rh || pw.id === es.human) continue;
       const at = es.provinces[rh.at];
-      if (at) marks.appendChild(rulerPin(at.x, at.y, hex(pw.color), rh.data.portrait ? portraitUrl(rh.data.portrait) : ''));
+      if (at && onPlane(at.id)) marks.appendChild(rulerPin(at.x, at.y, hex(pw.color), rh.data.portrait ? portraitUrl(rh.data.portrait) : ''));
     }
     // The hero's banner.
-    const here = es.provinces[es.at];
+    const at = es.provinces[es.at];
+    if (!onPlane(at.id)) return;
     const hero = es.retinue.find((u) => u.hero)?.hero;
-    const g = s('g', { transform: `translate(${here.x - 11},${here.y - 42})`, class: 'hero-pin' });
+    const g = s('g', { transform: `translate(${at.x - 11},${at.y - 42})`, class: 'hero-pin' });
     g.appendChild(s('path', { d: 'M11 30 L11 38', stroke: '#2b2116', 'stroke-width': 1.8 }));
     g.appendChild(s('rect', { x: -1.5, y: -1.5, width: 25, height: 31, rx: 2, fill: hex(es.powers[es.human].color), stroke: '#2b2116', 'stroke-width': 1.2 }));
     if (hero?.portrait) {
@@ -312,6 +386,17 @@ export class EmpireScreen {
       g.appendChild(img);
     }
     marks.appendChild(g);
+  }
+
+  private renderPlaneTabs() {
+    const es = this.es;
+    clear(this.planeTabs);
+    for (const pl of EPLANES) {
+      const mine = es.provinces.filter((p) => (p.plane ?? 0) === pl && p.owner === es.human).length;
+      const heroHere = (es.provinces[es.at].plane ?? 0) === pl;
+      this.planeTabs.appendChild(h('button', { class: `btn small ${this.plane === pl ? 'active' : ''}`, title: PLANES[pl].description, onclick: () => { if (this.plane !== pl) this.showPlane(pl); } },
+        `${PLANES[pl].name}${heroHere ? ' ★' : ''}`, h('span', { class: 'muted' }, ` ${mine}`)));
+    }
   }
 
   private tipEl: HTMLElement | null = null;
@@ -380,13 +465,19 @@ export class EmpireScreen {
     const owner = p.owner >= 0 ? es.powers[p.owner] : null;
     this.side.append(
       h('div', { class: 'emp-prov-head' }, h('span', { class: 'title' }, p.name), p.capital ? h('span', { class: 'tag' }, '★ Capital') : null),
-      h('div', { class: 'muted' }, `${owner ? owner.name : 'Independent'} · ${TERRAIN[p.terrain].name}${p.owner === NEUTRAL_POWER ? ` · danger ${['', 'I', 'II', 'III', 'IV'][p.level]}` : ''}`),
+      h('div', { class: 'muted' }, `${owner ? owner.name : 'Independent'} · ${TERRAIN[p.terrain].name}${p.plane ? ` · ${PLANES[p.plane].name}` : ''}${p.owner === NEUTRAL_POWER ? ` · danger ${['', 'I', 'II', 'III', 'IV'][p.level]}` : ''}`),
     );
     if (p.desc) this.side.appendChild(h('div', { class: 'emp-desc' }, p.desc));
     const inc = provinceIncome(p);
     this.side.appendChild(h('div', null, `+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season`));
     if (p.resource) this.side.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, `${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}`));
     if (p.site) this.side.appendChild(h('div', { class: 'emp-site' }, h('b', null, `${p.siteName}`), h('span', { class: 'muted' }, ` · ${PROV_SITES[p.site].name}${p.siteDone && p.site !== 'company' ? ' (spent)' : ''}`), h('div', { class: 'muted', style: { fontSize: '12px' } }, PROV_SITES[p.site].desc)));
+    const rift = (es.rifts ?? []).find(([a, b]) => a === p.id || b === p.id);
+    if (rift) {
+      const other = es.provinces[rift[0] === p.id ? rift[1] : rift[0]];
+      this.side.appendChild(h('div', { class: 'emp-site emp-riftrow' }, h('div', null, h('b', null, 'A Rift'), h('span', { class: 'muted' }, ` to ${other.name}, in ${PLANES[other.plane].name}`)),
+        h('button', { class: 'btn small', onclick: () => { this.selected = other.id; this.focus(other); this.render(); } }, 'Look through')));
+    }
     const rh = activeHero(es, p.owner);
     if (rh && rh.at === p.id) this.side.appendChild(h('div', { class: 'emp-ruler' }, h('img', { src: portraitUrl(rh.data.portrait) }), h('div', null, h('b', null, es.powers[p.owner].name), h('div', { class: 'muted', style: { fontSize: '12px' } }, `${HERO_CLASSES[rh.data.cls].name}, level ${rh.data.level} · ${rh.hp} HP · leads the defence in person`))));
     // Actions.

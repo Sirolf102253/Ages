@@ -25,13 +25,17 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   where the campaigns cross. Briefings arrive as the morning paper, objectives
   sit on the map, and your hero carries everything they gain from chapter to
   chapter, with the most seasoned soldiers of their retinue.
-- **Empire** — a Warlords Battlecry-style conquest of a vast continent of
-  some eighty provinces, a quasi-Europe that runs on off the edge of the map,
-  with gulfs, inland seas, peninsulas and islands reached by packet boat. It
-  is drawn as a period atlas you can scroll and zoom: hill-shaded relief,
-  named mountain ranges and rivers, lakes, roads between the towns, realms
-  washed and edged in their colours. Borders follow the great rivers and the
-  mountain crests, and every province has its gazetteer entry. Your hero leads a retinue (larger as they rise in level
+- **Empire** — a Warlords Battlecry-style conquest across three worlds. The
+  Surface is a vast quasi-European continent that runs on off the edge of the
+  map, with gulfs, inland seas, peninsulas and islands reached by packet boat;
+  below it lies the Hollow Earth, cavern-halls and galleries round the hot
+  deeps, and above it the Aether, islands adrift among the stars. Rifts join
+  the worlds at the same spot in each, and each nation starts in its own.
+  Provinces come in every size, crowded in rich lowlands and vast in steppe,
+  tundra, mountains and the far interior. Each world is drawn in its own
+  manner (an atlas, a cave survey, a star chart) that you can scroll and
+  zoom; borders follow the great rivers and the crests, and every province
+  has its gazetteer entry. Your hero leads a retinue (larger as they rise in level
   and Charisma) from province to province; every invasion is a tactical
   battle (behind walls where the province is fortified). Ruins hold relics
   and artifacts behind their guardians, shrines and academies train the hero,

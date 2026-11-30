@@ -9,6 +9,10 @@ import { hash2 } from '../rng';
 export interface LoreInput {
   seed: number;
   id: number;
+  /** 0 the Surface, 1 the Hollow Earth, 2 the Aether. */
+  plane: 0 | 1 | 2;
+  /** A Rift here leads to this world. */
+  rift?: 0 | 1 | 2;
   terrain: TerrainId;
   coastal: boolean;
   island: boolean;
@@ -72,6 +76,40 @@ const LAND: Partial<Record<TerrainId, string[]>> = {
     'Bleak northern heath, snowbound half the year and iron-hard the rest.',
     'A land of reindeer and birch scrub, where the sun barely sets in June and barely rises in December.',
   ],
+  cavern: [
+    'A vaulted hall of stone so vast that clouds form under its roof.',
+    'Galleries of dripstone and black pools, lit by the dull red glow of the Smoky God.',
+    'A cavern floor of grey sand and fallen columns, warm underfoot and silent overhead.',
+  ],
+  fungal: [
+    'A forest of fungus taller than oaks, its caps glowing violet in the gloom.',
+    'Spore-thick groves where the air tastes of mushrooms and the light comes from below.',
+    'Gardens of the Vril-ya gone wild: puffballs like houses, and the hum of things that eat them.',
+  ],
+  crystal: [
+    'Fields of vril crystal that sing faintly when the wind passes through the galleries.',
+    'A grotto of blue crystal, every facet throwing back a stranger’s face.',
+  ],
+  magma: [
+    'The hot deeps: rivers of molten rock under a roof of smoke.',
+    'Black glass and red fire; the air shimmers, and the stone groans as it cools.',
+  ],
+  starglass: [
+    'An island of meteoric glass adrift in the luminiferous aether, smooth as a frozen lake.',
+    'A plain of black star-iron and glittering dust, drifting above the clouds of the world below.',
+  ],
+  aethergrove: [
+    'Reefs of aether coral, pale and branching, where shoals of light-fish feed.',
+    'Groves of luminous coral that bloom when the island turns toward the sun.',
+  ],
+  cloudmoor: [
+    'A moor of solid nebula, soft as wool and treacherous as a bog.',
+    'Mist-meadows where the ground is half cloud, and footprints fill with starlight.',
+  ],
+  shardspire: [
+    'Cyclopean monoliths older than any race of men, carved with angles that hurt the eye.',
+    'Black spires of meteoric stone, humming in a key the ear cannot hold.',
+  ],
 };
 
 const RESOURCE: Record<string, string[]> = {
@@ -107,6 +145,21 @@ const RUMOUR = [
   'Its folk songs all end in drowning.',
 ];
 
+const DEEP_RUMOUR = [
+  'The Vril-ya say the surface is a myth told to frighten children.',
+  'Miners who come down here forget the sky within a month.',
+  'There are footprints in the dust that do not belong to anything living.',
+  'The saurians here have learned to fear rifles. Some of them.',
+  'A Norwegian expedition passed this way in ’93, and never left.',
+];
+const SKY_RUMOUR = [
+  'The island drifts a little every year; the charts are never right.',
+  'Sailors of the aether swear the stars here are closer than they should be.',
+  'On clear nights the world below can be seen, turning slowly.',
+  'The monoliths were here before the Rending. So were the things that carved them.',
+  'Aeronauts leave offerings at the cliff edge, and do not say to whom.',
+];
+
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A gazetteer entry for a province. */
@@ -118,13 +171,26 @@ export function provinceLore(i: LoreInput): string {
   if (i.borderRiver) out.push(pickOf([`${cap(i.borderRiver)} marks its border.`, `Its border runs along the banks of ${i.borderRiver}.`, `${cap(i.borderRiver)} divides it from its neighbours, and the bridges are guarded.`], 2));
   else if (i.river) out.push(pickOf([`${cap(i.river)} winds through it on the way to the sea.`, `Barges ply ${i.river}, which runs through its heart.`, `Its towns crowd the banks of ${i.river}.`], 2));
   if (i.range) out.push(pickOf([`The slopes of ${i.range} rise above it.`, `It lies in the shadow of ${i.range}.`, `Passes lead from here into ${i.range}.`], 3));
-  if (i.island) out.push(pickOf(['An island, reached only by the packet boat.', 'Islanders, and proud of it; the mainland is a rumour.'], 4));
-  else if (i.coastal) out.push(pickOf(['Fishing ports and smugglers’ coves line its shore.', 'Its harbour looks out on grey water and the ships of every nation.', 'A lighthouse marks its headland; wreckers are said to move it.'], 4));
-  if (i.lake) out.push(pickOf(['A long lake lies at its heart, said to be bottomless.', 'A still, black lake lies among its fields; nobody swims in it.'], 5));
-  if (i.lat < 0.18 && i.terrain !== 'tundra') out.push('The winters are long and the summers short.');
-  if (i.lat > 0.85 && i.terrain !== 'desert') out.push('The summers are fierce, and the river beds run dry by August.');
+  if (i.plane === 1) {
+    if (i.island) out.push('A sealed cavern, reached only by a long and narrow passage.');
+    else if (i.coastal) out.push(pickOf(['Its halls end in sheer walls of living rock.', 'Its galleries narrow into crawlways that nobody maps twice.'], 4));
+    if (i.lake) out.push(pickOf(['A lightless lake fills its lowest hall; something in it is very large.', 'An underground sea laps at its shore, warm and faintly luminous.'], 5));
+  } else if (i.plane === 2) {
+    if (i.island) out.push('A lonely island, reached only along the aether-currents.');
+    else if (i.coastal) out.push(pickOf(['Its cliffs drop away into the open aether.', 'From its edge one can look down through the clouds at the world.'], 4));
+    if (i.lake) out.push('A pool of liquid starlight lies at its heart.');
+  } else {
+    if (i.island) out.push(pickOf(['An island, reached only by the packet boat.', 'Islanders, and proud of it; the mainland is a rumour.'], 4));
+    else if (i.coastal) out.push(pickOf(['Fishing ports and smugglers’ coves line its shore.', 'Its harbour looks out on grey water and the ships of every nation.', 'A lighthouse marks its headland; wreckers are said to move it.'], 4));
+    if (i.lake) out.push(pickOf(['A long lake lies at its heart, said to be bottomless.', 'A still, black lake lies among its fields; nobody swims in it.'], 5));
+    if (i.lat < 0.18 && i.terrain !== 'tundra') out.push('The winters are long and the summers short.');
+    if (i.lat > 0.85 && i.terrain !== 'desert') out.push('The summers are fierce, and the river beds run dry by August.');
+  }
+  if (i.rift === 0) out.push(i.plane === 1 ? 'A Rift here opens onto the world above.' : 'A Rift here opens onto the Surface, far below.');
+  if (i.rift === 1) out.push('A Rift here leads down into the Hollow Earth.');
+  if (i.rift === 2) out.push(i.plane === 0 ? 'A Rift here opens onto the Aether, and the sky through it is the wrong colour.' : 'A Rift here opens upward onto the Aether.');
   if (i.resource && RESOURCE[i.resource]) out.push(pickOf(RESOURCE[i.resource], 6));
   if (i.site && i.siteName && SITE[i.site]) out.push(cap(pickOf(SITE[i.site], 7).replace('%s', i.siteName)));
-  if (r(8, 10) < 6) out.push(pickOf(RUMOUR, 9));
+  if (r(8, 10) < 6) out.push(pickOf(i.plane === 1 ? DEEP_RUMOUR : i.plane === 2 ? SKY_RUMOUR : RUMOUR, 9));
   return out.join(' ');
 }

@@ -13,7 +13,7 @@ import type { TerrainId } from './data/terrain';
 import { raceUnits, unitDef, type UnitDef } from './data/units';
 import { ITEMS, itemValue } from './data/items';
 import { makeRng, pick, rand, randInt, shuffle, type RngState } from './rng';
-import { LAKE_DEPTH, MAP_H, MAP_W, cellAt, drainage, geography, nearGreatRiver, provinceRegions, ranges, regionOutlines, riversOf, terrainAt } from './empireMap';
+import { EPLANES, LAKE_DEPTH, MAP_H, MAP_W, PLANE_SIZE, cellAt, drainage, fbm, geography, mainlandU, nearGreatRiver, provinceRegions, ranges, regionOutlines, riversOf, terrainAt, type EPlane } from './empireMap';
 import { provinceLore, type LoreInput } from './data/provinceLore';
 import type { HeroData } from './heroes';
 import { aiDevelopHero, autoEquip, gainHeroXp, heroStats, rollArtifact, rollItem } from './heroes';
@@ -69,6 +69,8 @@ export const PROV_SITES: Record<ProvSite, { name: string; desc: string; names: s
 
 export interface Province {
   id: number;
+  /** The world it lies in: the Surface, the Hollow Earth or the Aether. */
+  plane: EPlane;
   name: string;
   x: number;
   y: number;
@@ -134,9 +136,11 @@ export interface RetinueUnit {
 }
 
 export interface EmpireState {
-  version: 3;
-  /** Packet-boat lanes between provinces across the water. */
+  version: 4;
+  /** Packet-boat lanes between provinces across the water (or the aether, or the rock). */
   lanes: [number, number][];
+  /** Rifts between the worlds: each joins provinces on two planes. */
+  rifts: [number, number][];
   seed: number;
   rng: RngState;
   turn: number;
@@ -186,19 +190,24 @@ export function retinueCap(state: EmpireState): number {
 export const NEUTRAL_POWER = -1;
 export { MAP_W, MAP_H };
 
-/** Least distance between province seats. */
-const SEAT_SPACING = 78;
-
 const NAME_HEADS = ['Ash', 'Black', 'Cold', 'Dun', 'Fell', 'Grim', 'Har', 'Iron', 'Kes', 'Lan', 'Mor', 'Neth', 'Old', 'Pell', 'Raven', 'Salt', 'Thorn', 'Um', 'Vex', 'Wych', 'Yar', 'Brack', 'Crow', 'Gal', 'Hollin', 'March', 'Stan', 'Wolver'];
 const NAME_TAILS = ['moor', 'fen', 'harbour', 'cairn', 'vale', 'grund', 'mere', 'well', 'march', 'heath', 'berg', 'wick', 'cote', 'wold', 'gate', 'scar', 'dale', 'by', 'hurst', 'field', 'stead', 'holm', 'ton', 'ford'];
 
-/** Province names: the gazetteer's own first, then names of the country. */
-function provinceNames(rng: RngState, n: number): string[] {
-  const out = shuffle(rng, [...REGION_NAMES]).slice(0, n);
-  const used = new Set(out);
+const DEEP_NAMES = ['Shamballa Deep', 'the Vril Halls', 'Glowmere', 'the Fungal Reach', 'Emberhollow', 'the Crystal Vaults', 'the Saurian Fens', 'the Black Warrens', 'Magmagate', 'the Echoing Deep', 'Lumen Hall', 'the Drowned Chapel', 'Symmes’ Hole', 'the Smoky Steppe', 'Gloamdelve', 'the Spore Gardens', 'Cindergrot', 'the Long Gallery', 'Mammoth Halls', 'the Pale Orchard'];
+const DEEP_HEADS = ['Deep', 'Ember', 'Glow', 'Shade', 'Vril', 'Gloam', 'Cinder', 'Hollow', 'Mould', 'Lumen', 'Murk', 'Stone', 'Spore', 'Drip'];
+const DEEP_TAILS = ['hold', 'delve', 'warren', 'hall', 'vault', 'pit', 'grot', 'reach', 'deep', 'chasm', 'gallery', 'well'];
+const SKY_NAMES = ['Skyhold', 'the Floating Garden', 'Cirrus Reach', 'Starfall', 'the Glass Isles', 'Nimbus', 'Zephyr Rock', 'the Lantern Isles', 'Halcyon', 'the Empyrean Spire', 'Moonharbour', 'the Drift', 'Aerie', 'the Cometfall', 'Laputa', 'the Silent Isle'];
+const SKY_HEADS = ['Star', 'Sky', 'Cloud', 'Glass', 'Cirrus', 'Aether', 'Moon', 'Comet', 'Halo', 'Nimbus', 'Zenith', 'Gale', 'Nova'];
+const SKY_TAILS = ['spire', 'isle', 'reach', 'drift', 'haven', 'rock', 'crown', 'mere', 'fall', 'hold', 'shoal'];
+
+/** Province names for a world: the gazetteer's own first, then names of the country; unique across worlds. */
+function provinceNames(rng: RngState, n: number, plane: EPlane, used: Set<string>): string[] {
+  const [fixed, heads, tails] = plane === 1 ? [DEEP_NAMES, DEEP_HEADS, DEEP_TAILS] : plane === 2 ? [SKY_NAMES, SKY_HEADS, SKY_TAILS] : [REGION_NAMES, NAME_HEADS, NAME_TAILS];
+  const out = shuffle(rng, fixed.filter((x) => !used.has(x))).slice(0, n);
+  for (const x of out) used.add(x);
   let guard = 0;
   while (out.length < n && guard++ < 5000) {
-    const name = pick(rng, NAME_HEADS) + pick(rng, NAME_TAILS);
+    const name = pick(rng, heads) + pick(rng, tails);
     if (used.has(name)) continue;
     used.add(name);
     out.push(name);
@@ -278,33 +287,67 @@ export interface EmpireOptions {
   provinces?: number;
 }
 
-/** A new continent: provinces, capitals and the starting retinue. */
-export function createEmpire(o: EmpireOptions): EmpireState {
-  const rng = makeRng(o.seed);
-  const geo = geography(o.seed);
-  // Province seats, spread over every land large enough to hold one, and off
-  // the great rivers, which become borders.
-  const target = o.provinces ?? 80;
+/** How rich a country is: small, crowded provinces where it is high, great empty ones where it is low. */
+const FERTILITY: Partial<Record<TerrainId, number>> = {
+  grass: 1, plains: 0.85, forest: 0.5, hills: 0.55, swamp: 0.4, desert: 0.22, tundra: 0.2, mountain: 0.22,
+  cavern: 0.55, fungal: 0.9, crystal: 0.45, magma: 0.15, starglass: 0.65, aethergrove: 0.9, cloudmoor: 0.5, shardspire: 0.25,
+};
+
+/** Base distance between province seats on each plane. */
+const PLANE_SPACING: Record<EPlane, number> = { 0: 68, 1: 102, 2: 92 };
+const PLANE_RESOURCES: Record<EPlane, Resource[]> = {
+  0: ['coal', 'iron', 'aether', 'horses', 'lore', 'silver'],
+  1: ['iron', 'coal', 'silver', 'aether', 'aether'],
+  2: ['aether', 'aether', 'lore', 'silver'],
+};
+
+type LoreGeo = Omit<LoreInput, 'seed' | 'id' | 'terrain' | 'lat' | 'resource' | 'plane'>;
+
+interface PlaneBuild {
+  provinces: Province[];
+  lanes: [number, number][];
+  lore: LoreGeo[];
+}
+
+function smooth01(e0: number, e1: number, x: number) {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** One plane's provinces, with local ids (0…n−1). */
+function buildPlane(seed: number, rng: RngState, plane: EPlane, used: Set<string>): PlaneBuild {
+  const geo = geography(seed, plane);
+  const { w, h } = PLANE_SIZE[plane];
   const near = nearGreatRiver(geo);
+  // Seats stand close in rich lowlands and far apart in wild country, and on
+  // the Surface farther apart the deeper into the interior.
+  const spacing = (x: number, y: number) => {
+    const fert = FERTILITY[terrainAt(geo, x, y)] ?? 0.5;
+    const region = 0.65 + 0.75 * fbm(x, y, seed + 91 + plane, 2, 1 / 320);
+    const interior = plane === 0 ? 1 + 0.8 * smooth01(0.1, 1, mainlandU(seed, x, y)) : 1;
+    return (PLANE_SPACING[plane] * region * interior) / Math.sqrt(0.3 + fert * 0.8);
+  };
   const pts: [number, number][] = [];
-  let guard = 0;
-  while (pts.length < target && guard++ < 40000) {
-    const x = Math.round(24 + rand(rng) * (MAP_W - 48));
-    const y = Math.round(24 + rand(rng) * (MAP_H - 48));
+  const rs: number[] = [];
+  for (let guard = 0; guard < 25000; guard++) {
+    const x = Math.round(24 + rand(rng) * (w - 48));
+    const y = Math.round(24 + rand(rng) * (h - 48));
     const c = cellAt(geo, x, y);
     if (geo.land[c] !== 1 || geo.elev[c] < 0.035 || near[c]) continue;
-    if (pts.some(([px, py]) => (px - x) ** 2 + (py - y) ** 2 < SEAT_SPACING * SEAT_SPACING)) continue;
+    const r = spacing(x, y);
+    if (pts.some(([px, py], i) => (px - x) ** 2 + (py - y) ** 2 < ((r + rs[i]) / 2) ** 2)) continue;
     pts.push([x, y]);
+    rs.push(r);
   }
   // Their lands, grown over the country, with borders on rivers and crests.
   const owner = provinceRegions(geo, pts);
   const polys = regionOutlines(geo, owner, pts.length);
-  const names = provinceNames(rng, pts.length);
+  const names = provinceNames(rng, pts.length, plane, used);
   const provinces: Province[] = pts.map((p, i) => ({
-    id: i, name: names[i], x: p[0], y: p[1], poly: polys[i], neighbors: [], terrain: 'grass', owner: NEUTRAL_POWER, capital: false,
-    income: 4 + randInt(rng, 0, 4), resource: rand(rng) < 0.35 ? pick(rng, Object.keys(RESOURCES) as Resource[]) : null, buildings: [], garrison: [], level: 1, desc: '',
+    id: i, plane, name: names[i], x: p[0], y: p[1], poly: polys[i], neighbors: [], terrain: 'grass', owner: NEUTRAL_POWER, capital: false,
+    income: 4, resource: rand(rng) < 0.35 ? pick(rng, PLANE_RESOURCES[plane]) : null, buildings: [], garrison: [], level: 1, desc: '',
   }));
-  // What each province holds: its terrain (by majority), coast, rivers, mountains, lakes.
+  // What each province holds: its terrain (by majority), shore, rivers, heights, lakes.
   const { gw, gh, land } = geo;
   const riverAt = new Map<number, string>();
   for (const r of riversOf(geo)) if (r.name) for (const c of r.cells) if (land[c] === 1) riverAt.set(c, r.name);
@@ -354,8 +397,12 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     }
     return best;
   };
-  for (const p of provinces) p.terrain = top(info[p.id].terr, 1) ?? terrainAt(geo, p.x, p.y);
-  // Neighbours: where their lands touch, then sea lanes to the islands.
+  for (const p of provinces) {
+    p.terrain = top(info[p.id].terr, 1) ?? terrainAt(geo, p.x, p.y);
+    // Rich land pays more; great empty provinces less.
+    p.income = Math.round(2 + 6 * (FERTILITY[p.terrain] ?? 0.5) + rand(rng) * 2);
+  }
+  // Neighbours: where their lands touch, then lanes across the water (or the aether, or the rock).
   for (const [k, v] of contact) if (v >= 2) {
     const a = Math.floor(k / 4096);
     const b = k % 4096;
@@ -364,37 +411,122 @@ export function createEmpire(o: EmpireOptions): EmpireState {
   }
   const lanes = linkIslands(provinces);
   const mainland = largestComponent(provinces);
-  const loreOf = new Map<number, Omit<LoreInput, 'seed' | 'id' | 'terrain' | 'lat' | 'resource'>>();
-  for (const p of provinces) {
+  const lore = provinces.map((p): LoreGeo => {
     const f = info[p.id];
     const rangeK = top(f.range, 12);
-    loreOf.set(p.id, {
+    return {
       coastal: f.coastal,
       island: !mainland.has(p.id),
       borderRiver: top(f.border, 5),
       river: top(f.through, 5),
       range: rangeK != null ? rgs[rangeK].name : undefined,
       lake: f.lake >= 40,
-    });
-  }
+    };
+  });
+  return { provinces, lanes, lore };
+}
 
-  // Powers: capitals spread far apart.
+/**
+ * Rifts: tears between the worlds, each joining a province to the one at
+ * the same spot in another world (three to the Hollow Earth, three to the
+ * Aether, one between those two).
+ */
+function placeRifts(ps: Province[], rng: RngState): [number, number][] {
+  const out: [number, number][] = [];
+  const used = new Set<number>();
+  const pairs: [EPlane, EPlane, number][] = [[0, 1, 3], [0, 2, 3], [1, 2, 1]];
+  for (const [pa, pb, n] of pairs) {
+    for (let k = 0; k < n; k++) {
+      const A = ps.filter((p) => p.plane === pa && !used.has(p.id));
+      const B = ps.filter((p) => p.plane === pb && !used.has(p.id));
+      if (!A.length || !B.length) break;
+      const placed = ps.filter((p) => p.plane === pa && used.has(p.id));
+      let a = A[0];
+      let ad = -Infinity;
+      for (const c of A) {
+        const d = placed.length ? Math.min(...placed.map((o) => Math.hypot(o.x - c.x, o.y - c.y))) : rand(rng);
+        if (d > ad) {
+          ad = d;
+          a = c;
+        }
+      }
+      // The same spot in the other world.
+      const sa = PLANE_SIZE[pa];
+      const sb = PLANE_SIZE[pb];
+      let b = B[0];
+      let bd = Infinity;
+      for (const c of B) {
+        const d = Math.hypot(c.x / sb.w - a.x / sa.w, c.y / sb.h - a.y / sa.h);
+        if (d < bd) {
+          bd = d;
+          b = c;
+        }
+      }
+      used.add(a.id);
+      used.add(b.id);
+      a.neighbors.push(b.id);
+      b.neighbors.push(a.id);
+      out.push([a.id, b.id]);
+    }
+  }
+  return out;
+}
+
+/** Independents by world and by how far from civilisation they lurk. */
+const PLANE_MONSTERS: Record<EPlane, string[][]> = {
+  0: [
+    [],
+    ['mon_highwaymen', 'mon_werewolf', 'mon_spider', 'mon_troglodytes', 'mon_wisp'],
+    ['mon_highwaymen', 'mon_spectre', 'mon_salamander', 'mon_nightgaunt', 'mon_werewolf'],
+    ['mon_behemoth', 'mon_tyrant', 'mon_formless', 'mon_nightgaunt', 'mon_spectre'],
+    ['mon_wyrm', 'mon_starspawn', 'mon_tyrant', 'mon_formless', 'mon_behemoth'],
+  ],
+  1: [[], ['mon_troglodytes', 'mon_spider'], ['mon_salamander', 'mon_spider', 'mon_troglodytes'], ['mon_tyrant', 'mon_behemoth', 'mon_salamander'], ['mon_wyrm', 'mon_tyrant', 'mon_behemoth']],
+  2: [[], ['mon_wisp', 'mon_wisp', 'mon_spectre'], ['mon_nightgaunt', 'mon_wisp', 'mon_spectre'], ['mon_formless', 'mon_nightgaunt', 'mon_spectre'], ['mon_starspawn', 'mon_formless', 'mon_nightgaunt']],
+};
+
+/** A new continent with the worlds below and above: provinces, capitals and the starting retinue. */
+export function createEmpire(o: EmpireOptions): EmpireState {
+  const rng = makeRng(o.seed);
+  const used = new Set<string>();
+  const provinces: Province[] = [];
+  const lanes: [number, number][] = [];
+  const lore: LoreGeo[] = [];
+  for (const plane of EPLANES) {
+    const b = buildPlane(o.seed, rng, plane, used);
+    const off = provinces.length;
+    for (const p of b.provinces) {
+      p.id += off;
+      p.neighbors = p.neighbors.map((n) => n + off);
+      provinces.push(p);
+    }
+    for (const [a, c] of b.lanes) lanes.push([a + off, c + off]);
+    lore.push(...b.lore);
+  }
+  const rifts = placeRifts(provinces, rng);
+
+  // Powers: capitals in their home worlds, spread far apart.
   const powers: EmpirePower[] = [{ id: 0, name: o.name, race: o.race, color: o.color, isAI: false, gold: 150, aether: 20, alive: true, capital: -1 }];
   o.rivals.forEach((r, i) => powers.push({ id: i + 1, name: r.name, race: r.race, color: r.color, isAI: true, gold: 150, aether: 20, alive: true, capital: -1 }));
   const dist = (a: Province, b: Province) => Math.hypot(a.x - b.x, a.y - b.y);
   const caps: Province[] = [];
+  const unfit = new Set<TerrainId>(['mountain', 'magma', 'shardspire']);
+  const riftEnds = new Set(rifts.flat());
   for (const pw of powers) {
-    let bestP: Province | null = null;
+    const home = RACES[pw.race].plane as EPlane;
+    const pool = provinces.filter((p) => p.plane === home && !caps.includes(p) && !unfit.has(p.terrain) && !riftEnds.has(p.id));
+    const cands = pool.length ? pool : provinces.filter((p) => p.plane === 0 && !caps.includes(p));
+    const here = caps.filter((c) => c.plane === cands[0].plane);
+    const spot = { x: PLANE_SIZE[cands[0].plane].w * (0.15 + 0.7 * rand(rng)), y: PLANE_SIZE[cands[0].plane].h * (0.2 + 0.6 * rand(rng)) } as Province;
+    let cap = cands[0];
     let bestD = -Infinity;
-    for (const p of provinces) {
-      if (caps.includes(p) || p.terrain === 'mountain') continue;
-      const d = caps.length ? Math.min(...caps.map((c) => dist(c, p))) : -dist(p, { x: MAP_W * (0.1 + 0.8 * rand(rng)), y: MAP_H / 2 } as Province);
+    for (const p of cands) {
+      const d = here.length ? Math.min(...here.map((c) => dist(c, p))) : -dist(p, spot);
       if (d > bestD) {
         bestD = d;
-        bestP = p;
+        cap = p;
       }
     }
-    const cap = bestP!;
     caps.push(cap);
     cap.owner = pw.id;
     cap.capital = true;
@@ -403,28 +535,36 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     cap.name = RACES[pw.race].cityNames[0];
     pw.capital = cap.id;
     // A couple of home provinces.
-    const home = cap.neighbors.map((n) => provinces[n]).filter((p) => p.owner === NEUTRAL_POWER).slice(0, 2);
-    for (const h of home) {
-      h.owner = pw.id;
-      h.name = RACES[pw.race].cityNames[1 + home.indexOf(h)] ?? h.name;
-    }
+    const homes = cap.neighbors.map((n) => provinces[n]).filter((p) => p.owner === NEUTRAL_POWER && p.plane === cap.plane).slice(0, 2);
+    homes.forEach((hp, i) => {
+      hp.owner = pw.id;
+      hp.name = RACES[pw.race].cityNames[1 + i] ?? hp.name;
+    });
   }
   const state: EmpireState = {
-    version: 3, seed: o.seed, rng, turn: 1, width: MAP_W, height: MAP_H, provinces, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
-    vault: [], shop: {}, log: [], nextId: 1, winner: null, threat: null, lanes,
+    version: 4, seed: o.seed, rng, turn: 1, width: MAP_W, height: MAP_H, provinces, powers, human: 0, retinue: [], at: caps[0].id, acted: false,
+    vault: [], shop: {}, log: [], nextId: 1, winner: null, threat: null, lanes, rifts,
   };
-  // Garrisons: independents fiercer the farther from any capital, Powers with their own troops.
-  const far = provinces.map((p) => Math.min(...caps.map((c) => dist(c, p)))).sort((a, b) => a - b);
-  const q = (f: number) => far[Math.floor(f * (far.length - 1))];
-  for (const p of provinces) {
-    if (p.owner === NEUTRAL_POWER) {
-      const d = Math.min(...caps.map((c) => dist(c, p)));
-      p.level = d < q(0.3) ? 1 : d < q(0.6) ? 2 : d < q(0.85) ? 3 : 4;
-      p.garrison = neutralGarrison(rng, p.level);
-      if (p.level >= 3 && rand(rng) < 0.5) p.buildings.push('fort');
-    } else {
-      const pw = powers[p.owner];
-      p.garrison = [tierUnit(pw.race, 1), tierUnit(pw.race, 1), ...(p.capital ? [tierUnit(pw.race, 2)] : [])].map((def) => ({ def, hp: unitDef(def).hp }));
+  // Garrisons: independents fiercer the farther from any capital (or, in a
+  // world with none, from the Rifts that lead there), Powers with their own troops.
+  for (const plane of EPLANES) {
+    const mine = provinces.filter((p) => p.plane === plane);
+    const capsHere = caps.filter((c) => c.plane === plane);
+    const anchors = capsHere.length ? capsHere : mine.filter((p) => riftEnds.has(p.id));
+    const far = mine.map((p) => Math.min(...anchors.map((c) => dist(c, p)))).sort((a, b) => a - b);
+    const q = (f: number) => far[Math.floor(f * (far.length - 1))];
+    for (const p of mine) {
+      if (p.owner === NEUTRAL_POWER) {
+        const d = Math.min(...anchors.map((c) => dist(c, p)));
+        let lvl = d < q(0.3) ? 1 : d < q(0.6) ? 2 : d < q(0.85) ? 3 : 4;
+        if (!capsHere.length) lvl = Math.min(4, lvl + 1);
+        p.level = lvl;
+        p.garrison = neutralGarrison(rng, p.level, plane);
+        if (p.level >= 3 && rand(rng) < 0.5) p.buildings.push('fort');
+      } else {
+        const pw = powers[p.owner];
+        p.garrison = [tierUnit(pw.race, 1), tierUnit(pw.race, 1), ...(p.capital ? [tierUnit(pw.race, 2)] : [])].map((def) => ({ def, hp: unitDef(def).hp }));
+      }
     }
   }
   // Rival rulers take the field in person.
@@ -444,8 +584,16 @@ export function createEmpire(o: EmpireOptions): EmpireState {
   }
   for (const p of provinces) if (p.buildings.includes('market')) restock(state, p.id);
   // The gazetteer.
+  const riftTo = new Map<number, EPlane>();
+  for (const [a, b] of rifts) {
+    riftTo.set(a, provinces[b].plane);
+    riftTo.set(b, provinces[a].plane);
+  }
   for (const p of provinces) {
-    p.desc = provinceLore({ seed: o.seed, id: p.id, terrain: p.terrain, lat: p.y / MAP_H, resource: p.resource, site: p.site, siteName: p.siteName, ...loreOf.get(p.id)! });
+    p.desc = provinceLore({
+      seed: o.seed, id: p.id, plane: p.plane, terrain: p.terrain, lat: p.y / PLANE_SIZE[p.plane].h, resource: p.resource, site: p.site, siteName: p.siteName,
+      rift: riftTo.get(p.id), ...lore[p.id],
+    });
   }
   note(state, `Spring 1899. ${o.name} takes command at ${caps[0].name}.`);
   return state;
@@ -466,7 +614,7 @@ function placeSites(state: EmpireState, rng: RngState) {
       k++;
       if (kind === 'ruins') {
         // Whatever lairs in the ruins is worse than the country round about.
-        p.garrison = neutralGarrison(rng, Math.min(4, p.level + 1));
+        p.garrison = neutralGarrison(rng, Math.min(4, p.level + 1), p.plane);
         if (p.garrison.length < RETINUE_MAX) p.garrison.push({ def: p.garrison[0].def, hp: unitDef(p.garrison[0].def).hp });
       }
       if (kind === 'company') {
@@ -487,16 +635,8 @@ export function tierUnit(race: RaceId, tier: number): string {
   return (opts[0] ?? raceUnits(race).find((u) => !u.abilities.includes('settler'))!).id;
 }
 
-/** Independents by how far from civilisation they lurk. */
-const MONSTERS: string[][] = [
-  [],
-  ['mon_highwaymen', 'mon_werewolf', 'mon_spider', 'mon_troglodytes', 'mon_wisp'],
-  ['mon_highwaymen', 'mon_spectre', 'mon_salamander', 'mon_nightgaunt', 'mon_werewolf'],
-  ['mon_behemoth', 'mon_tyrant', 'mon_formless', 'mon_nightgaunt', 'mon_spectre'],
-  ['mon_wyrm', 'mon_starspawn', 'mon_tyrant', 'mon_formless', 'mon_behemoth'],
-];
-
-function neutralGarrison(rng: RngState, level: number): { def: string; hp: number }[] {
+function neutralGarrison(rng: RngState, level: number, plane: EPlane = 0): { def: string; hp: number }[] {
+  const MONSTERS = PLANE_MONSTERS[plane];
   const n = Math.min(RETINUE_MAX, 1 + level + randInt(rng, 0, 1));
   const out: { def: string; hp: number }[] = [];
   for (let i = 0; i < n; i++) {
@@ -1098,7 +1238,7 @@ export function settleDefense(state: EmpireState, won: boolean, retinueHp: Map<n
     const wasCapital = p.capital;
     p.capital = false;
     note(state, `${p.name} falls to ${pw.name}. Your hero escapes with what is left of the retinue.`);
-    const home = provincesOf(state, state.human).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+    const home = provincesOf(state, state.human).sort((a, b) => (a.plane !== p.plane ? 1e6 : 0) + Math.hypot(a.x - p.x, a.y - p.y) - (b.plane !== p.plane ? 1e6 : 0) - Math.hypot(b.x - p.x, b.y - p.y))[0];
     if (home) state.at = home.id;
     if (wasCapital) checkPower(state, state.human);
     else if (!home) checkPower(state, state.human);

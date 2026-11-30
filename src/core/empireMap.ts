@@ -10,6 +10,17 @@ import type { TerrainId } from './data/terrain';
 
 export const MAP_W = 1600;
 export const MAP_H = 1000;
+
+/** The three worlds of an Empire map: the Surface, the Hollow Earth and the Aether. */
+export type EPlane = 0 | 1 | 2;
+export const EPLANES: readonly EPlane[] = [0, 1, 2];
+export const PLANE_SIZE: Record<EPlane, { w: number; h: number }> = { 0: { w: MAP_W, h: MAP_H }, 1: { w: 1280, h: 800 }, 2: { w: 1280, h: 800 } };
+
+/** The drawn sheet of a plane, sea margin included. */
+export function sheetOf(plane: EPlane): { x: number; y: number; w: number; h: number } {
+  const { w, h } = PLANE_SIZE[plane];
+  return { x: -MAP_MARGIN, y: -MAP_MARGIN, w: w + 2 * MAP_MARGIN, h: h + 2 * MAP_MARGIN };
+}
 /** Sea drawn around the map's edge. */
 export const MAP_MARGIN = 20;
 /** Standing water deeper than this in a filled hollow makes a lake. */
@@ -117,13 +128,68 @@ export function elevationAt(seed: number, x: number, y: number): number {
   return 0.02 + Math.min(base, 0.25) * 0.4 + uplands + range * 0.8 + crags * inland;
 }
 
+/**
+ * The Hollow Earth: cavern systems in the living rock, great halls joined by
+ * winding galleries. Above 0 is open cavern floor; below is solid rock.
+ */
+export function hollowElevation(seed: number, x: number, y: number): number {
+  const { w, h } = PLANE_SIZE[1];
+  const wx = x + (fbm(x + 91, y, seed + 141, 2, 1 / 260) - 0.5) * 200;
+  const wy = y + (fbm(x, y + 57, seed + 142, 2, 1 / 260) - 0.5) * 200;
+  const halls = fbm(wx, wy, seed + 101, 5, 1 / 170);
+  const gallery = 1 - Math.abs(fbm(x, y, seed + 103, 3, 1 / 210) * 2 - 1);
+  let base = (halls - 0.5) * 2.4 + Math.max(0, gallery - 0.84) * 5;
+  const edge = Math.min(x, y, w - x, h - y);
+  base -= 0.9 * (1 - smooth(10, 110, edge));
+  if (base <= 0) return base;
+  const inland = smooth(0.02, 0.25, base);
+  // The hot deeps: ridges of magma where the floor rises toward the furnaces.
+  const r = 1 - Math.abs(fbm(x, y, seed + 105, 2, 1 / 230) * 2 - 1);
+  const deeps = Math.pow(r, 6) * smooth(0.45, 0.65, fbm(x, y, seed + 106, 2, 1 / 400)) * inland;
+  const swell = (fbm(x, y, seed + 109, 3, 1 / 70) - 0.45) * 0.14 * inland;
+  return 0.02 + Math.min(base, 0.25) * 0.4 + swell + deeps * 0.8 + (fbm(x, y, seed + 113, 2, 1 / 18) - 0.5) * 0.05 * inland;
+}
+
+/** The Aether: islands of meteoric stone adrift in the luminiferous sea. Above 0 is land. */
+export function aetherElevation(seed: number, x: number, y: number): number {
+  const { w, h } = PLANE_SIZE[2];
+  const wx = x + (fbm(x + 31, y, seed + 241, 2, 1 / 200) - 0.5) * 160;
+  const wy = y + (fbm(x, y + 77, seed + 242, 2, 1 / 200) - 0.5) * 160;
+  const n = fbm(wx, wy, seed + 201, 5, 1 / 150);
+  let base = (n - 0.56) * 2.6;
+  const edge = Math.min(x, y, w - x, h - y);
+  base -= 0.8 * (1 - smooth(20, 120, edge));
+  if (base <= 0) return base;
+  const inland = smooth(0.02, 0.2, base);
+  const r = 1 - Math.abs(fbm(x, y, seed + 205, 2, 1 / 160) * 2 - 1);
+  const spires = Math.pow(r, 7) * inland;
+  return 0.02 + Math.min(base, 0.3) * 0.5 + spires * 0.7 + (fbm(x, y, seed + 209, 2, 1 / 20) - 0.5) * 0.06 * inland;
+}
+
+/** Elevation on any plane. */
+export function planeElevation(seed: number, plane: EPlane, x: number, y: number): number {
+  return plane === 1 ? hollowElevation(seed, x, y) : plane === 2 ? aetherElevation(seed, x, y) : elevationAt(seed, x, y);
+}
+
 /** Moisture at a point, 0 … 1. */
 export function moistureAt(seed: number, x: number, y: number): number {
   return fbm(x, y, seed + 20, 4, 1 / 230);
 }
 
+/** Where the land runs on: −1 on the far coasts … +1 at the mainland edge (the Surface only). */
+export function mainlandU(seed: number, x: number, y: number): number {
+  const a = mainlandAngle(seed);
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  return ((x - MAP_W / 2) * dx + (y - MAP_H / 2) * dy) / (0.5 * (Math.abs(MAP_W * dx) + Math.abs(MAP_H * dy)));
+}
+
 export interface Geography {
   seed: number;
+  plane: EPlane;
+  /** Size of the plane's map (without the sea margin). */
+  w: number;
+  h: number;
   /** Grid origin and size; cell (i, j) samples the point (x0 + i·step, y0 + j·step). */
   x0: number;
   y0: number;
@@ -146,7 +212,7 @@ export interface Geography {
   plainsAt: number;
 }
 
-const cache = new Map<number, Geography>();
+const cache = new Map<string, Geography>();
 
 function quantile(vals: number[], q: number): number {
   if (!vals.length) return 0;
@@ -154,23 +220,25 @@ function quantile(vals: number[], q: number): number {
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
 }
 
-/** The sampled fields of a continent (cached by seed). */
-export function geography(seed: number): Geography {
-  const hit = cache.get(seed);
+/** The sampled fields of one plane of an Empire map (cached). */
+export function geography(seed: number, plane: EPlane = 0): Geography {
+  const key = `${seed}:${plane}`;
+  const hit = cache.get(key);
   if (hit) return hit;
   const step = GEO_STEP;
+  const { w, h } = PLANE_SIZE[plane];
   const x0 = -MAP_MARGIN;
   const y0 = -MAP_MARGIN;
-  const gw = Math.round((MAP_W + 2 * MAP_MARGIN) / step) + 1;
-  const gh = Math.round((MAP_H + 2 * MAP_MARGIN) / step) + 1;
+  const gw = Math.round((w + 2 * MAP_MARGIN) / step) + 1;
+  const gh = Math.round((h + 2 * MAP_MARGIN) / step) + 1;
   const n = gw * gh;
   const elev = new Float32Array(n);
   const moist = new Float32Array(n);
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
     const x = x0 + i * step;
     const y = y0 + j * step;
-    elev[j * gw + i] = elevationAt(seed, x, y);
-    moist[j * gw + i] = moistureAt(seed, x, y);
+    elev[j * gw + i] = planeElevation(seed, plane, x, y);
+    moist[j * gw + i] = moistureAt(seed + plane * 1000, x, y);
   }
   // Land components: the continent and islands large enough for provinces
   // (1), and islets too small for any (2).
@@ -196,7 +264,7 @@ export function geography(seed: number): Geography {
     }
     sizes.push(size);
   }
-  const isletMax = ISLAND_MIN / (step * step);
+  const isletMax = (plane === 2 ? ISLAND_MIN * 0.4 : ISLAND_MIN) / (step * step);
   for (let s = 0; s < n; s++) {
     if (comp[s] < 0) continue;
     land[s] = sizes[comp[s]] <= isletMax ? 2 : 1;
@@ -238,7 +306,7 @@ export function geography(seed: number): Geography {
     lm.push(moist[s]);
   }
   const g: Geography = {
-    seed, x0, y0, step, gw, gh, elev, moist, land, shore,
+    seed, plane, w, h, x0, y0, step, gw, gh, elev, moist, land, shore,
     hillsAt: quantile(le, 0.74),
     mountainsAt: quantile(le, 0.9),
     peaksAt: quantile(le, 0.985),
@@ -246,8 +314,8 @@ export function geography(seed: number): Geography {
     swampAt: quantile(lm, 0.9),
     plainsAt: quantile(lm, 0.3),
   };
-  if (cache.size > 6) cache.delete(cache.keys().next().value!);
-  cache.set(seed, g);
+  if (cache.size > 9) cache.delete(cache.keys().next().value!);
+  cache.set(key, g);
   return g;
 }
 
@@ -272,11 +340,23 @@ export function cellAt(g: Geography, x: number, y: number): number {
   return j * g.gw + i;
 }
 
-/** Terrain at a map point. The north is cold, the south dry. */
+/** Terrain at a map point. On the Surface the north is cold and the south dry. */
 export function terrainAt(g: Geography, x: number, y: number): TerrainId {
   const e = sample(g, g.elev, x, y);
   const m = sample(g, g.moist, x, y);
-  const lat = y / MAP_H;
+  if (g.plane === 1) {
+    if (e >= g.mountainsAt) return 'magma';
+    if (fbm(x, y, g.seed + 111, 2, 1 / 90) > 0.69) return 'crystal';
+    if (m >= g.forestAt) return 'fungal';
+    return 'cavern';
+  }
+  if (g.plane === 2) {
+    if (e >= g.mountainsAt) return 'shardspire';
+    if (m >= g.forestAt) return 'aethergrove';
+    if (m < g.plainsAt) return 'cloudmoor';
+    return 'starglass';
+  }
+  const lat = y / g.h;
   if (e >= g.mountainsAt) return 'mountain';
   if (e >= g.hillsAt) return 'hills';
   if (lat < 0.17) return m >= g.forestAt ? 'forest' : 'tundra';
@@ -397,10 +477,14 @@ export function riverThreshold(g: Geography): number {
 }
 
 const RIVER_NAMES = ['Vell', 'Sarre', 'Ilm', 'Dannow', 'Kessel', 'Liss', 'Thane', 'Morrow', 'Ombre', 'Grise', 'Weir', 'Aske', 'Tamar', 'Oust', 'Vistel', 'Drau', 'Lethe', 'Mosk', 'Ysel', 'Brenn'];
+const DEEP_RIVER_NAMES = ['Alph', 'Styx', 'Acheron', 'Cocytus', 'Phlegethon', 'Nergal', 'Ereb', 'Tartessus'];
+const DEEP_RANGE_NAMES = ['the Burning Deep', 'the Cinder Wastes', 'the Furnace', 'the Slag Fields', 'the Smoking Halls', 'the Forge of Vulcan'];
+const AETHER_RANGE_NAMES = ['the Cyclopean Spires', 'the Monoliths', 'the Shardcrown', 'the Pillars of Night', 'the Teeth of the Sky'];
 const RANGE_NAMES = ['the Greywall', 'the Iron Teeth', 'the Hollow Hills', 'the Wyrmspine', 'the Karst', 'the Saltpeaks', 'the Wolf Fells', 'the Black Tors', 'the Crown of Thorns', 'the Witch Mountains', 'the Long Barrow', 'the Hag’s Back'];
 
 /** The larger watercourses, source first; tributaries end where they join. */
 export function rivers(g: Geography): River[] {
+  if (g.plane === 2) return [];
   const { down, acc } = drainage(g);
   const { gw, land } = g;
   const T = riverThreshold(g);
@@ -444,7 +528,7 @@ export function rivers(g: Geography): River[] {
     out.push({ pts, flow, cells: path, name: '' });
   }
   // The longest are named.
-  const names = shuffle(makeRng(g.seed ^ 0x2f17), [...RIVER_NAMES]);
+  const names = shuffle(makeRng(g.seed ^ 0x2f17), [...(g.plane === 1 ? DEEP_RIVER_NAMES : RIVER_NAMES)]);
   [...out].sort((a, b) => b.cells.length - a.cells.length).slice(0, 9).forEach((r, i) => (r.name = `the ${names[i % names.length]}`));
   return out;
 }
@@ -514,10 +598,10 @@ export function ranges(g: Geography): Range[] {
         }
       }
     }
-    if (comp.length * g.step * g.step >= 3000) comps.push(comp);
+    if (comp.length * g.step * g.step >= (g.plane === 0 ? 3000 : 1600)) comps.push(comp);
   }
   comps.sort((a, b) => b.length - a.length);
-  const names = shuffle(makeRng(g.seed ^ 0x6a1d), [...RANGE_NAMES]);
+  const names = shuffle(makeRng(g.seed ^ 0x6a1d), [...(g.plane === 1 ? DEEP_RANGE_NAMES : g.plane === 2 ? AETHER_RANGE_NAMES : RANGE_NAMES)]);
   const out = comps.slice(0, 7).map((cells, i): Range => {
     let sx = 0;
     let sy = 0;
