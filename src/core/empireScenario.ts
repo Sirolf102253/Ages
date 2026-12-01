@@ -12,7 +12,7 @@ import { turnDate } from './calendar';
 import { hash2 } from './rng';
 import type { PlaneId } from './data/terrain';
 import type { HeroData } from './heroes';
-import type { NewGameOptions, PlayerSetup } from './mapgen';
+import type { Landform, NewGameOptions, PlayerSetup } from './mapgen';
 import type { Objective, SetupOp } from './campaign';
 import type { GameState, Unit } from './types';
 import { armyOfUnit } from './state';
@@ -79,6 +79,28 @@ function mapSize(es: EmpireState, p: Province): { width: number; height: number 
   if (r > 1.45 || p.capital) return { width: 42, height: 28 };
   if (r < 0.7) return { width: 30, height: 20 };
   return { width: 36, height: 24 };
+}
+
+/**
+ * The lie of the land the scenario is fought over, from the province's own:
+ * an island an archipelago, a coast a coast, mountains highlands, a lake
+ * province lake country, a great river two lands across it; inland, one
+ * great land. Below, a lake province lies on the Lightless Sea.
+ */
+export function countryOf(p: Province): { landform?: Landform; lightlessSea?: number } {
+  const g = p.geo;
+  if (p.plane === 1) return { lightlessSea: g?.lake ? 0.3 : undefined };
+  if (p.plane !== 0) return {};
+  if (!g) return { landform: 'continents' };
+  // Each province always the same country, but neighbours not all alike.
+  const of = (xs: Landform[]) => xs[Math.floor(hash2(p.id, 41, 7) * xs.length)];
+  if (g.island) return { landform: 'archipelago' };
+  if (p.terrain === 'mountain' || (p.terrain === 'hills' && g.range)) return { landform: 'highlands' };
+  if (g.lake) return { landform: of(['lakeland', 'lakeland', 'inland_sea']) };
+  if (g.coastal) return { landform: of(['coast', 'coast', 'continents', 'inland_sea', 'twin']) };
+  if (g.range || p.terrain === 'hills') return { landform: of(['highlands', 'highlands', 'pangaea']) };
+  if (g.river) return { landform: of(['twin', 'twin', 'lakeland']) };
+  return { landform: of(['pangaea', 'pangaea', 'lakeland', 'highlands']) };
 }
 
 /** The hero's retinue (hero excluded) as veterans for the map. */
@@ -182,11 +204,14 @@ export function scenarioFor(es: EmpireState, provId: number, kind: 'invade' | 'd
     objectives = [{ kind: 'survive', turn: until, text: `Hold ${p.name} until ${turnDate(until + es.turn - 1)}` }];
   }
   const link: ScenarioLink = { kind, prov: provId, from, turn: es.turn, foe: foeId, ruler, seed };
+  const { landform, lightlessSea } = countryOf(p);
   const opts: NewGameOptions = {
     seed,
     ...mapSize(es, p),
     plane: p.plane,
     biome: p.terrain,
+    landform,
+    lightlessSea,
     dateOffset: es.turn - 1,
     players: [human, foe],
     chapter: { campaign: EMPIRE_CAMPAIGN, chapter: `${kind}:${provId}`, title: kind === 'invade' ? `The Campaign for ${p.name}` : `The Defence of ${p.name}`, rules: { ...rules }, setup, objectives },

@@ -94,6 +94,8 @@ export interface Province {
   mercs?: string[];
   /** A gazetteer description. */
   desc: string;
+  /** The lie of its land (for the scenario map fought over it). */
+  geo?: { coastal: boolean; island: boolean; lake: boolean; river: boolean; range: boolean };
 }
 
 /** The ruler of a rival empire, leading its armies in person. */
@@ -626,6 +628,8 @@ export function buildWorld(seed: number, name = 'the Continent'): EmpireWorld {
       seed, id: p.id, plane: p.plane, terrain: p.terrain, lat: p.y / PLANE_SIZE[p.plane].h, resource: p.resource, site: p.site, siteName: p.siteName,
       rift: riftTo.get(p.id), ...lore[p.id],
     });
+    const l = lore[p.id];
+    p.geo = { coastal: !!l.coastal, island: !!l.island, lake: !!l.lake, river: !!(l.river || l.borderRiver), range: !!l.range };
   }
   return { version: 1, seed, name, provinces, lanes, rifts, homelands };
 }

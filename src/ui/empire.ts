@@ -114,7 +114,11 @@ export class EmpireScreen {
   constructor(private engine: Engine, host: HTMLElement, labels: HTMLElement, private es: EmpireState, private onExit: () => void, private hooks: EmpireHooks = {}) {
     this.selected = es.at;
     this.baked = hooks.world && hooks.world.world.seed === es.seed && hooks.world.world.provinces.length === es.provinces.length ? hooks.world : null;
-    if (this.baked) primeWorld(this.baked);
+    if (this.baked) {
+      primeWorld(this.baked);
+      // Empires begun before the world knew its provinces' geography learn it now.
+      for (const p of es.provinces) p.geo ??= this.baked.world.provinces[p.id]?.geo;
+    }
     this.plane = es.provinces[es.at].plane ?? 0;
     this.scene.background = new THREE.Color(0x07060a);
     this.engine.setScene(this.scene);

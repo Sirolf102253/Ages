@@ -2,7 +2,7 @@
  * Application shell: main menu with a living world behind it, starting and
  * ending game sessions, input bindings and the in-game menu.
  */
-import { createGame, PLAYER_COLORS, type NewGameOptions } from '../core/mapgen';
+import { createGame, LANDFORMS, PLAYER_COLORS, type Landform, type NewGameOptions } from '../core/mapgen';
 import { gameDate } from '../core/calendar';
 import { PLANES, type PlaneId } from '../core/data/terrain';
 import type { GameState } from '../core/types';
@@ -359,6 +359,7 @@ export class App {
         ? `${foe.name} holds ${p.name}. Your hero marches in from ${es.provinces[link.from].name} with the retinue, and nothing else: found towns, raise regiments and take the seat of the province.`
         : `${foe.name} has fallen on ${p.name}, out of ${es.provinces[link.from].name}. Hold the province's seat, or drive the invaders from the field.`),
       h('div', null, h('b', null, 'Objectives: '), cs.objectives.map((o) => o.text).join('; '), '.'),
+      c.state.landform && LANDFORMS[c.state.landform as Landform] ? h('div', null, h('b', null, 'The country: '), `${LANDFORMS[c.state.landform as Landform].name}. ${LANDFORMS[c.state.landform as Landform].desc}`) : null,
       h('div', { class: 'muted' }, 'Your hero keeps all they learn and find here, and the soldiers left standing at the end come home with them. The campaign is saved every season; from the menu you may withdraw from the field.'),
     );
     openModal(title, body, [{ label: 'To the field', primary: true }], { width: '560px' });

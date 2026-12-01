@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createEmpire, retinueCap, type EmpireState, type EmpireWorld } from '../src/core/empire';
-import { abandonedResult, scenarioFor, scenarioResult, settleScenario } from '../src/core/empireScenario';
+import { abandonedResult, countryOf, scenarioFor, scenarioResult, settleScenario } from '../src/core/empireScenario';
 import { createGame } from '../src/core/mapgen';
 import { newHero } from '../src/core/heroes';
 import { citiesOf, armyOfUnit } from '../src/core/state';
@@ -158,4 +158,22 @@ describe('Empire scenarios', () => {
     for (const u of es.retinue) expect(unitDef(u.def)).toBeTruthy();
     expect(es.retinue.some((u) => u.hero)).toBe(true);
   }, 120000);
+});
+
+describe('scenario country', () => {
+  it('provinces are fought over in country like their own, and not all alike', () => {
+    const counts = new Map<string, number>();
+    for (const p of world.provinces.filter((q) => q.plane === 0)) {
+      const { landform } = countryOf(p);
+      counts.set(landform!, (counts.get(landform!) ?? 0) + 1);
+      if (p.geo?.island) expect(landform).toBe('archipelago');
+      if (p.terrain === 'mountain') expect(landform).toBe('highlands');
+    }
+    expect(counts.size).toBeGreaterThanOrEqual(5);
+    const es = empire();
+    const target = frontier(es);
+    const { opts } = scenarioFor(es, target, 'invade');
+    if (es.provinces[target].plane === 0) expect(opts.landform).toBe(countryOf(es.provinces[target]).landform);
+    expect(createGame(opts).landform).toBe(opts.landform);
+  });
 });

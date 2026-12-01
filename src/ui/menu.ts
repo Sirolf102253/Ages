@@ -2,7 +2,7 @@
 import { RACES, RACE_IDS, type RaceId } from '../core/data/races';
 import { PICK_THREADS, THREAD_INFO, THREAD_MAX, THREAD_POINTS, type Thread } from '../core/data/spells';
 import { PLANES } from '../core/data/terrain';
-import { PLAYER_COLORS, type NewGameOptions } from '../core/mapgen';
+import { LANDFORMS, PLAYER_COLORS, type Landform, type NewGameOptions } from '../core/mapgen';
 import { portrait } from '../render/portraits';
 import type { Quality } from '../render/engine';
 import { deleteSave, importSave, listSaves, loadGame, type SaveMeta } from '../game/saves';
@@ -153,6 +153,7 @@ export function newGameScreen(hooks: MenuHooks) {
     size: 1,
     seed: Math.floor(Math.random() * 1e6),
     color: 0,
+    landform: 'continents' as Landform | 'random',
   };
   const body = h('div', { class: 'setup' });
   let m: ModalHandle | null = null;
@@ -201,6 +202,9 @@ export function newGameScreen(hooks: MenuHooks) {
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Rival Luminaries'), h('div', { class: 'seg' }, [1, 2, 3].map((n) => h('button', { class: `btn ${cfg.rivals === n ? 'active' : ''}`, onclick: () => { cfg.rivals = n; render(); } }, String(n))))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Difficulty'), h('div', { class: 'seg' }, DIFFICULTY.map((d, i) => h('button', { class: `btn ${cfg.difficulty === i ? 'active' : ''}`, onclick: () => { cfg.difficulty = i as 0 | 1 | 2; render(); } }, d)))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'World size'), h('div', { class: 'seg' }, MAP_SIZES.map((s, i) => h('button', { class: `btn ${cfg.size === i ? 'active' : ''}`, onclick: () => { cfg.size = i; render(); } }, `${s.name}`)))));
+    const lfSel = h('select', { style: { flex: '1' }, onchange: (e: Event) => { cfg.landform = (e.target as HTMLSelectElement).value as Landform | 'random'; render(); } },
+      ...(['random', ...Object.keys(LANDFORMS)] as (Landform | 'random')[]).map((k) => h('option', { value: k, selected: cfg.landform === k }, k === 'random' ? 'Any (by the seed)' : LANDFORMS[k].name)));
+    right.appendChild(h('div', { class: 'field' }, h('label', null, 'Lie of the land'), lfSel, h('div', { class: 'muted', style: { fontSize: '11px' } }, cfg.landform === 'random' ? 'Chosen by the world seed.' : LANDFORMS[cfg.landform].desc)));
     const seedInp = h('input', { type: 'number', value: String(cfg.seed), style: { flex: '1' } }) as HTMLInputElement;
     seedInp.addEventListener('input', () => (cfg.seed = Number(seedInp.value) || 1));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'World seed'), h('div', { class: 'row' }, seedInp, h('button', { class: 'btn', onclick: () => { cfg.seed = Math.floor(Math.random() * 1e6); render(); } }, 'Random'))));
@@ -225,7 +229,9 @@ export function newGameScreen(hooks: MenuHooks) {
     for (let i = 0; i < cfg.rivals; i++) players.push({ name: names[i], race: pool[i % pool.length], isAI: true, color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
     const size = MAP_SIZES[cfg.size];
     m?.close();
-    hooks.newGame({ seed: cfg.seed, width: size.w, height: size.h, difficulty: cfg.difficulty, players });
+    const forms = Object.keys(LANDFORMS) as Landform[];
+    const landform = cfg.landform === 'random' ? forms[cfg.seed % forms.length] : cfg.landform;
+    hooks.newGame({ seed: cfg.seed, width: size.w, height: size.h, difficulty: cfg.difficulty, players, landform });
     return false;
   };
   m = openModal('Spring, 1899', body, [

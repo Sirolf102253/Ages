@@ -49,6 +49,8 @@ export interface NewGameOptions {
   lightlessSea?: number;
   /** Seasons after Spring 1899 the game opens on. */
   dateOffset?: number;
+  /** The lie of the land on the Surface (continents if absent). */
+  landform?: Landform;
   width?: number;
   height?: number;
   difficulty?: 0 | 1 | 2;
@@ -112,22 +114,66 @@ export function components(grid: Grid, pred: (i: number) => boolean): number[][]
   return out.sort((a, b) => b.length - a.length);
 }
 
-function genSurface(grid: Grid, seed: number): TerrainId[] {
+/** The lie of the land on the Surface. */
+export type Landform = 'continents' | 'pangaea' | 'archipelago' | 'inland_sea' | 'highlands' | 'twin' | 'coast' | 'lakeland';
+
+export const LANDFORMS: Record<Landform, { name: string; desc: string }> = {
+  continents: { name: 'Continents', desc: 'Land masses ringed by sea.' },
+  pangaea: { name: 'One Great Land', desc: 'A single vast country with a little sea at its edges.' },
+  archipelago: { name: 'Archipelago', desc: 'Islands and narrow seas: fleets and troopships decide it.' },
+  inland_sea: { name: 'Inland Sea', desc: 'Lands all round a great sea in the middle.' },
+  highlands: { name: 'Highlands', desc: 'Hills and mountains everywhere, and few easy roads.' },
+  twin: { name: 'Twin Lands', desc: 'Two lands facing each other across a strait.' },
+  coast: { name: 'A Coast', desc: 'The sea on one side, the land running inland on the other.' },
+  lakeland: { name: 'Lake Country', desc: 'Broad land broken by lakes and meres.' },
+};
+
+/** How each landform shapes the elevation: sea level, the share of hills and mountains, and the shape of the land. */
+const LANDFORM_SHAPE: Record<Landform, { sea: number; hills: number; peaks: number; scale: number; margin: number }> = {
+  continents: { sea: 0.3, hills: 0.78, peaks: 0.92, scale: 3.4, margin: 0.16 },
+  pangaea: { sea: 0.15, hills: 0.78, peaks: 0.92, scale: 3.0, margin: 0.22 },
+  archipelago: { sea: 0.56, hills: 0.8, peaks: 0.94, scale: 5.2, margin: 0.08 },
+  inland_sea: { sea: 0.3, hills: 0.78, peaks: 0.92, scale: 3.4, margin: 0 },
+  highlands: { sea: 0.14, hills: 0.5, peaks: 0.8, scale: 3.8, margin: 0.18 },
+  twin: { sea: 0.3, hills: 0.78, peaks: 0.92, scale: 3.4, margin: 0.14 },
+  coast: { sea: 0.36, hills: 0.78, peaks: 0.92, scale: 3.4, margin: 0 },
+  lakeland: { sea: 0.12, hills: 0.82, peaks: 0.95, scale: 3.2, margin: 0.2 },
+};
+
+function genSurface(grid: Grid, seed: number, landform: Landform = 'continents'): TerrainId[] {
   const ne = new Noise2D(seed + 11);
   const nm = new Noise2D(seed + 12);
   const nt = new Noise2D(seed + 13);
+  const nw = new Noise2D(seed + 14);
+  const shape = LANDFORM_SHAPE[landform];
   const elev: number[] = [];
   for (let i = 0; i < grid.size; i++) {
-    const p = noiseCoord(grid, i, 3.4);
+    const p = noiseCoord(grid, i, shape.scale);
     let e = ne.fbm(p.x, p.y, 5) * 0.75 + ne.ridged(p.x * 0.7 + 9, p.y * 0.7, 3) * 0.35;
-    const f = edgeFalloff(grid, i, 0.16);
-    e = e * f + (f - 1) * 0.9;
+    const nx = (grid.col(i) + 0.5) / grid.width;
+    const ny = (grid.row(i) + 0.5) / grid.height;
+    if (shape.margin > 0) {
+      const f = edgeFalloff(grid, i, shape.margin);
+      e = e * f + (f - 1) * 0.9;
+    }
+    if (landform === 'inland_sea') {
+      // Low in the middle, high at the rim.
+      const d = Math.hypot((nx - 0.5) * 1.6, (ny - 0.5) * 2);
+      e += (d - 0.55) * 1.4;
+    } else if (landform === 'twin') {
+      // A strait down the middle, wandering a little.
+      const x = nx - 0.5 - nw.fbm(ny * 3, 1.7, 2) * 0.12;
+      e -= 1.3 * Math.exp(-((x / 0.07) ** 2));
+    } else if (landform === 'coast') {
+      // The sea to the west, the land rising inland to the east.
+      e += (nx - 0.42) * 2.2;
+    }
     elev.push(e);
   }
-  const sea = percentile(elev, 0.3);
+  const sea = percentile(elev, shape.sea);
   const landElev = elev.filter((e) => e > sea);
-  const mountainLvl = percentile(landElev, 0.92);
-  const hillLvl = percentile(landElev, 0.78);
+  const mountainLvl = percentile(landElev, shape.peaks);
+  const hillLvl = percentile(landElev, shape.hills);
   const swampLvl = percentile(landElev, 0.1);
   const out: TerrainId[] = new Array(grid.size);
   for (let i = 0; i < grid.size; i++) {
@@ -148,6 +194,15 @@ function genSurface(grid: Grid, seed: number): TerrainId[] {
     else if (m > 0.1) out[i] = 'forest';
     else if (m > -0.22) out[i] = 'grass';
     else out[i] = 'plains';
+  }
+  if (landform === 'lakeland') {
+    // Meres and lakes scattered through the land.
+    const nl = new Noise2D(seed + 15);
+    for (let i = 0; i < grid.size; i++) {
+      if (out[i] === 'ocean' || out[i] === 'mountain') continue;
+      const p = noiseCoord(grid, i, 7);
+      if (nl.fbm(p.x, p.y, 3) > 0.34) out[i] = 'ocean';
+    }
   }
   for (let i = 0; i < grid.size; i++) {
     if (out[i] !== 'ocean') continue;
@@ -363,6 +418,8 @@ function placeCapitals(state: GameState, rng: RngState, only?: PlaneId): Placeme
     const comps = components(grid, (i) => walkable(terr[i]));
     const big = new Set<number>();
     for (const c of comps) if (c.length >= 25) for (const t of c) big.add(t);
+    // Small islands only: settle for the largest.
+    if (!big.size && comps.length) for (const t of comps[0]) big.add(t);
     let best = -Infinity;
     let bestTile = -1;
     const candidates = shuffle(rng, [...big]);
@@ -586,7 +643,7 @@ export function createGame(opts: NewGameOptions): GameState {
   const grid = new Grid(width, height);
   const n = grid.size;
   const planes: PlaneState[] = [
-    { id: 0, terrain: genSurface(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
+    { id: 0, terrain: genSurface(grid, opts.seed, opts.landform), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
     { id: 1, terrain: genHollowEarth(grid, opts.seed, opts.lightlessSea), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
     { id: 2, terrain: genAether(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
   ];
@@ -615,6 +672,7 @@ export function createGame(opts: NewGameOptions): GameState {
     settings: { mapWidth: width, mapHeight: height, difficulty: opts.difficulty ?? 1 },
   };
   if (opts.dateOffset) state.dateOffset = opts.dateOffset;
+  if (opts.landform) state.landform = opts.landform;
 
   opts.players.forEach((ps, i) => {
     const threads = emptyThreads();

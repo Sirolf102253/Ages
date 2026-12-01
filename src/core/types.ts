@@ -214,6 +214,8 @@ export interface GameState {
   campaign?: CampaignState;
   /** Seasons after Spring 1899 that this game opens on (for the date shown). */
   dateOffset?: number;
+  /** The lie of the land on the Surface. */
+  landform?: string;
   /** Companions already taken into anyone's service (each is unique). */
   companionsHired: string[];
   /** Relations between each pair of players, keyed "a|b" with a < b. */
