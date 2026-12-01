@@ -21,7 +21,12 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   troops in one world, and each chapter opens more of the game: railways and
   settling, fleets and troopships, the Arcana and the Hollow Earth, diplomacy
   and companions with more Powers, and finally the Great Work. *Blood and
-  Iron* fights the opening chapters from the German side, and *The Lightless
+  Iron* fights the same war from the German side, from the Kiel Affair
+  through the cellars of Essen and the Triple Alliance with Khem to the
+  Great Work. *The Republic of Lights* takes back the lost provinces, races
+  Albion for a river at Fashoda, signs the Entente cordiale against Martian
+  cylinders fallen into the Aether over France, and sets La Dame de Fer
+  walking. *The Lightless
   Sea* follows the stolen city of Undermere, 1902–1907, from its shore on the
   black water under the earth to the Rifts and the world above that wants it
   back. *The Mandate of Heaven* is the Dragon Throne's, 1900–1907: the

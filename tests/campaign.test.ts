@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { relation } from '../src/core/diplomacy';
 import { CAMPAIGNS } from '../src/core/data/campaigns';
 import { createGame } from '../src/core/mapgen';
 import { chapterGame } from '../src/game/campaigns';
@@ -123,6 +124,27 @@ describe('campaigns', () => {
     expect(s.cities[s.players[0].capitalId!].plane).toBe(0);
     expect(s.seams.some((x) => x.planes.includes(0) && x.planes.includes(1))).toBe(true);
     expect(s.diplomacy).toBeTruthy();
+  });
+
+  it('Blood and Iron runs to the Great Work, crossing The Iron Century every year', () => {
+    const bi = CAMPAIGNS.find((c) => c.id === 'blut_und_eisen')!;
+    const ic = CAMPAIGNS.find((c) => c.id === 'iron_century')!;
+    expect(bi.chapters.length).toBe(6);
+    for (const ch of bi.chapters) {
+      expect(ch.players.find((p) => p.human)?.race).toBe('electorate');
+      expect(ic.chapters.some((x) => x.year === ch.year)).toBe(true);
+    }
+  });
+
+  it('the Republic goes up through the Rifts against the Martians, at peace with Albion', () => {
+    const camp = CAMPAIGNS.find((c) => c.id === 'republic_of_lights')!;
+    expect(createGame(chapterGame(camp.id, camp.chapters[1], null)).landform).toBe('lakeland');
+    const s = createGame(chapterGame(camp.id, camp.chapters[2], null));
+    const mars = s.players.find((p) => p.race === 'mars')!;
+    expect(s.cities[mars.capitalId!].plane).toBe(2);
+    expect(s.seams.some((x) => x.planes.includes(0) && x.planes.includes(2))).toBe(true);
+    const albion = s.players.find((p) => p.race === 'albion')!;
+    expect(relation(s, 0, albion.id)?.stance).toBe('peace');
   });
 
   it('a chapter plays out under the AI without breaking', () => {

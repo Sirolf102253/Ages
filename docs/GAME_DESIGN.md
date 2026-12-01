@@ -532,7 +532,13 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   (destroy, take a capital, hold N cities, take N of a Power's towns,
   survive) with a deadline, and opens on its own date. *The Iron Century*
   opens the game chapter by chapter; *Blood and Iron* crosses it from the
-  other side; *The Lightless Sea* (Undermere, 1902–1907) is fought on the
+  other side in all six chapters (the Electorate tears the Veil in the
+  cellars of Essen and goes down after vril, then faces the Entente with
+  Khem as its ally); *The Republic of Lights* (1900–1907) takes back the
+  lost provinces from the Electorate, races Albion for a river country at
+  Fashoda (lakeland), makes the Entente cordiale and goes up through the
+  Rifts against the Martians in the Aether, and ends in the race for the
+  Great Work; *The Lightless Sea* (Undermere, 1902–1907) is fought on the
   shore of a broad Lightless Sea: against the Vril-Ya for the lower shore,
   across the black water against the Tsardom for lamp-oil, against Agartha
   again with the Brass Embassy's Arcana and a peace with the Tsardom, and at
