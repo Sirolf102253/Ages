@@ -63,6 +63,8 @@ export interface CampaignState {
   title?: string;
   /** Cities each Power held at the start (for 'take'). */
   startCities: Record<number, number[]>;
+  /** Each Power's capital at the start (for 'capital': taking it wins, even if another town takes the title). */
+  startCapitals?: Record<number, number | null>;
 }
 
 export type SetupOp =
@@ -159,10 +161,14 @@ export function applySetup(state: GameState, ops: SetupOp[]): void {
   }
 }
 
-export function startCampaignState(state: GameState, c: Omit<CampaignState, 'done' | 'startCities'>): void {
+export function startCampaignState(state: GameState, c: Omit<CampaignState, 'done' | 'startCities' | 'startCapitals'>): void {
   const startCities: Record<number, number[]> = {};
-  for (const p of state.players) startCities[p.id] = citiesOf(state, p.id).map((x) => x.id);
-  state.campaign = { ...c, done: c.objectives.map(() => false), startCities };
+  const startCapitals: Record<number, number | null> = {};
+  for (const p of state.players) {
+    startCities[p.id] = citiesOf(state, p.id).map((x) => x.id);
+    startCapitals[p.id] = p.capitalId;
+  }
+  state.campaign = { ...c, done: c.objectives.map(() => false), startCities, startCapitals };
 }
 
 function met(state: GameState, human: number, o: Objective): boolean {
@@ -171,6 +177,8 @@ function met(state: GameState, human: number, o: Objective): boolean {
       return !state.players[o.player]?.alive;
     case 'capital': {
       const cs = state.campaign!;
+      const known = cs.startCapitals?.[o.player];
+      if (known != null) return !state.cities[known] || state.cities[known].owner === human;
       const cap = cs.startCities[o.player]?.map((id) => state.cities[id]).find((c) => c?.isCapital || c?.id === cs.startCities[o.player][0]);
       const first = state.cities[cs.startCities[o.player]?.[0]];
       const target = cap ?? first;
