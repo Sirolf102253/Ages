@@ -8,6 +8,12 @@ import { preloadSurfaces } from './render/textures';
 import { installAudio } from './audio/audio';
 import { installDisplay } from './ui/display';
 import { installNowPlaying } from './ui/nowPlaying';
+import { applyMods } from './core/mods';
+import { enabledMods } from './ui/modStore';
+
+// Mods change the game's data, so they go in before anything else is made.
+const skipped = applyMods(enabledMods());
+for (const [id, errs] of Object.entries(skipped)) console.warn(`Mod ${id} skipped:`, errs);
 
 installAudio();
 installDisplay();

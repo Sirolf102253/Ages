@@ -306,6 +306,12 @@ python tools/blender/build_figures.py            # or add --preview for a Cycles
   locally by `tools/fetch_music.py` into `public/music/` (not committed),
   with credits in `public/music/CREDITS.md`.
 
+### Mods
+
+A mod is a JSON file that changes units, buildings or nations, or adds new
+units modelled on existing ones. Add it in Settings → Mods and restart; see
+[docs/MODDING.md](docs/MODDING.md) and `docs/example-mod.json`.
+
 ### Tests
 
 ```bash

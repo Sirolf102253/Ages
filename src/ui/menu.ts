@@ -22,6 +22,8 @@ import { KEY_ACTIONS, clashes, keyFor, keyLabel, resetKeys, setKey } from './key
 import { COLOR_NAMES, HOUSE_COLORS, colorAllowed } from '../core/colors';
 import { LUMINARY_NAMES, sexOfName } from '../core/data/luminaryNames';
 import { BATTLE_PACES, BattleView, setBattlePace } from '../render/battleView';
+import { activeMods, checkMod } from '../core/mods';
+import { installedMods, installMod, removeMod, setModEnabled } from './modStore';
 
 export interface MenuHooks {
   newGame(opts: NewGameOptions): void;
@@ -76,6 +78,7 @@ export function settingsModal(hooks: MenuHooks) {
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Interface scale'), h('div', { class: 'seg' }, UI_SCALES.map((o) => h('button', { class: `btn ${cur === o.value ? 'active' : ''}`, onclick: () => { setUiScale(o.value); render(); } }, o.value === 'auto' ? `Auto (${Math.round(autoScale() * 100)}%)` : o.label)))));
     const g = hooks.gpu();
     body.appendChild(h('div', { class: `gpu-line ${g.software ? 'warn' : 'muted'}` }, `Graphics driver: ${g.renderer}${g.software ? ' — software rendering, no GPU acceleration' : ''}`));
+    body.appendChild(modsSection(render));
     body.appendChild(h('div', { class: 'sect-title' }, 'Keys'));
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Click a key to change it, then press the new one (Esc to cancel). Left click selects, right click moves or attacks, the wheel zooms; Esc, F3 and F11 stay as they are.'));
     const clash = clashes();
@@ -102,6 +105,57 @@ export function settingsModal(hooks: MenuHooks) {
   };
   render();
   openModal('Settings', body, [{ label: 'Close', primary: true }], { width: '520px' });
+}
+
+/** Do a save's mods differ from the ones running? */
+function modsDiffer(saved: string[] | undefined): boolean {
+  return (saved ?? []).join('|') !== activeMods().join('|');
+}
+
+/** Settings → Mods: add, switch on and off, and remove mod files (they take effect at the next start). */
+function modsSection(render: () => void): HTMLElement {
+  const box = h('div', { class: 'col', style: { gap: '6px' } }, h('div', { class: 'sect-title' }, 'Mods'));
+  const mods = installedMods();
+  const running = activeMods().map((x) => x.split('@')[0]);
+  box.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } },
+    'A mod is a JSON file that changes units, buildings or nations (see docs/MODDING.md). Changes take effect when the game next starts; saved games remember the mods they were made with.'));
+  for (const im of mods) {
+    const errs = checkMod(im.def);
+    const on = h('input', { type: 'checkbox', checked: im.enabled, onchange: (e: Event) => { setModEnabled(im.def.id, (e.target as HTMLInputElement).checked); render(); } });
+    box.appendChild(h('div', { class: 'mod-row' },
+      h('label', { class: 'row', style: { gap: '8px', flex: '1', alignItems: 'flex-start' } }, on,
+        h('div', { class: 'col', style: { gap: '2px' } },
+          h('b', null, `${im.def.name}${im.def.version ? ` ${im.def.version}` : ''}`, running.includes(im.def.id) ? h('span', { class: 'good', style: { fontSize: '11px', marginLeft: '6px' } }, 'running') : null),
+          im.def.description ? h('span', { class: 'muted', style: { fontSize: '12px' } }, im.def.description) : null,
+          errs.length ? h('span', { class: 'bad', style: { fontSize: '11px' } }, errs.slice(0, 3).join(' · ')) : null)),
+      h('button', { class: 'btn small danger', title: 'Remove this mod', onclick: () => { removeMod(im.def.id); render(); } }, icon(I.close))));
+  }
+  const file = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } }) as HTMLInputElement;
+  const note = h('div', { style: { fontSize: '12px' } });
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    try {
+      const def = JSON.parse(await f.text());
+      const errs = checkMod(def);
+      if (errs.length) {
+        note.className = 'bad';
+        note.textContent = `${f.name}: ${errs.slice(0, 4).join(' · ')}`;
+        return;
+      }
+      installMod(def);
+      render();
+    } catch (e) {
+      note.className = 'bad';
+      note.textContent = `${f.name}: not a JSON file (${(e as Error).message})`;
+    }
+  });
+  const changed = mods.filter((x) => x.enabled).map((x) => x.def.id).join('|') !== running.join('|');
+  box.appendChild(h('div', { class: 'row', style: { gap: '8px' } },
+    h('button', { class: 'btn small', onclick: () => file.click() }, 'Add a mod…'), file,
+    changed ? h('button', { class: 'btn small primary', onclick: () => location.reload() }, 'Restart to apply') : null));
+  box.appendChild(note);
+  return box;
 }
 
 export function loadModal(onLoad: (s: GameState) => void) {
@@ -132,7 +186,8 @@ export function loadModal(onLoad: (s: GameState) => void) {
     h(
       'div',
       { class: 'saveitem' },
-      h('div', { class: 'col', style: { gap: '2px', flex: '1' } }, h('b', null, s.name), h('span', { class: 'muted', style: { fontSize: '11px' } }, `${s.race} · Turn ${s.turn} · ${new Date(s.date).toLocaleString()}`)),
+      h('div', { class: 'col', style: { gap: '2px', flex: '1' } }, h('b', null, s.name), h('span', { class: 'muted', style: { fontSize: '11px' } }, `${s.race} · Turn ${s.turn} · ${new Date(s.date).toLocaleString()}`),
+        modsDiffer(s.mods) ? h('span', { class: 'warn', style: { fontSize: '11px' } }, `Made with ${s.mods?.length ? `mods: ${s.mods.join(', ')}` : 'no mods'}; running ${activeMods().length ? activeMods().join(', ') : 'none'}. It may not play the same.`) : null),
       h('button', { class: 'btn primary small', onclick: () => {
         const st = loadGame(s.slot);
         if (st) {

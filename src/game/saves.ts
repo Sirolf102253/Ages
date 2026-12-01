@@ -15,6 +15,8 @@ export interface SaveMeta {
   player: string;
   race: string;
   version?: number;
+  /** Mods the game was made with. */
+  mods?: string[];
 }
 
 interface SaveFile {
@@ -49,7 +51,7 @@ export function listSaves(): SaveMeta[] {
 
 function metaFor(state: GameState, slot: string, name?: string): SaveMeta {
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
-  return { slot, name: name ?? `${human.name} — ${gameDate(state, state.turn)}`, date: Date.now(), turn: state.turn, player: human.name, race: RACES[human.race].name, version: SAVE_VERSION };
+  return { slot, name: name ?? `${human.name} — ${gameDate(state, state.turn)}`, date: Date.now(), turn: state.turn, player: human.name, race: RACES[human.race].name, version: SAVE_VERSION, mods: state.mods };
 }
 
 export function saveGame(state: GameState, slot: string, name?: string): string | null {

@@ -1,0 +1,31 @@
+{
+  "id": "guards-and-guns",
+  "name": "Guards and Guns",
+  "version": "1.0",
+  "description": "Albion raises the Coldstream Guards; the Maxim gun hits harder and costs more; academies are cheaper; the Brine Court grows faster.",
+  "units": {
+    "albion_maxim": { "cost": 125, "ranged": { "attack": 6 } },
+    "brine_drowned": { "hp": 13 }
+  },
+  "newUnits": [
+    {
+      "id": "albion_guards",
+      "copy": "albion_fusiliers",
+      "name": "Coldstream Guards",
+      "desc": "The Brigade of Guards in bearskins: the steadiest foot in the world, and they know it.",
+      "tier": 2,
+      "cost": 58,
+      "hp": 12,
+      "attack": 5,
+      "defense": 6,
+      "abilities": ["firstStrike", "leader"],
+      "requires": ["barracks", "academy"]
+    }
+  ],
+  "buildings": {
+    "academy": { "cost": 80 }
+  },
+  "races": {
+    "brine": { "growth": 0.3 }
+  }
+}

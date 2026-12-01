@@ -493,3 +493,6 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .keys-grid { display: grid; grid-template-columns: 60px 1fr auto; gap: 4px 10px; align-items: center; font-size: 13px; max-height: 280px; overflow-y: auto; }
 .key-btn { min-width: 84px; font-family: var(--mono, monospace); }
 .key-btn.clash { border-color: var(--bad); color: var(--bad); }
+
+/* Settings: mods */
+.mod-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.2); }

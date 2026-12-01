@@ -20,6 +20,7 @@ import { playerCastingSkill } from './economy';
 import { DEFAULT_REPUTATION, initDiplomacy } from './diplomacy';
 import { heroForUnit } from './heroGen';
 import { nationColors } from './colors';
+import { activeMods } from './mods';
 import { TEMPERAMENT, factionHas } from './data/factions';
 import { ALL_RULES, applySetup, startCampaignState, type ChapterRules, type Objective, type SetupOp } from './campaign';
 import type { HeroData } from './heroes';
@@ -701,6 +702,8 @@ export function createGame(opts: NewGameOptions): GameState {
   };
   if (opts.dateOffset) state.dateOffset = opts.dateOffset;
   if (opts.landform) state.landform = opts.landform;
+  const mods = activeMods();
+  if (mods.length) state.mods = mods;
 
   // Albion red, the Republic blue, the Electorate yellow; no two Powers alike.
   const colors = nationColors(opts.players);

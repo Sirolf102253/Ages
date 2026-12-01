@@ -216,6 +216,8 @@ export interface GameState {
   dateOffset?: number;
   /** The lie of the land on the Surface. */
   landform?: string;
+  /** The mods this game was made with (“id@version”). */
+  mods?: string[];
   /** Companions already taken into anyone's service (each is unique). */
   companionsHired: string[];
   /** Relations between each pair of players, keyed "a|b" with a < b. */
