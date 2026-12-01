@@ -2,6 +2,7 @@
  * Engagements: what happens when an army moves into a hostile hex, and how a
  * battle's outcome is written back into the game state.
  */
+import type { FieldLayout } from './combat/battle';
 import type { PlaneId } from './data/terrain';
 import { isCargo, raceUnits, transportCapacity, unitDef } from './data/units';
 import { destroyCity, transferCity } from './cities';
@@ -29,6 +30,8 @@ export interface Engagement {
   siteId: number | null;
   /** Tiles the attacker walked this move (oldest first) — used to step back off shared hexes. */
   trail?: number[];
+  /** Fight on this battlefield rather than one suited to the ground (scenarios, tests). */
+  layout?: FieldLayout;
 }
 
 export interface BattleOutcome {

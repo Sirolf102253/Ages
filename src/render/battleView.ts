@@ -107,8 +107,10 @@ export class BattleView {
     for (let i = 0; i < grid.size; i++) {
       const w = this.tileWorld(i);
       const t = b.tiles[i];
-      const lift = t.kind === 'hazard' ? -0.08 : t.kind === 'water' ? -0.16 : 0;
+      const lift = t.kind === 'hazard' ? -0.08 : t.kind === 'water' ? -0.16 : t.kind === 'chasm' ? -0.75 : t.deco === 'ford' ? -0.1 : t.deco === 'trench' ? -0.07 : 0;
       m.makeTranslation(w.x, lift + (hash2(i, 3) - 0.5) * 0.04, w.z);
+      // Out in the Aether a chasm is open void: no tile at all, only the sky below.
+      if (t.kind === 'chasm' && plane === 2) m.makeScale(0.0001, 0.0001, 0.0001).setPosition(w.x, -5, w.z);
       this.tiles.setMatrixAt(i, m);
       // Battle hexes are seen up close with little scenery, so lift the map palette a touch.
       const base = new THREE.Color(terr.color).lerp(new THREE.Color(terr.color2), hash2(i, 9)).multiplyScalar(plane === 1 ? 1.55 : 1.4);
@@ -116,8 +118,14 @@ export class BattleView {
       if (t.kind === 'wall' || t.kind === 'gate' || t.kind === 'tower' || t.deco === 'rubble') base.multiplyScalar(0.7);
       if (t.kind === 'hazard') base.setHex(0xff5a18);
       if (t.kind === 'water') base.setHex(plane === 1 ? 0x10181a : 0x22302c).lerp(new THREE.Color(plane === 1 ? 0x080e10 : 0x182422), hash2(i, 11));
+      // Rivers and pools on dry land run clearer than the coal-dark sea.
+      if (t.kind === 'water' && (b.layout === 'river' || b.layout === 'pools')) base.setHex(plane === 1 ? 0x1a3036 : 0x325a62).lerp(new THREE.Color(plane === 1 ? 0x10222a : 0x24464e), hash2(i, 11));
       if (t.deco === 'shoal') base.setHex(plane === 1 ? 0x2a3a36 : 0x4a6a5e).lerp(new THREE.Color(0x3a5048), hash2(i, 12) * 0.5);
       if (t.deco === 'fog') base.lerp(new THREE.Color(0x8a9496), 0.35);
+      if (t.kind === 'chasm') base.setHex(plane === 1 ? 0x060504 : 0x0c0a09);
+      if (t.deco === 'ford') base.setHex(plane === 1 ? 0x2a3a36 : 0x4a6a5e).lerp(new THREE.Color(0x6a7a6a), hash2(i, 14) * 0.4);
+      if (t.deco === 'bridge') base.setHex(0x6a4a2a).lerp(new THREE.Color(0x4a3220), hash2(i, 13) * 0.5);
+      if (t.deco === 'trench') base.multiplyScalar(0.55);
       this.tileBase.push(base);
       this.tiles.setColorAt(i, base);
     }
@@ -205,6 +213,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
     // obstacles
     this.buildObstacles();
+    this.buildFeatures();
     this.buildForts();
     // scenery ring
     this.buildScenery(plane);
@@ -264,6 +273,64 @@ if (gW.x + gW.y + gW.z > 0.0) {
         mesh.rotation.y = hash2(i, k, 7) * 6;
         mesh.castShadow = true;
         this.scene.add(mesh);
+      }
+    }
+  }
+
+  /** Houses, hedges, trenches, pillars, ruined walls and bridges of the battlefield's layout. */
+  private buildFeatures() {
+    const b = this.b;
+    const flat = (c: number, o: { rough?: number; metal?: number } = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? 0.85, metalness: o.metal ?? 0, flatShading: true });
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      return mesh;
+    };
+    const wall = flat(0xb8a888);
+    const roof = flat(0x5a3a2a);
+    const stone = flat([0x8a847a, 0x5a5048, 0x4a4a58][b.plane]);
+    const green = flat(0x34502a, { rough: 1 });
+    const sand = flat(0xa89878, { rough: 1 });
+    const wood = flat(0x5a3e24);
+    for (let i = 0; i < b.tiles.length; i++) {
+      const t = b.tiles[i];
+      const w = this.tileWorld(i);
+      const h = (k: number) => hash2(i, k, 77);
+      switch (t.deco) {
+        case 'house': {
+          const ry = Math.floor(h(1) * 4) * (Math.PI / 2) + 0.2;
+          add(new THREE.BoxGeometry(1.15, 0.75, 0.95), wall, w.x, 0.375, w.z, ry);
+          add(new THREE.CylinderGeometry(0, 0.82, 1.0, 3).rotateZ(Math.PI / 2).scale(1, 0.55, 1), roof, w.x, 0.95, w.z, ry + Math.PI / 2);
+          add(new THREE.BoxGeometry(0.15, 0.35, 0.15), wall, w.x + 0.3, 1.05, w.z, ry);
+          break;
+        }
+        case 'hedge':
+          for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(0.55, 0.32, 0.28), green, w.x + (k - 1) * 0.45, 0.16, w.z + (h(k) - 0.5) * 0.3, h(k + 5) * 0.6 - 0.3);
+          break;
+        case 'trench':
+          for (const z of [-0.55, 0.55]) for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(0.34, 0.12, 0.2), sand, w.x + (k - 1) * 0.36, 0.02, w.z + z, (h(k + 9) - 0.5) * 0.4);
+          break;
+        case 'pillar':
+          if (b.plane === 1) add(new THREE.ConeGeometry(0.5, 2.6, 7), stone, w.x, 1.3, w.z, h(2) * 6);
+          else {
+            add(new THREE.CylinderGeometry(0.32, 0.38, 2.2, 10), stone, w.x, 1.1, w.z);
+            add(new THREE.BoxGeometry(0.85, 0.18, 0.85), stone, w.x, 2.25, w.z, h(2));
+          }
+          break;
+        case 'ruin':
+          add(new THREE.BoxGeometry(1.2, 0.5 + h(3) * 0.6, 0.28), stone, w.x, 0.4, w.z, h(4) * 3, 0, (h(5) - 0.5) * 0.25);
+          add(new THREE.BoxGeometry(0.5, 0.35, 0.4), stone, w.x + 0.35, 0.17, w.z + 0.35, h(6) * 3);
+          break;
+        case 'bridge':
+          for (const z of [-0.62, 0.62]) {
+            add(new THREE.BoxGeometry(1.8, 0.08, 0.07), wood, w.x, 0.28, w.z + z);
+            for (const x of [-0.7, 0, 0.7]) add(new THREE.BoxGeometry(0.08, 0.3, 0.08), wood, w.x + x, 0.14, w.z + z);
+          }
+          break;
       }
     }
   }

@@ -19,6 +19,12 @@ import { I } from '../ui/icons';
 import { confirmModal } from '../ui/modals';
 import type { BattleRunner } from './controller';
 
+/** How the battle bar names the lie of the field. */
+const LAYOUT_NAMES: Record<string, string> = {
+  river: 'a river crossing', village: 'a village', ridge: 'a ridge', copses: 'copses', ruins: 'ruins', trenches: 'entrenchments',
+  chasm: 'a chasm', pillars: 'a pillared hall', pools: 'black pools', islets: 'islets in the void',
+};
+
 export class BattleController implements BattleRunner {
   /** The battle on screen, if any (handy from the dev console). */
   active: BattleSession | null = null;
@@ -365,7 +371,7 @@ class BattleSession {
     const s1 = b.sides[1];
     clear(this.top);
     const side = (s: B.BattleSide, i: number) => h('span', { class: 'side', style: { opacity: b.active === i ? '1' : '0.55' } }, h('span', { class: 'dot', style: { background: hex(s.color) } }), s.name, h('span', { class: 'muted', style: { fontFamily: 'var(--font)', fontSize: '12px' } }, `${B.liveUnits(b, i as 0 | 1).length} unit${B.liveUnits(b, i as 0 | 1).length === 1 ? '' : 's'}`));
-    this.top.append(side(s0, 0), h('span', { class: 'vs' }, `Round ${b.round} · ${TERRAIN[b.terrain].name}, ${PLANES[b.plane].name}${b.cityName ? ' · ' + b.cityName : ''}`), side(s1, 1));
+    this.top.append(side(s0, 0), h('span', { class: 'vs' }, `Round ${b.round} · ${TERRAIN[b.terrain].name}${b.layout && LAYOUT_NAMES[b.layout] ? ` (${LAYOUT_NAMES[b.layout]})` : ''}, ${PLANES[b.plane].name}${b.cityName ? ' · ' + b.cityName : ''}`), side(s1, 1));
 
     clear(this.bottom);
     const sel = this.unit(this.selected);

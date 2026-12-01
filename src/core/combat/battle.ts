@@ -30,11 +30,13 @@ export function battleGrid(): Grid {
   return bgrid;
 }
 
-export type BTileKind = 'open' | 'rough' | 'block' | 'hazard' | 'water' | 'wall' | 'gate' | 'tower';
+export type BTileKind = 'open' | 'rough' | 'block' | 'hazard' | 'water' | 'wall' | 'gate' | 'tower' | 'chasm';
+/** Battlefield features beyond the terrain's own cover. */
+export type FieldDeco = 'rubble' | 'shoal' | 'fog' | 'ford' | 'bridge' | 'house' | 'hedge' | 'trench' | 'pillar' | 'ruin';
 export interface BTile {
   kind: BTileKind;
   /** Decoration for the renderer. */
-  deco: BattleCover | 'none' | 'rubble' | 'shoal' | 'fog';
+  deco: BattleCover | 'none' | FieldDeco;
   /** Fortifications (wall, gate, tower) have hit points; at 0 they fall to rubble. */
   hp?: number;
   maxHp?: number;
@@ -150,6 +152,8 @@ export interface Battle {
   engagement: Engagement;
   /** Fortifications, when storming a walled city. */
   walls: BattleWalls | null;
+  /** The lie of the field (land battles). */
+  layout?: FieldLayout;
 }
 
 // ───────────────────────── construction ─────────────────────────
@@ -178,25 +182,221 @@ function seaField(rng: RngState, dark: boolean): BTile[] {
   return tiles;
 }
 
-function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: FieldMode = 'land', walls: BattleWalls | null = null, wallDamage = 0): BTile[] {
+/** The lie of a land battlefield: what stands between the two armies. */
+export type FieldLayout = 'scatter' | 'river' | 'village' | 'ridge' | 'copses' | 'ruins' | 'trenches' | 'chasm' | 'pillars' | 'pools' | 'islets';
+
+/** Which layout a battle over this ground is fought on. */
+export function pickLayout(rng: RngState, terrain: TerrainId, isCity: boolean): FieldLayout {
+  if (isCity) return rand(rng) < 0.75 ? 'village' : 'trenches';
+  const t = TERRAIN[terrain];
+  const table: [FieldLayout, number][] =
+    t.plane === 2 ? [['islets', 0.55], ['scatter', 0.45]]
+    : t.plane === 1 ? (terrain === 'magma' ? [['scatter', 0.5], ['chasm', 0.5]] : [['chasm', 0.3], ['pillars', 0.3], ['pools', 0.2], ['scatter', 0.2]])
+    : terrain === 'forest' ? [['copses', 0.5], ['river', 0.2], ['village', 0.15], ['scatter', 0.15]]
+    : terrain === 'hills' ? [['ridge', 0.45], ['ruins', 0.2], ['trenches', 0.15], ['scatter', 0.2]]
+    : terrain === 'mountain' ? [['ridge', 0.4], ['chasm', 0.25], ['scatter', 0.35]]
+    : terrain === 'swamp' ? [['pools', 0.5], ['river', 0.25], ['scatter', 0.25]]
+    : terrain === 'desert' ? [['ruins', 0.4], ['ridge', 0.2], ['scatter', 0.4]]
+    : terrain === 'tundra' ? [['river', 0.2], ['ridge', 0.3], ['scatter', 0.5]]
+    : [['river', 0.25], ['village', 0.25], ['trenches', 0.15], ['ridge', 0.1], ['scatter', 0.25]];
+  let x = rand(rng);
+  for (const [l, w] of table) if ((x -= w) < 0) return l;
+  return 'scatter';
+}
+
+/** A meandering north–south line through the middle of the field (a river, a chasm). */
+function meander(rng: RngState): number[] {
+  const cols: number[] = [];
+  let c = 4 + Math.floor(rand(rng) * 5);
+  for (let r = 0; r < BF_H; r++) {
+    cols.push(c);
+    c = Math.max(4, Math.min(BF_W - 5, c + (rand(rng) < 0.3 ? -1 : rand(rng) < 0.45 ? 1 : 0)));
+  }
+  return cols;
+}
+
+/** Lay out the middle of a land battlefield. */
+function layField(rng: RngState, tiles: BTile[], layout: FieldLayout, cover: BattleCover) {
+  const at = (c: number, r: number) => (c >= 0 && c < BF_W && r >= 0 && r < BF_H ? bgrid.index(c, r) : -1);
+  const set = (c: number, r: number, t: BTile) => {
+    const i = at(c, r);
+    if (i >= 0) tiles[i] = t;
+  };
+  const mid = () => 3 + Math.floor(rand(rng) * (BF_W - 6));
+  const row = () => Math.floor(rand(rng) * BF_H);
+  switch (layout) {
+    case 'river': {
+      const cols = meander(rng);
+      cols.forEach((c, r) => set(c, r, { kind: 'water', deco: 'none' }));
+      const crossings = shuffle(rng, Array.from({ length: BF_H }, (_, r) => r)).slice(0, 2 + Math.floor(rand(rng) * 2));
+      crossings.forEach((r, k) => set(cols[r], r, k === 0 && rand(rng) < 0.7 ? { kind: 'open', deco: 'bridge' } : { kind: 'rough', deco: 'ford' }));
+      for (let k = 0; k < 4; k++) {
+        const r = row();
+        const c = cols[r] + (rand(rng) < 0.5 ? -1 : 1);
+        if (tiles[at(c, r)]?.kind === 'open') set(c, r, { kind: 'rough', deco: cover === 'trees' ? 'trees' : 'reeds' });
+      }
+      break;
+    }
+    case 'village': {
+      const cc = 5 + Math.floor(rand(rng) * 3);
+      const cr = 2 + Math.floor(rand(rng) * 5);
+      const around = shuffle(rng, bgrid.within(bgrid.index(cc, cr), 2).filter((i) => bgrid.col(i) >= 3 && bgrid.col(i) <= BF_W - 4));
+      around.slice(0, 5 + Math.floor(rand(rng) * 3)).forEach((i) => (tiles[i] = { kind: 'block', deco: 'house' }));
+      for (let k = 0; k < 5; k++) {
+        const i = at(mid(), row());
+        if (i >= 0 && tiles[i].kind === 'open' && tiles[i].deco === 'none') tiles[i] = { kind: 'rough', deco: 'hedge' };
+      }
+      break;
+    }
+    case 'ridge': {
+      const cols = meander(rng);
+      cols.forEach((c, r) => set(c, r, rand(rng) < 0.25 ? { kind: 'block', deco: 'rocks' } : { kind: 'rough', deco: cover === 'dunes' ? 'dunes' : 'rocks' }));
+      // A gap or two through the crest.
+      for (let k = 0; k < 2; k++) {
+        const r = row();
+        set(cols[r], r, { kind: 'open', deco: 'none' });
+      }
+      break;
+    }
+    case 'copses': {
+      for (let k = 0; k < 3 + Math.floor(rand(rng) * 2); k++) {
+        const c = bgrid.index(mid(), row());
+        tiles[c] = { kind: 'block', deco: 'trees' };
+        for (const n of bgrid.neighbors(c)) if (rand(rng) < 0.6 && bgrid.col(n) >= 3 && bgrid.col(n) <= BF_W - 4) tiles[n] = { kind: 'rough', deco: 'trees' };
+      }
+      break;
+    }
+    case 'ruins': {
+      for (let k = 0; k < 4; k++) {
+        const c = mid();
+        const r = row();
+        const len = 2 + Math.floor(rand(rng) * 2);
+        for (let j = 0; j < len; j++) set(c, r + j, rand(rng) < 0.55 ? { kind: 'block', deco: 'ruin' } : { kind: 'rough', deco: 'rubble' });
+      }
+      break;
+    }
+    case 'trenches': {
+      // Zig-zag trench lines before each army, with gaps for sallies.
+      for (const base of [3, BF_W - 4]) {
+        let c = base;
+        for (let r = 0; r < BF_H; r++) {
+          if (rand(rng) < 0.8) set(c, r, { kind: 'rough', deco: 'trench' });
+          c = base + (r % 2);
+        }
+      }
+      for (let k = 0; k < 2; k++) set(mid(), row(), { kind: 'block', deco: 'rocks' });
+      break;
+    }
+    case 'chasm': {
+      const cols = meander(rng);
+      cols.forEach((c, r) => set(c, r, { kind: 'chasm', deco: 'none' }));
+      const bridges = shuffle(rng, Array.from({ length: BF_H }, (_, r) => r)).slice(0, 1 + Math.floor(rand(rng) * 2));
+      for (const r of bridges) set(cols[r], r, { kind: 'open', deco: 'bridge' });
+      for (let k = 0; k < 3; k++) {
+        const i = at(mid(), row());
+        if (i >= 0 && tiles[i].kind === 'open' && tiles[i].deco === 'none') tiles[i] = { kind: 'block', deco: cover === 'crystals' ? 'crystals' : 'pillar' };
+      }
+      break;
+    }
+    case 'pillars': {
+      for (let c = 3; c <= BF_W - 4; c++) for (let r = 0; r < BF_H; r++) {
+        if ((c + r * 2) % 4 === 0 && rand(rng) < 0.75) set(c, r, { kind: 'block', deco: 'pillar' });
+        else if (rand(rng) < 0.1) set(c, r, { kind: 'rough', deco: cover === 'none' ? 'rocks' : cover });
+      }
+      break;
+    }
+    case 'pools': {
+      for (let k = 0; k < 2 + Math.floor(rand(rng) * 2); k++) {
+        const c = bgrid.index(mid(), row());
+        tiles[c] = { kind: 'water', deco: 'none' };
+        for (const n of bgrid.neighbors(c)) {
+          if (bgrid.col(n) < 3 || bgrid.col(n) > BF_W - 4) continue;
+          if (rand(rng) < 0.45) tiles[n] = { kind: 'water', deco: 'none' };
+          else if (rand(rng) < 0.4) tiles[n] = { kind: 'rough', deco: cover === 'none' ? 'reeds' : cover };
+        }
+      }
+      break;
+    }
+    case 'islets': {
+      // Islands adrift in the void, joined by narrow necks of rock.
+      for (let i = 0; i < tiles.length; i++) {
+        const c = bgrid.col(i);
+        if (c >= 3 && c <= BF_W - 4) tiles[i] = { kind: 'chasm', deco: 'none' };
+      }
+      for (let k = 0; k < 2 + Math.floor(rand(rng) * 2); k++) {
+        const c = bgrid.index(4 + Math.floor(rand(rng) * (BF_W - 8)), 1 + Math.floor(rand(rng) * (BF_H - 2)));
+        tiles[c] = { kind: 'open', deco: 'none' };
+        for (const n of bgrid.neighbors(c)) if (rand(rng) < 0.7) tiles[n] = rand(rng) < 0.2 ? { kind: 'rough', deco: cover === 'none' ? 'rocks' : cover } : { kind: 'open', deco: 'none' };
+      }
+      for (let k = 0; k < 2; k++) {
+        let r = 1 + Math.floor(rand(rng) * (BF_H - 2));
+        for (let c = 3; c <= BF_W - 4; c++) {
+          set(c, r, tiles[at(c, r)].kind === 'chasm' ? { kind: 'open', deco: 'none' } : tiles[at(c, r)]);
+          if (rand(rng) < 0.3) r = Math.max(0, Math.min(BF_H - 1, r + (rand(rng) < 0.5 ? -1 : 1)));
+        }
+      }
+      break;
+    }
+    case 'scatter':
+      break;
+  }
+}
+
+/** Make sure a column of foot soldiers can get from one army to the other: if not, cut a way through. */
+function keepCrossing(tiles: BTile[]) {
+  const walk = (t: BTile) => t.kind === 'open' || t.kind === 'rough' || t.kind === 'gate';
+  const seen = new Set<number>();
+  const q: number[] = [];
+  for (let r = 0; r < BF_H; r++) {
+    const i = bgrid.index(0, r);
+    if (walk(tiles[i])) {
+      seen.add(i);
+      q.push(i);
+    }
+  }
+  while (q.length) for (const n of bgrid.neighbors(q.pop()!)) if (!seen.has(n) && walk(tiles[n])) {
+    seen.add(n);
+    q.push(n);
+  }
+  for (let r = 0; r < BF_H; r++) if (seen.has(bgrid.index(BF_W - 1, r))) return;
+  const r = Math.floor(BF_H / 2);
+  for (let c = 0; c < BF_W; c++) {
+    const i = bgrid.index(c, r);
+    const t = tiles[i];
+    if (walk(t)) continue;
+    tiles[i] = t.kind === 'water' || t.kind === 'chasm' ? { kind: 'open', deco: 'bridge' } : { kind: 'open', deco: 'none' };
+  }
+}
+
+export function makeField(rng: RngState, terrain: TerrainId, isCity: boolean, mode: FieldMode = 'land', walls: BattleWalls | null = null, wallDamage = 0, layout?: FieldLayout): BTile[] {
   if (mode === 'sea') return seaField(rng, TERRAIN[terrain].plane === EMBERDEEP);
   const tiles: BTile[] = Array.from({ length: BF_W * BF_H }, () => ({ kind: 'open', deco: 'none' }));
   const cover = TERRAIN[terrain].cover;
+  const lay = layout ?? (walls ? 'scatter' : pickLayout(rng, terrain, isCity));
+  layField(rng, tiles, lay, cover);
+  const sparse = lay !== 'scatter';
   const counts: Record<string, [number, number]> = {
     none: [2, 1], trees: [12, 4], rocks: [7, 6], crystals: [7, 5], fungi: [10, 4], spires: [6, 7], reeds: [12, 1], dunes: [8, 2], magma: [4, 3],
   };
-  const [rough, block] = counts[cover] ?? [3, 2];
+  const [rough0, block0] = counts[cover] ?? [3, 2];
+  const rough = sparse ? Math.ceil(rough0 / 3) : rough0;
+  const block = sparse ? Math.ceil(block0 / 3) : block0;
   const free = shuffle(rng, Array.from({ length: BF_W * BF_H }, (_, i) => i).filter((i) => {
     const c = bgrid.col(i);
     return c >= 3 && c <= BF_W - 4;
   }));
   let k = 0;
-  for (let i = 0; i < block && k < free.length; i++, k++) {
+  for (let i = 0; i < block && k < free.length; k++) {
+    if (tiles[free[k]].kind !== 'open' || tiles[free[k]].deco !== 'none') continue;
     tiles[free[k]] = { kind: cover === 'magma' ? 'hazard' : 'block', deco: cover === 'none' ? 'rocks' : cover };
+    i++;
   }
-  for (let i = 0; i < rough && k < free.length; i++, k++) {
+  for (let i = 0; i < rough && k < free.length; k++) {
+    if (tiles[free[k]].kind !== 'open' || tiles[free[k]].deco !== 'none') continue;
     tiles[free[k]] = { kind: 'rough', deco: cover === 'none' ? 'reeds' : cover };
+    i++;
   }
+  keepCrossing(tiles);
   if (mode === 'shore') {
     // The attacking fleet holds a strip of sea along the west edge, with shoals off the beach.
     for (let i = 0; i < tiles.length; i++) if (bgrid.col(i) <= 2) tiles[i] = { kind: 'water', deco: bgrid.col(i) === 2 && rand(rng) < 0.35 ? 'shoal' : 'none' };
@@ -376,8 +576,10 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   // The Great Wall: the Dragon Throne's defenders behind earthworks or a bastion fight harder.
   const greatWall = city && cityWallLevel(city.buildings) && factionHas(state.players[city.owner]?.race, 'great_wall') ? 1 : 0;
   const terrDef = TERRAIN[terrain].defense;
+  const layout: FieldLayout = mode === 'land' && !walls ? e.layout ?? pickLayout(rng, terrain, !!city) : 'scatter';
   const b: Battle = {
-    tiles: makeField(rng, terrain, !!city, mode, walls, city?.siege?.damage ?? 0),
+    tiles: makeField(rng, terrain, !!city, mode, walls, city?.siege?.damage ?? 0, layout),
+    layout,
     units: [],
     sides: [sideFor(e.attacker, attUnits, 0), sideFor(e.defender, defUnits, terrDef + cityDef + greatWall)],
     round: 1,
@@ -521,7 +723,7 @@ export function effDefense(b: Battle, u: BUnit): number {
   let d = u.defense + u.buffs.defense + planePenalty(b, u).defense + b.sides[u.side].defenseBonus + statusMods(u.status).defense;
   if (underAura(b, u, 'drill')) d += 1;
   if (thinRedLine(b, u)) d += 1;
-  if (b.tiles[u.pos]?.kind === 'rough' && !has(u, 'flying')) d += 1;
+  if (b.tiles[u.pos]?.kind === 'rough' && b.tiles[u.pos]?.deco !== 'ford' && !has(u, 'flying')) d += 1;
   // Among the shoals a ship is hard to bring guns to bear on.
   if (b.tiles[u.pos]?.deco === 'shoal' && has(u, 'naval')) d += 1;
   if (u.defending) d += 2;
@@ -556,6 +758,7 @@ function tileCost(b: Battle, u: BUnit, pos: number): number | null {
   if (t.kind === 'wall' || t.kind === 'tower') return null;
   if (t.kind === 'gate') return u.side === 1 ? 1 : null;
   if (t.kind === 'water') return null;
+  if (t.kind === 'chasm') return b.plane === SKEIN && has(u, 'astral') ? 1 : null;
   if (t.kind === 'block') return null;
   if (t.kind === 'hazard') return has(u, 'fireImmune') ? 1 : null;
   if (t.kind === 'rough') return has(u, 'forester') || has(u, 'mountaineer') || (unitDef(u.def).race === 'morlock' && factionHas('morlock', 'tunnellers')) ? 1 : 2;
@@ -572,6 +775,7 @@ function terrainOk(b: Battle, u: BUnit, pos: number): boolean {
   const t = b.tiles[pos];
   if (has(u, 'naval')) return t.kind === 'water';
   if (t.kind === 'water') return has(u, 'flying');
+  if (t.kind === 'chasm') return has(u, 'flying') || (b.plane === SKEIN && has(u, 'astral'));
   return true;
 }
 
