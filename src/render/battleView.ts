@@ -58,7 +58,7 @@ export class BattleView {
   private units = new Map<number, UnitObj>();
   private forts = new Map<number, FortObj>();
   private center = new THREE.Vector3();
-  private tweens: { t: number; dur: number; fn: (k: number) => void; done: () => void }[] = [];
+  private tweens: { t: number; dur: number; fn: (k: number) => void; done: () => void; ease: (k: number) => number }[] = [];
   private unhook: () => void;
   private time = 0;
   private selRing: THREE.Mesh;
@@ -496,18 +496,48 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
   /** Dev/test switch: skip animation timing entirely. */
   static instant = false;
+  /** How quickly battles play (Settings: 1 steady, 1.4 brisk, 2 swift). */
+  static speed = battlePace();
 
-  private tween(dur: number, fn: (k: number) => void): Promise<void> {
+  private tween(dur: number, fn: (k: number) => void, ease: (k: number) => number = linear): Promise<void> {
     if (BattleView.instant) {
       fn(1);
       return Promise.resolve();
     }
-    return new Promise((done) => this.tweens.push({ t: 0, dur, fn, done }));
+    return new Promise((done) => this.tweens.push({ t: 0, dur, fn, done, ease }));
+  }
+
+  /** A blow lands: the target is knocked back along `dir` and squashed, then springs up again. */
+  private recoil(uid: number, dir: THREE.Vector3, power = 1) {
+    const o = this.units.get(uid);
+    if (!o || o.dead) return;
+    const base = o.root.position.clone();
+    const push = dir.clone().setY(0).normalize().multiplyScalar(0.16 * power);
+    const s0 = o.root.scale.clone();
+    void this.tween(0.22, (k) => {
+      if (o.dead) return;
+      const kick = Math.sin(Math.min(1, k * 1.6) * Math.PI) * (1 - k * 0.4);
+      o.root.position.set(base.x + push.x * kick, o.root.position.y, base.z + push.z * kick);
+      const sq = 1 - 0.14 * power * Math.sin(k * Math.PI) * (1 - k);
+      o.root.scale.set(s0.x * (2 - sq), s0.y * sq, s0.z * (2 - sq));
+    }).then(() => {
+      if (o.dead) return;
+      o.root.position.set(base.x, o.root.position.y, base.z);
+      o.root.scale.copy(s0);
+    });
+  }
+
+  /** A beat of stillness on impact, so a hit registers. */
+  private hitStop(dmg: number | undefined): Promise<void> {
+    return dmg ? this.wait(Math.min(0.09, 0.035 + dmg * 0.008)) : Promise.resolve();
   }
 
   private floatText(pos: THREE.Vector3, text: string, cls = '', color?: string) {
     const p = this.engine.project(pos);
     const el = document.createElement('div');
+    // Heavy blows print large.
+    const n = /^-(\d+)$/.exec(text);
+    if (n && Number(n[1]) >= 6) cls += ' heavy';
     el.className = `float-num ${cls}`;
     el.textContent = text;
     if (color) el.style.color = color;
@@ -610,38 +640,51 @@ if (gW.x + gW.y + gW.z > 0.0) {
     else this.dust(o.root.position, 6, 0x6a6058);
     audio.fall(this.pan(at), machine);
     const y0 = o.root.position.y;
-    await this.tween(0.5, (k) => {
-      o.root.position.y = y0 - k * 0.6;
-      o.root.rotation.z = k * 0.6;
-    });
+    const side = Math.sign(Math.sin(uid * 12.9898)) || 1;
+    await this.tween(0.32, (k) => {
+      o.root.rotation.z = side * k * (machine ? 0.35 : 1.35);
+      o.root.position.y = y0 - (machine ? k * 0.5 : k * k * 0.12);
+    }, easeInQuad);
+    if (!machine) this.dust(o.root.position, 4, 0x6a6058);
+    await this.tween(0.35, (k) => {
+      o.root.position.y = y0 - (machine ? 0.5 + k * 0.3 : 0.12 + k * 0.5);
+    }, easeInQuad);
     o.root.visible = false;
     o.hp.style.display = 'none';
     o.badges.style.display = 'none';
   }
 
   async playFx(list: BattleFx[], fast = false): Promise<void> {
-    const sp = fast ? 0.45 : 1;
+    const sp = (fast ? 0.5 : 1) / BattleView.speed;
     for (const fx of list) {
       switch (fx.t) {
         case 'move': {
           const o = this.units.get(fx.uid);
           if (!o) break;
-          let prev = o.root.position.clone();
-          for (const t of fx.path) {
-            const to = this.tileWorld(t);
-            const from = prev.clone();
-            const dx = to.x - from.x;
-            const dz = to.z - from.z;
-            o.root.rotation.y = Math.atan2(dx, dz);
-            const flying = !!o.fig.userData.flying;
-            await this.tween(0.16 * sp, (k) => {
-              o.root.position.lerpVectors(from, to, k);
-              o.root.position.y = o.fig.userData.naval ? -0.12 : Math.sin(k * Math.PI) * 0.12;
-            });
-            if (!flying) this.dust(to, o.fig.userData.naval ? 3 : 2);
-            if (!flying && !o.fig.userData.naval) audio.steps(this.pan(to), ['cavalry', 'beast', 'drake', 'sauropod', 'theropod', 'jackal'].includes(this.archOf(fx.uid)), 1);
-            prev = to;
-          }
+          // One glide along the whole path: quick off the mark, easing into place, a hop per hex.
+          const pts = [o.root.position.clone(), ...fx.path.map((t) => this.tileWorld(t))];
+          const flying = !!o.fig.userData.flying;
+          const naval = !!o.fig.userData.naval;
+          const heavyFoot = ['cavalry', 'beast', 'drake', 'sauropod', 'theropod', 'jackal'].includes(this.archOf(fx.uid));
+          const n = pts.length - 1;
+          let last = 0;
+          await this.tween((0.07 + n * 0.12) * sp, (k) => {
+            const x = k * n;
+            const seg = Math.min(n - 1, Math.floor(x));
+            const f = x - seg;
+            const a = pts[seg];
+            const c = pts[seg + 1];
+            o.root.position.lerpVectors(a, c, f);
+            o.root.position.y = naval ? -0.12 : Math.sin(f * Math.PI) * (flying ? 0.05 : 0.1);
+            o.root.rotation.y = Math.atan2(c.x - a.x, c.z - a.z);
+            // Each hex reached: a puff of dust and a footfall.
+            const reached = Math.floor(x + 1e-6);
+            while (last < reached && last < n) {
+              last++;
+              if (!flying) this.dust(pts[last], naval ? 3 : 2);
+              if (!flying && !naval) audio.steps(this.pan(pts[last]), heavyFoot, 1);
+            }
+          }, easeInOutSine);
           const u = this.b.units.find((x) => x.uid === fx.uid)!;
           o.root.rotation.y = u.side === 0 ? Math.PI / 2 : -Math.PI / 2;
           break;
@@ -654,8 +697,13 @@ if (gW.x + gW.y + gW.z > 0.0) {
           const to = d.root.position.clone();
           const dir = to.clone().sub(from);
           a.root.rotation.y = Math.atan2(dir.x, dir.z);
-          await this.tween(0.14 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.38 * k));
+          // A short draw back, then the lunge.
+          await this.tween(0.07 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, -0.06 * k), easeOutQuad);
+          await this.tween(0.1 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, -0.06 + 0.46 * k), easeInCubic);
           this.flash(fx.target, 0xff5030);
+          const big = ['cavalry', 'beast', 'drake', 'sauropod', 'theropod', 'golem', 'shoggoth', 'tripod', 'tower', 'landship'].includes(this.archOf(fx.uid));
+          if (fx.dmg) this.recoil(fx.target, dir, big ? 1.4 : 1);
+          if (fx.dmg && (big || fx.dmg >= 5)) this.engine.rig.shake(big ? 0.07 : 0.04);
           const hitAt = from.clone().addScaledVector(dir, 0.62).setY(0.55);
           if (fx.dmg) this.sparks(hitAt, 0xffe0a0, 9);
           const steel = ['sword', 'spear', 'axe', 'hammer', 'lance', 'rifle', 'cane'].includes(this.weaponOf(fx.uid));
@@ -663,9 +711,10 @@ if (gW.x + gW.y + gW.z > 0.0) {
           else audio.thud(this.pan(hitAt));
           this.dust(to, 3);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
-          await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.38 * (1 - k)));
           if (fx.killed) void this.die(fx.target);
-          await this.wait(0.08 * sp);
+          await this.hitStop(fx.dmg);
+          await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.4 * (1 - k)), easeOutCubic);
+          await this.wait(0.04 * sp);
           break;
         }
         case 'ranged': {
@@ -744,9 +793,11 @@ if (gW.x + gW.y + gW.z > 0.0) {
           else this.dust(to, 3);
           if (fx.kind === 'fire') this.smokeFx.emit({ pos: to, count: 5, spread: 0.2, vel: new THREE.Vector3(0, 0.6, 0), velSpread: 0.2, life: [0.9, 1.5], size: [0.2, 0.6], color: 0x2a2420, alpha: 0.5 });
           this.flash(fx.target, color);
+          if (fx.dmg) this.recoil(fx.target, to.clone().sub(from), fx.kind === 'shell' ? 1.3 : 0.8);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           if (fx.killed) void this.die(fx.target);
-          await this.wait(0.1 * sp);
+          await this.hitStop(fx.dmg);
+          await this.wait(0.06 * sp);
           break;
         }
         case 'breach': {
@@ -885,7 +936,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
     for (const tw of [...this.tweens]) {
       tw.t += dt;
       const k = Math.min(1, tw.t / tw.dur);
-      tw.fn(k);
+      tw.fn(tw.ease(k));
       if (k >= 1) {
         this.tweens.splice(this.tweens.indexOf(tw), 1);
         tw.done();
@@ -943,4 +994,52 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
   static readonly W = BF_W;
   static readonly H = BF_H;
+}
+
+// ───────────────────────── easing ─────────────────────────
+
+function linear(k: number): number {
+  return k;
+}
+function easeInQuad(k: number): number {
+  return k * k;
+}
+function easeOutQuad(k: number): number {
+  return 1 - (1 - k) * (1 - k);
+}
+function easeInCubic(k: number): number {
+  return k * k * k;
+}
+function easeOutCubic(k: number): number {
+  return 1 - Math.pow(1 - k, 3);
+}
+function easeInOutSine(k: number): number {
+  return -(Math.cos(Math.PI * k) - 1) / 2;
+}
+
+// ───────────────────────── pace ─────────────────────────
+
+export const BATTLE_PACES = [
+  { value: 1, label: 'Steady' },
+  { value: 1.4, label: 'Brisk' },
+  { value: 2, label: 'Swift' },
+];
+
+/** The battle pace chosen in Settings (brisk unless changed). */
+export function battlePace(): number {
+  try {
+    const v = Number(localStorage.getItem('ages.battlePace'));
+    return BATTLE_PACES.some((p) => p.value === v) ? v : 1.4;
+  } catch {
+    return 1.4;
+  }
+}
+
+export function setBattlePace(v: number): void {
+  BattleView.speed = v;
+  try {
+    localStorage.setItem('ages.battlePace', String(v));
+  } catch {
+    /* ignore */
+  }
 }

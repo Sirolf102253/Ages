@@ -20,6 +20,7 @@ import { FACTION_TRAITS } from '../core/data/factions';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 import { KEY_ACTIONS, clashes, keyFor, keyLabel, resetKeys, setKey } from './keymap';
 import { COLOR_NAMES, HOUSE_COLORS, colorAllowed } from '../core/colors';
+import { BATTLE_PACES, BattleView, setBattlePace } from '../render/battleView';
 
 export interface MenuHooks {
   newGame(opts: NewGameOptions): void;
@@ -66,6 +67,8 @@ export function settingsModal(hooks: MenuHooks) {
     body.appendChild(h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } },
       h('span', { class: 'muted', style: { fontSize: '12px', flex: '1' } }, n ? `Music: ${n} period recordings.` : 'Music: the synthesized score. Period recordings can be downloaded.'),
       desktop()?.fetchMusic ? h('button', { class: 'btn small', onclick: () => musicModal() }, n ? 'Update music\u2026' : 'Download period music\u2026') : null));
+    body.appendChild(h('div', { class: 'sect-title' }, 'Battles'));
+    body.appendChild(h('div', { class: 'field' }, h('label', null, 'Pace of the fighting'), h('div', { class: 'seg' }, BATTLE_PACES.map((p) => h('button', { class: `btn ${BattleView.speed === p.value ? 'active' : ''}`, onclick: () => { setBattlePace(p.value); render(); } }, p.label)))));
     body.appendChild(h('div', { class: 'sect-title' }, 'Display'));
     body.appendChild(toggle('Full screen (F11)', isFullscreen(), (v) => void setFullscreen(v).then(render), 'remembered between sessions'));
     const cur = uiScaleSetting();

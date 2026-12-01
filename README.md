@@ -321,7 +321,8 @@ npm run typecheck
 In battle: click a unit to select it, click a highlighted hex to move, click an
 enemy to attack (melee or ranged) or a wall, gate or tower to batter it,
 **Q / W / R** use the selected unit's abilities, **D** entrench, **Space** next
-unit, **E** end turn.
+unit, **E** end turn, **A** hand the fight to your officers (Auto) or take
+command again, at any point. Settings → Battles sets the pace.
 
 Every key except Esc and F11 can be changed in **Settings → Keys** (clashes
 are marked); the arrow keys always pan.

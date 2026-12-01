@@ -353,6 +353,14 @@ fast as ordinary troops. Items are planned *(later)*.
 - Battles end when a side is destroyed or withdraws; after 25 rounds the
   defender holds. Auto-resolve runs the same engine with the AI on both
   sides. *(v1)*
+- **Auto and back** *(v1)*: in a fought battle, **Auto (A)** hands the
+  player's side to the AI, which plays it a unit at a time; **Take command
+  (A)** returns control from the next unit on, as often as wished. The AI
+  played a unit at a time fights exactly as it does a whole side at once.
+- **Pace** *(v1)*: Settings → Battles sets the pace (steady, brisk, swift).
+  Moves glide with easing, blows wind up and land with a beat of hit-stop, a
+  recoil and a squash on the target, heavy hits print large, and the fallen
+  topple.
 - **Layouts** *(v1)*: a land field takes one of eleven layouts, chosen from
   the terrain, the world and the battle's seed (`pickLayout` in
   `core/combat/battle.ts`): *open ground*; a *river* meandering across with
@@ -597,5 +605,4 @@ taken if the paper goes unread. The AI weighs the answers it can afford.
 
 ## 17. Planned
 More and intersecting campaigns (the Republic, the Morlocks, the Martians,
-the Dragon Throne) · online multiplayer (lockstep on the deterministic core)
-· scenario editor · mods.
+the Dragon Throne) · scenario editor · mods.

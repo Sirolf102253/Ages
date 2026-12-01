@@ -3,7 +3,7 @@
  * AI turns for the other side, animation playback and the battle HUD.
  */
 import * as B from '../core/combat/battle';
-import { aiPlaySide } from '../core/combat/battleAI';
+import { aiActUnit, aiNextUnit, aiOpenSide } from '../core/combat/battleAI';
 import { SPELLS } from '../core/data/spells';
 import { ABILITY_INFO, unitDef } from '../core/data/units';
 import { ACTIVE_INFO, STATUS_INFO, type ActiveId, type StatusId } from '../core/data/abilities';
@@ -18,7 +18,7 @@ import { clear, h, hex, icon, tip } from '../ui/dom';
 import { I } from '../ui/icons';
 import { confirmModal } from '../ui/modals';
 import type { BattleRunner } from './controller';
-import { isKey } from '../ui/keymap';
+import { isKey, keyFor, keyLabel } from '../ui/keymap';
 
 /** How the battle bar names the lie of the field. */
 const LAYOUT_NAMES: Record<string, string> = {
@@ -62,8 +62,12 @@ class BattleSession {
   private abilityMode: ActiveId | null = null;
   private humanSide: 0 | 1;
   private endTurnResolve: (() => void) | null = null;
+  /** The player's side is fought by the AI (switched on and off at will). */
   private auto = false;
   private acting = false;
+  /** The side-turn the AI has opened (retreat check and ritual), and the units it has handled in it. */
+  private aiTurn = '';
+  private aiDone = new Set<number>();
   private savedRig: { d: number; gd: number; bounds: [number, number, number, number]; heightAt: (x: number, z: number) => number; near: number; far: number; tx: number; tz: number };
   private prevLook: SceneLook;
   private prevScene: import('three').Scene;
@@ -121,7 +125,8 @@ class BattleSession {
     this.on(window, 'keydown', ((e: KeyboardEvent) => {
       if (document.querySelector('.modal-back')) return;
       const k = e.key.toLowerCase();
-      if (k === 'enter' || isKey('battleEnd', k)) this.endTurn();
+      if (isKey('battleAuto', k)) this.toggleAuto();
+      else if (k === 'enter' || isKey('battleEnd', k)) this.endTurn();
       else if (isKey('battleDefend', k)) this.defend();
       else if (isKey('battleNext', k) || k === 'tab') {
         e.preventDefault();
@@ -150,25 +155,53 @@ class BattleSession {
     this.render();
     await this.view.playFx(this.drain(), true);
     let guard = 0;
-    while (!this.b.over && guard++ < 120) {
-      const side = this.b.sides[this.b.active];
-      if (side.isAI || this.auto) {
-        this.render();
-        aiPlaySide(this.b);
-        await this.view.playFx(this.drain(), this.auto);
-        this.render();
-      } else {
-        // Two people at the table: the side whose turn it is takes the controls.
-        this.humanSide = this.b.active as 0 | 1;
+    while (!this.b.over && guard++ < 1000) {
+      const active = this.b.active as 0 | 1;
+      const person = !this.b.sides[active].isAI;
+      if (person && !this.auto) {
+        // The side whose turn it is takes the controls (two people at the table: each in turn).
+        this.humanSide = active;
         this.selectNext(false);
         this.render();
+        // Ends with the turn, or when Auto is switched on part-way through it.
         await new Promise<void>((res) => (this.endTurnResolve = res));
         this.endTurnResolve = null;
-      }
+      } else await this.aiSideTurn(active, person);
     }
     await this.view.playFx(this.drain(), true);
     await new Promise((r) => setTimeout(r, 500));
     return B.battleOutcome(this.b);
+  }
+
+  /**
+   * The AI plays the active side a unit at a time, so the player can take
+   * command back between any two of them (their own side under Auto).
+   */
+  private async aiSideTurn(active: 0 | 1, person: boolean) {
+    const b = this.b;
+    const key = `${b.round}:${active}`;
+    const fast = person;
+    if (this.aiTurn !== key) {
+      this.aiTurn = key;
+      this.aiDone = new Set();
+      this.render();
+      const going = aiOpenSide(b);
+      await this.view.playFx(this.drain(), fast);
+      if (!going) return;
+    }
+    while (!b.over && b.active === active) {
+      // The player has taken command again: hand back the rest of the turn.
+      if (person && !this.auto) return;
+      const u = aiNextUnit(b, this.aiDone);
+      if (!u) {
+        B.endSideTurn(b);
+        break;
+      }
+      aiActUnit(b, u, this.aiDone);
+      this.render();
+      await this.view.playFx(this.drain(), fast);
+    }
+    this.render();
   }
 
   private drain(): B.BattleFx[] {
@@ -338,10 +371,14 @@ class BattleSession {
     this.endTurnResolve?.();
   }
 
-  private autoBattle() {
-    this.auto = true;
-    this.b.sides[this.humanSide].isAI = true;
-    this.endTurnResolve?.();
+  /** Hand the battle to the AI, or take command back (from the next unit on). */
+  private toggleAuto() {
+    if (this.b.over) return;
+    this.auto = !this.auto;
+    this.spellMode = null;
+    this.abilityMode = null;
+    if (this.auto) this.endTurnResolve?.();
+    this.render();
   }
 
   // ───────────────────────── rendering ─────────────────────────
@@ -436,11 +473,11 @@ class BattleSession {
     }
     row2.append(
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn small', disabled: !my, onclick: () => this.autoBattle() }, icon(I.auto), 'Auto'),
+      h('button', { class: `btn small ${this.auto ? 'active' : ''}`, disabled: b.over, title: this.auto ? 'Take command again from the next unit' : 'Let your officers fight it out; switch back at any time', onclick: () => this.toggleAuto() }, icon(I.auto), this.auto ? `Take command (${keyLabel(keyFor('battleAuto'))})` : `Auto (${keyLabel(keyFor('battleAuto'))})`),
       h('button', { class: 'btn small danger', disabled: !my, onclick: () => void this.retreat() }, icon(I.run), 'Retreat'),
     );
     acts.append(row1, row2);
-    if (!my) acts.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', textAlign: 'center' } }, this.auto ? 'Auto-battling…' : `${b.sides[b.active].name} is acting…`));
+    if (!my) acts.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', textAlign: 'center' } }, this.auto ? 'Your officers have the field \u2014 take command at any time.' : `${b.sides[b.active].name} is acting…`));
     else if (this.abilityMode) acts.appendChild(h('div', { class: 'warn', style: { fontSize: '12px', textAlign: 'center' } }, `Choose a target for ${ACTIVE_INFO[this.abilityMode].name} (Esc to cancel)`));
     else if (this.spellMode) acts.appendChild(h('div', { class: 'warn', style: { fontSize: '12px', textAlign: 'center' } }, `Choose a target for ${SPELLS[this.spellMode].name} (Esc to cancel)`));
     this.bottom.appendChild(acts);

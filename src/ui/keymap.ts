@@ -7,7 +7,7 @@ export type KeyAction =
   | 'research' | 'grimoire' | 'diplomacy' | 'heroes'
   | 'plane1' | 'plane2' | 'plane3'
   | 'panUp' | 'panDown' | 'panLeft' | 'panRight' | 'mute'
-  | 'battleEnd' | 'battleDefend' | 'battleNext';
+  | 'battleEnd' | 'battleDefend' | 'battleNext' | 'battleAuto';
 
 export const KEY_ACTIONS: { id: KeyAction; label: string; group: 'Map' | 'Camera' | 'Battle'; key: string }[] = [
   { id: 'endTurn', label: 'End turn', group: 'Map', key: 'enter' },
@@ -30,6 +30,7 @@ export const KEY_ACTIONS: { id: KeyAction; label: string; group: 'Map' | 'Camera
   { id: 'battleEnd', label: 'End battle turn', group: 'Battle', key: 'e' },
   { id: 'battleDefend', label: 'Entrench', group: 'Battle', key: 'd' },
   { id: 'battleNext', label: 'Next unit', group: 'Battle', key: ' ' },
+  { id: 'battleAuto', label: 'Auto / take command', group: 'Battle', key: 'a' },
 ];
 
 const STORE = 'ages.keys';

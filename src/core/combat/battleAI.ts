@@ -341,7 +341,18 @@ function actUnit(b: Battle, u: BUnit): void {
 
 /** Play the active side's whole turn and pass to the other side. */
 export function aiPlaySide(b: Battle): void {
-  if (b.over) return;
+  if (!aiOpenSide(b)) return;
+  const done = new Set<number>();
+  for (let u = aiNextUnit(b, done); u && !b.over; u = aiNextUnit(b, done)) aiActUnit(b, u, done);
+  if (!b.over) endSideTurn(b);
+}
+
+/**
+ * The start of the active side's turn under the AI: a hopeless attacker
+ * withdraws, and a ritual may be cast. False if the battle (or the turn) is over.
+ */
+export function aiOpenSide(b: Battle): boolean {
+  if (b.over) return false;
   const side = b.active;
   // Hopeless attackers withdraw.
   if (side === 0 && b.round >= 3) {
@@ -349,22 +360,34 @@ export function aiPlaySide(b: Battle): void {
     const theirs = sidePower(b, 1);
     if (mine < theirs * 0.25 && b.sides[0].owner !== -1) {
       retreat(b, 0);
-      return;
+      return false;
     }
   }
   aiCast(b);
-  const order = liveUnits(b, side).sort((a, c) => {
-    const ar = a.ranged && a.ammo > 0 ? 1 : 0;
-    const cr = c.ranged && c.ammo > 0 ? 1 : 0;
-    if (ar !== cr) return cr - ar;
-    return c.speed - a.speed;
-  });
-  for (const u of order) {
-    if (b.over) return;
-    if (!u.alive || u.acted) continue;
-    actUnit(b, u);
-  }
-  if (!b.over) endSideTurn(b);
+  return !b.over;
+}
+
+/**
+ * The next unit of the active side the AI would move (shooters first, then the
+ * quickest), leaving out those it has already handled this turn (`done`).
+ */
+export function aiNextUnit(b: Battle, done: Set<number>): BUnit | null {
+  if (b.over) return null;
+  const order = liveUnits(b, b.active)
+    .filter((u) => !u.acted && !done.has(u.uid))
+    .sort((a, c) => {
+      const ar = a.ranged && a.ammo > 0 ? 1 : 0;
+      const cr = c.ranged && c.ammo > 0 ? 1 : 0;
+      if (ar !== cr) return cr - ar;
+      return c.speed - a.speed;
+    });
+  return order[0] ?? null;
+}
+
+/** One unit's turn under the AI (for battles played a step at a time). */
+export function aiActUnit(b: Battle, u: BUnit, done: Set<number>): void {
+  done.add(u.uid);
+  if (!b.over && u.alive && !u.acted) actUnit(b, u);
 }
 
 export function runBattleToEnd(b: Battle): void {

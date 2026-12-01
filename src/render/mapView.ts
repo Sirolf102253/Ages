@@ -536,17 +536,22 @@ export class MapView {
         this.anims.splice(this.anims.indexOf(an), 1);
         continue;
       }
-      an.t += dt * 5.5;
-      const seg = Math.min(an.points.length - 2, Math.floor(an.t));
-      const f = Math.min(1, an.t - seg);
+      // The whole march as one glide: off briskly, easing in at the end, a step's bob per hex.
+      const n = an.points.length - 1;
+      const dur = 0.05 + n / 6.5;
+      an.t += dt;
+      const k = Math.min(1, an.t / dur);
+      const x = (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) * n;
+      const seg = Math.min(n - 1, Math.floor(x));
+      const f = Math.min(1, x - seg);
       const a = an.points[seg];
       const b = an.points[seg + 1];
       m.obj.position.lerpVectors(a, b, f);
-      m.obj.position.y += Math.sin(f * Math.PI) * 0.12;
+      m.obj.position.y += Math.sin(f * Math.PI) * 0.1;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       if (Math.abs(dx) + Math.abs(dz) > 1e-3) m.obj.rotation.y = Math.atan2(dx, dz) * 0.25;
-      if (an.t >= an.points.length - 1) {
+      if (k >= 1) {
         m.obj.position.copy(an.points[an.points.length - 1]);
         this.anims.splice(this.anims.indexOf(an), 1);
         an.resolve();

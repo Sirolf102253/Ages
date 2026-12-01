@@ -103,5 +103,4 @@ Milestones are vertical: each ends with something playable.
 ## Next
 - **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company, the Dragon Throne), and more chapters for *Blood and Iron*
 - **Balance pass** with longer AI sweeps and human playtests
-- **Online multiplayer** — the pure deterministic core makes lockstep play feasible
 - Scenario editor, data-driven mods
