@@ -3,7 +3,7 @@
  * markers for armies, cities, sites and Rifts. Reads GameState; never writes.
  */
 import * as THREE from 'three';
-import { PLANE_IDS, TERRAIN, type PlaneId } from '../core/data/terrain';
+import { TERRAIN, type PlaneId } from '../core/data/terrain';
 import { unitDef, unitPower } from '../core/data/units';
 import { cityTier } from '../core/data/buildings';
 import { armyUnits, gridOf } from '../core/state';
@@ -72,7 +72,8 @@ export const LOOKS: Record<PlaneId, SceneLook> = {
 };
 
 export class MapView {
-  readonly planes: PlaneScene[] = [];
+  /** Each world's scene, built the first time it is needed (the Hollow Earth and Aether can wait). */
+  private readonly planes: (PlaneScene | null)[] = [null, null, null];
   current: PlaneId = 0;
   viewer: number;
   revealMap = false;
@@ -90,8 +91,23 @@ export class MapView {
     this.state = state;
     this.viewer = viewer;
     this.labelLayer = labelLayer;
-    for (const p of PLANE_IDS) this.planes.push(this.buildPlane(state, p));
     this.unhook = engine.onFrame((dt, t) => this.frame(dt, t));
+  }
+
+  /** The worlds built so far. */
+  private built(): PlaneScene[] {
+    return this.planes.filter((p): p is PlaneScene => p !== null);
+  }
+
+  /** A world's scene, building it (and bringing it up to date) the first time it is asked for. */
+  private scene(plane: PlaneId): PlaneScene {
+    const have = this.planes[plane];
+    if (have) return have;
+    const ps = this.buildPlane(this.state, plane);
+    this.planes[plane] = ps;
+    this.updateFog();
+    this.sync();
+    return ps;
   }
 
   /** Release GPU resources and DOM labels. */
@@ -100,7 +116,7 @@ export class MapView {
     for (const el of this.labels.values()) el.remove();
     this.labels.clear();
     const geos = new Set<THREE.BufferGeometry>();
-    for (const ps of this.planes) {
+    for (const ps of this.built()) {
       ps.scene.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.geometry) geos.add(m.geometry);
@@ -232,7 +248,7 @@ export class MapView {
   // ───────────────────────── public API ─────────────────────────
 
   get field(): TerrainField {
-    return this.planes[this.current].field;
+    return this.scene(this.current).field;
   }
 
   /** In a game the score follows the visible world; the main menu keeps its own. */
@@ -242,7 +258,7 @@ export class MapView {
     this.current = plane;
     audio.setWorld(plane);
     if (this.scoreFollowsWorld) audio.setMusic(`world${plane}` as 'world0' | 'world1' | 'world2');
-    const ps = this.planes[plane];
+    const ps = this.scene(plane);
     this.engine.setScene(ps.scene, ps.look);
     this.engine.rig.heightAt = (x, z) => ps.field.standAt(x, z);
     const f = ps.field;
@@ -253,7 +269,7 @@ export class MapView {
 
   tileWorld(plane: PlaneId, tile: number): THREE.Vector3 {
     const c = gridOf(this.state).center(tile);
-    return new THREE.Vector3(c.x, this.planes[plane].field.standAt(c.x, c.z), c.z);
+    return new THREE.Vector3(c.x, this.scene(plane).field.standAt(c.x, c.z), c.z);
   }
 
   centerOn(plane: PlaneId, tile: number, instant = false) {
@@ -276,7 +292,7 @@ export class MapView {
 
   updateFog() {
     const p = this.state.players[this.viewer];
-    for (const ps of this.planes) {
+    for (const ps of this.built()) {
       if (this.revealMap || !p) revealAll(ps.u.fogTex.value);
       else writeFog(ps.u.fogTex.value, p.explored[ps.plane], p.visible[ps.plane]);
       ps.clouds.update(this.revealMap || !p ? null : p.explored[ps.plane]);
@@ -284,7 +300,7 @@ export class MapView {
   }
 
   setOverlay(o: Overlay) {
-    const ps = this.planes[this.current];
+    const ps = this.scene(this.current);
     const tex = ps.u.overlayTex.value;
     const d = tex.image.data as Uint8Array;
     d.fill(0);
@@ -304,7 +320,7 @@ export class MapView {
     if (o.hover != null && o.hover >= 0) d[o.hover * 4 + 3] = Math.max(d[o.hover * 4 + 3], 64);
     if (o.selected != null && o.selected >= 0) d[o.selected * 4 + 3] = 255;
     tex.needsUpdate = true;
-    for (const other of this.planes) if (other !== ps) {
+    for (const other of this.built()) if (other !== ps) {
       const od = other.u.overlayTex.value.image.data as Uint8Array;
       if (od.some((v) => v)) {
         od.fill(0);
@@ -384,7 +400,7 @@ export class MapView {
   sync() {
     const s = this.state;
     const grid = gridOf(s);
-    for (const ps of this.planes) {
+    for (const ps of this.built()) {
       // Armies
       const seen = new Set<number>();
       for (const a of Object.values(s.armies)) {
@@ -490,7 +506,7 @@ export class MapView {
 
   /** Animate an army walking a path; resolves when done. */
   animateMove(armyId: number, plane: PlaneId, tiles: number[]): Promise<void> {
-    const ps = this.planes[plane];
+    const ps = this.scene(plane);
     const m = ps.armies.get(armyId);
     if (!m || tiles.length === 0 || plane !== this.current) return Promise.resolve();
     const pts = [m.obj.position.clone(), ...tiles.map((t) => this.tileWorld(plane, t))];
@@ -505,7 +521,7 @@ export class MapView {
   }
 
   private frame(dt: number, t: number) {
-    const ps = this.planes[this.current];
+    const ps = this.scene(this.current);
     if (this.engine.scene !== ps.scene) {
       for (const el of this.labels.values()) el.style.display = 'none';
       return;
@@ -610,7 +626,7 @@ export class MapView {
 
   private updateLabels() {
     const s = this.state;
-    const ps = this.planes[this.current];
+    const ps = this.scene(this.current);
     const used = new Set<string>();
     const show = (key: string, pos: THREE.Vector3, html: string, cls: string) => {
       const pr = this.engine.project(pos);

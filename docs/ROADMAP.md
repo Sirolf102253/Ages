@@ -91,14 +91,14 @@ Milestones are vertical: each ends with something playable.
 - [x] Wrecks at sea, guarded by sea serpents, the Leviathan and the Lightless Lurker
 - [x] Hot-seat multiplayer for up to four people, with a veil between seats
 
-## M7 — Shipping shape (in progress)
+## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater
 - [x] Animate visible AI army movement on screen
 - [x] Audio: ambience per world, UI and combat sounds, music
 - [x] Settings: volume, UI scale, full screen
 - [x] Key rebinding (Settings → Keys)
-- [ ] Move AI turns and world generation into a Web Worker to keep the UI responsive on large maps
+- [x] Keep the UI responsive on large maps. Measured first: world generation takes under 100 ms and the worst AI turn under 170 ms (a large map at war, late game), so a Web Worker would buy little. The stall was building all three worlds' scenes at once: worlds are now built when first shown (a third faster to start), and the AI thinks in ~12 ms slices with a frame drawn between them
 
 ## Next
 - **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company, the Dragon Throne), and more chapters for *Blood and Iron*

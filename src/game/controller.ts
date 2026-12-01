@@ -585,9 +585,13 @@ export class Controller {
 
   private async playAI(pid: number) {
     const gen = aiTurn(this.state, pid);
-    let steps = 0;
+    // Think in slices of ~12 ms, letting a frame be drawn between them, so the screen never freezes.
+    let slice = performance.now();
     for (let st = gen.next(); !st.done; st = gen.next()) {
-      steps++;
+      if (performance.now() - slice > 12) {
+        await nextFrame();
+        slice = performance.now();
+      }
       if (st.value.type === 'move') {
         await this.showAIMove(st.value.armyId, st.value.plane, st.value.tiles);
         continue;
@@ -601,7 +605,7 @@ export class Controller {
       }
       await this.resolve(e);
       if (involvesHuman) this.changed();
-      if (steps % 4 === 0) await sleep(0);
+      slice = performance.now();
     }
     // Let the renderer breathe between AI players.
     await sleep(this.animateAI ? 120 : 0);
@@ -674,4 +678,13 @@ export class Controller {
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+/** Wait for the next drawn frame (or a moment, if the window is hidden and frames have stopped). */
+export function nextFrame(): Promise<void> {
+  return new Promise((r) => {
+    const done = () => r();
+    requestAnimationFrame(done);
+    setTimeout(done, 50);
+  });
 }
