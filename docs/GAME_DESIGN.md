@@ -534,7 +534,14 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   across the black water against the Tsardom for lamp-oil, against Agartha
   again with the Brass Embassy's Arcana and a peace with the Tsardom, and at
   last up through the Rifts against Albion and the Brine Court, which want
-  the city back. Its briefings come from the *Undermere Gazette*.
+  the city back. Its briefings come from the *Undermere Gazette*. *The
+  Mandate of Heaven* (the Dragon Throne, 1900–1907) takes back the
+  Electorate's leased territory on the coast, fights Albion's squadron
+  among the islands with the Beiyang Fleet (an archipelago), goes down
+  through a Rift beneath the Forbidden City against the Tsardom with the
+  Arcana and a peace with Albion, and ends in the race for the Great Work;
+  its briefings come from the *Peking Gazette* and *Shen Bao*. A chapter may
+  set the lie of the land.
 - **New Game**: a random world with up to three rivals, the lie of the land
   (§4.1), and **hot-seat** play for up to four people at one table. Between
   human turns a veil covers the map and names the next player; each sees

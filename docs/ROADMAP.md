@@ -91,6 +91,11 @@ Milestones are vertical: each ends with something playable.
 - [x] Wrecks at sea, guarded by sea serpents, the Leviathan and the Lightless Lurker
 - [x] Hot-seat multiplayer for up to four people, with a veil between seats
 
+## M13 — Faces, names and a fourth campaign ✅
+- [x] Battles: Auto and back at any moment, eased and weightier animation, a pace setting
+- [x] Portraits of each nation's own people (Fayum, Qing, Kramskoi and Repin, Lenbach and Leibl…), toned for the stranger nations; names to match
+- [x] *The Mandate of Heaven*: the Dragon Throne's campaign, 1900–1907, in four chapters that cross the others in 1901, 1904 and 1907
+
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater
@@ -101,6 +106,6 @@ Milestones are vertical: each ends with something playable.
 - [x] Keep the UI responsive on large maps. Measured first: world generation takes under 100 ms and the worst AI turn under 170 ms (a large map at war, late game), so a Web Worker would buy little. The stall was building all three worlds' scenes at once: worlds are now built when first shown (a third faster to start), and the AI thinks in ~12 ms slices with a frame drawn between them
 
 ## Next
-- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company, the Dragon Throne), and more chapters for *Blood and Iron*
+- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company, the Republic), and more chapters for *Blood and Iron*
 - **Balance pass** with longer AI sweeps and human playtests
 - Scenario editor, data-driven mods

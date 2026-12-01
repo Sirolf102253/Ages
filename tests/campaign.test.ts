@@ -99,6 +99,32 @@ describe('campaigns', () => {
     expect(citiesOf(s, 0).length).toBeGreaterThan(0);
   }, 90000);
 
+  it('the Beiyang Fleet chapter plays out under the AI, among the islands', () => {
+    const ch = CAMPAIGNS.find((c) => c.id === 'mandate')!.chapters[1];
+    const s = createGame(chapterGame('mandate', ch, null));
+    expect(s.landform).toBe('archipelago');
+    for (const p of s.players) p.isAI = true;
+    for (const p of s.players) p.ai ??= { roles: {}, targets: {}, aggression: 0.8 };
+    let errs: string[] = [];
+    while (s.turn <= 40 && s.winner == null) {
+      runAITurn(s, s.currentPlayer);
+      const e = validateState(s);
+      if (e.length && !errs.length) errs = e.slice(0, 4);
+      endTurn(s);
+    }
+    expect(errs).toEqual([]);
+  }, 90000);
+
+  it('the Bureau of Rites opens a Rift down to the Tsardom’s capital', () => {
+    const ch = CAMPAIGNS.find((c) => c.id === 'mandate')!.chapters[2];
+    const s = createGame(chapterGame('mandate', ch, null));
+    const tsar = s.players.find((p) => p.race === 'tsardom')!;
+    expect(s.cities[tsar.capitalId!].plane).toBe(1);
+    expect(s.cities[s.players[0].capitalId!].plane).toBe(0);
+    expect(s.seams.some((x) => x.planes.includes(0) && x.planes.includes(1))).toBe(true);
+    expect(s.diplomacy).toBeTruthy();
+  });
+
   it('a chapter plays out under the AI without breaking', () => {
     const ch = CAMPAIGNS[0].chapters[1];
     const s = createGame(chapterGame('iron_century', ch, null));

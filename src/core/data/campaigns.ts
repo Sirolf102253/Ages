@@ -8,7 +8,8 @@
  */
 import { ALL_RULES, type ChapterRules, type Objective, type SetupOp } from '../campaign';
 import type { RaceId } from './races';
-import { GOLD, GREEN, RED, STEEL, TEAL, VIOLET } from '../colors';
+import { GOLD, GREEN, RED, ROSE, STEEL, TEAL, VIOLET } from '../colors';
+import type { Landform } from '../mapgen';
 
 export interface ChapterPlayer {
   race: RaceId;
@@ -31,7 +32,7 @@ export interface ChapterDef {
   /** What this chapter adds to the game, in a line or two. */
   newRules: string[];
   rules: ChapterRules;
-  map: { seed: number; width: number; height: number; difficulty: 0 | 1 | 2; lightlessSea?: number };
+  map: { seed: number; width: number; height: number; difficulty: 0 | 1 | 2; lightlessSea?: number; landform?: Landform };
   players: ChapterPlayer[];
   setup: SetupOp[];
   objectives: Objective[];
@@ -397,6 +398,123 @@ export const CAMPAIGNS: CampaignDef[] = [
         deadline: 130,
         victory: 'The lamp-and-anchor flies over the capital of Albion. Undermere has come home, and found it smaller than it remembered; it has decided to stay below after all, and keep the capital as a souvenir.',
         defeat: 'Undermere stays where it was put. The Rifts close one by one, and the sky goes back to being a rumour.',
+      },
+    ],
+  },
+  {
+    id: 'mandate',
+    name: 'The Mandate of Heaven',
+    faction: 'dragon',
+    summary: 'The oldest empire on Earth meets the Rending as it has met every calamity: with an edict, a commission and a long memory. From the leased territories on its coast to the Rift that opens beneath the Forbidden City, the Dragon Throne takes back what was taken, and decides what the Mandate of Heaven means in a world with three skies.',
+    chapters: [
+      {
+        id: 'leased_territory',
+        title: 'The Leased Territory',
+        date: 'Summer 1900',
+        year: 1900,
+        paper: 'The Peking Gazette',
+        headline: 'KRUPP GUNS AT KIAO-CHAU: THE THRONE IS NOT AMUSED',
+        briefing: [
+          'Three years ago the Iron Electorate leased a stretch of our coast for ninety-nine years: a bay, a town, and a grievance concerning a missionary. Since the Rending it has built a fortress there, laid a railway towards the interior, and begun charging the fishermen for the sea.',
+          'The Throne has issued an edict. The Viceroy of the North is to take back what was lent, with the New Army that the Self-Strengthening has bought: German rifles against German fortresses, a symmetry the Bureau of Rites considers pleasing.',
+          'Take two of the Electorate’s towns on our coast. Only the first rank of the New Army has been raised; the rest are still learning which end of the Mauser to hold.',
+        ],
+        newRules: ['A plain war on the Surface between two Powers, with the first rank of troops: New Army Riflemen, Righteous Fists and Imperial Settlers.'],
+        rules: BASIC,
+        map: { seed: 19001, width: 32, height: 22, difficulty: 0, landform: 'coast' },
+        players: [
+          { race: 'dragon', name: 'Viceroy Li of the North', human: true, color: ROSE },
+          { race: 'electorate', name: 'Margrave von Ketteler', color: GOLD },
+        ],
+        setup: [{ op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 0, count: 1 }, { op: 'army', player: 0, units: ['tier1', 'tier1'] }],
+        objectives: [{ kind: 'take', player: 1, count: 2, text: 'Take two of the Electorate’s towns' }],
+        deadline: 45,
+        victory: 'The Electorate’s eagle comes down over the bay, and the fishermen go back to not paying for the sea. Berlin protests by telegraph; the Gazette prints the protest in full, beside the price of fish.',
+        defeat: 'The leased territory stays leased. The Throne issues another edict, longer than the first.',
+      },
+      {
+        id: 'beiyang',
+        title: 'The Beiyang Fleet',
+        date: 'Summer 1901',
+        year: 1901,
+        paper: 'Shen Bao',
+        headline: 'IRONCLADS FROM STETTIN REACH THE YELLOW SEA: ALBION’S SQUADRON STANDS IN',
+        briefing: [
+          'The naval race between Albion and the Electorate has reached our waters. Albion’s China Squadron holds Weihaiwei and the islands off the coast, and its admiral lets it be known that the Yellow Sea is a British lake with Chinese fish in it.',
+          'The Fuzhou Arsenal has been refitted, and the Beiyang Fleet is ready for sea: turret ships from Stettin, with twelve-inch Krupp guns and a dragon on every bow. Railways run inland from the treaty ports, and the Bannermen ride again.',
+          'Take three of Albion’s towns along the coast and among the islands. Our ships can carry regiments across the water. Theirs will try to sink them.',
+        ],
+        newRules: ['Fleets: the Fuzhou Arsenal builds Beiyang Ironclads, warships and troopships that carry regiments across the water.', 'Railways, and the second rank of troops: Bannermen Lancers, Taoist Exorcists, the Hopping Dead and the Dragon-Kite Corps.'],
+        rules: { ...BASIC, navy: true, rails: true, maxTier: 2 },
+        map: { seed: 19012, width: 38, height: 26, difficulty: 1, landform: 'archipelago' },
+        players: [
+          { race: 'dragon', name: 'Viceroy Li of the North', human: true, color: ROSE },
+          { race: 'albion', name: 'Lord Protector', color: RED },
+        ],
+        setup: [{ op: 'cities', player: 0, count: 1 }, { op: 'cities', player: 1, count: 3 }, { op: 'gold', player: 0, amount: 200 }],
+        objectives: [{ kind: 'take', player: 1, count: 3, text: 'Take three of Albion’s towns' }],
+        deadline: 70,
+        victory: 'Albion’s squadron steams for Singapore, and the Yellow Sea has Chinese fish in it again. The Admiralty asks for more ships; the Electorate offers to sell them to both sides.',
+        defeat: 'The Union flag flies over Weihaiwei for another ninety-nine years, or until someone notices.',
+      },
+      {
+        id: 'bureau_of_rites',
+        title: 'The Bureau of Rites',
+        date: 'Spring 1904',
+        year: 1904,
+        paper: 'The Peking Gazette',
+        headline: 'RIFT OPENS BENEATH THE FORBIDDEN CITY: TSARDOM CROSSES THE AMUR UNDERGROUND',
+        briefing: [
+          'In the third month the earth opened beneath the Hall of Supreme Harmony, and up through the Rift came cold air, the smell of pine, and a column of the Boreal Tsardom’s Polar Guards, who had been marching under Manchuria for a fortnight and were surprised to see daylight.',
+          'The Grand Duchess claims the north-east by right of having arrived. The Bureau of Rites has opened its archives: exorcists, talismans, the long-forbidden rituals, and the services of the corpse-walkers, whose charges hop. The Foreign Office has made peace with Albion, which would rather watch.',
+          'Go down through the Rift. Take the Tsardom’s capital in the Hollow Earth, and close the road under Manchuria for good.',
+        ],
+        newRules: ['The Arcana: research rituals and cast them, on the map and in battle.', 'Rifts to the Hollow Earth and the Aether: armies cross between the worlds.', 'Diplomacy: you begin at peace with Albion. The third rank of troops: the Fire-Dragon Battery and the Beiyang Ironclad.'],
+        rules: { ...BASIC, navy: true, rails: true, spells: true, otherWorlds: true, diplomacy: true, maxTier: 3 },
+        map: { seed: 19043, width: 42, height: 28, difficulty: 1 },
+        players: [
+          { race: 'dragon', name: 'Viceroy Li of the North', human: true, color: ROSE },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: STEEL },
+          { race: 'albion', name: 'Lord Protector', color: RED },
+        ],
+        setup: [
+          { op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 3 }, { op: 'cities', player: 2, count: 2 },
+          { op: 'buildings', player: 1, add: ['walls'], capitalOnly: true }, { op: 'peace', a: 0, b: 2 }, { op: 'gold', player: 0, amount: 200 },
+        ],
+        objectives: [{ kind: 'capital', player: 1, text: 'Take the Tsardom’s capital in the Hollow Earth' }],
+        deadline: 95,
+        victory: 'The Tsardom’s capital flies the dragon banner, and the road under Manchuria is closed with a seal from the Bureau of Rites and a great deal of concrete. The Grand Duchess goes home the long way.',
+        defeat: 'The Polar Guards hold the road under the earth, and the Hall of Supreme Harmony has a draught.',
+      },
+      {
+        id: 'mandate_of_heaven',
+        title: 'The Mandate of Heaven',
+        date: 'Spring 1907',
+        year: 1907,
+        paper: 'The Peking Gazette, Special Edition',
+        headline: 'THE POWERS RACE FOR THE KEYSTONES: THE THRONE CONSULTS THE ORACLE BONES',
+        briefing: [
+          'Albion and the Electorate are racing to complete the Great Work, which the Royal Society says will mend the Rending and the Kriegsschule says will win it. Either way the world will be remade by whoever finishes first, and neither has thought to ask us.',
+          'The Mandate of Heaven passes to those who keep order beneath it. The Azure Dragon has been seen over the Yellow River for the first time in a thousand years, and the Hall of Supreme Harmony has been swept to receive it.',
+          'Hold twelve towns across the worlds, or seize the Arcanum Keystones and complete the Great Work yourself, and let the Powers learn what a long memory is for.',
+        ],
+        newRules: ['Everything: the Aether, Companions, the fourth rank of troops (the Azure Dragon) and the Great Work.'],
+        rules: ALL_RULES,
+        map: { seed: 19071, width: 46, height: 30, difficulty: 1 },
+        players: [
+          { race: 'dragon', name: 'Viceroy Li of the North', human: true, color: ROSE },
+          { race: 'albion', name: 'Lord Protector', color: RED },
+          { race: 'electorate', name: 'Elector Friedrich IX', color: GOLD },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: STEEL },
+        ],
+        setup: [
+          { op: 'cities', player: 0, count: 3 }, { op: 'cities', player: 1, count: 3 }, { op: 'cities', player: 2, count: 3 }, { op: 'cities', player: 3, count: 2 },
+          { op: 'gold', player: 0, amount: 300 },
+        ],
+        objectives: [{ kind: 'cities', count: 12, text: 'Hold twelve towns in any world (or complete the Great Work)' }],
+        deadline: 140,
+        victory: 'The Azure Dragon coils above the Hall of Supreme Harmony, and the Powers send envoys with gifts, which the Bureau of Rites records as tribute. The Mandate of Heaven, it turns out, extends to other skies.',
+        defeat: 'The Great Work is finished in a language we do not speak. The Throne issues an edict on the subject, and the world, for once, does not read it.',
       },
     ],
   },

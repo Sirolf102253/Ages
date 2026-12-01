@@ -24,7 +24,10 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Iron* fights the opening chapters from the German side, and *The Lightless
   Sea* follows the stolen city of Undermere, 1902–1907, from its shore on the
   black water under the earth to the Rifts and the world above that wants it
-  back; the timeline shows where the campaigns cross. Briefings arrive as the
+  back. *The Mandate of Heaven* is the Dragon Throne's, 1900–1907: the
+  leased territory on its coast, the Beiyang Fleet among the islands, the
+  Rift that opens beneath the Forbidden City, and the race for the Great
+  Work. The timeline shows where the campaigns cross. Briefings arrive as the
   morning paper (or the *Undermere Gazette*), each chapter opens on its own
   date, objectives
   sit on the map, and your hero carries everything they gain from chapter to

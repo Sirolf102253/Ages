@@ -70,6 +70,7 @@ export function chapterGame(campaign: string, ch: ChapterDef, hero: HeroData | n
     height: ch.map.height,
     difficulty: ch.map.difficulty,
     lightlessSea: ch.map.lightlessSea,
+    landform: ch.map.landform,
     dateOffset: seasonsTo(ch.date),
     players: ch.players.map((p) => ({
       name: p.human && hero ? hero.name : p.name,

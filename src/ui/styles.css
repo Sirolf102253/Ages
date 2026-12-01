@@ -374,12 +374,12 @@ input:focus, select:focus { border-color: var(--line-strong); }
 
 /* Campaign */
 .campaign-row { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0, 0, 0, 0.2); }
-.chapters { display: flex; flex-direction: column; gap: 6px; border-left: 2px solid #5a4a34; margin-left: 52px; padding-left: 14px; }
+.chapters { display: flex; flex-direction: column; gap: 6px; border-left: 2px solid #5a4a34; margin-left: 92px; padding-left: 14px; }
 .chapter { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.2); position: relative; }
 .chapter::before { content: ''; position: absolute; left: -21px; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: #5a4a34; transform: translateY(-50%); border: 2px solid #1a140e; }
 .chapter.won::before { background: #8ab86a; }
 .chapter.locked { opacity: 0.5; }
-.chapter-date { position: absolute; left: -128px; width: 96px; text-align: right; font-family: var(--italic); font-style: italic; color: var(--muted); font-size: 12px; }
+.chapter-date { position: absolute; left: -116px; width: 84px; text-align: right; font-family: var(--italic); font-style: italic; color: var(--muted); font-size: 12px; }
 .crossing { font-size: 11px; color: #c8a86a; font-style: italic; }
 .newspaper { background: #d9ccb0; color: #1e1810; padding: 18px 26px 22px; font-family: 'IM Fell English', Georgia, serif; box-shadow: inset 0 0 60px rgba(90, 60, 20, 0.35); border-radius: 2px; }
 .newspaper .masthead { font-family: 'IM Fell English SC', 'IM Fell English', serif; text-align: center; font-size: 38px; letter-spacing: 0.04em; border-bottom: 3px double #2a2014; padding-bottom: 4px; }
