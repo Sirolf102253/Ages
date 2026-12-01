@@ -6,7 +6,7 @@
  */
 import { BUILDINGS, cityTier } from '../data/buildings';
 import { TERRAIN, PLANE_IDS, type PlaneId } from '../data/terrain';
-import { buildableUnits, hasAbility, isShooter, raceUnits, unitDef, unitPower, type UnitDef } from '../data/units';
+import { buildableUnits, hasAbility, isCargo, isShooter, raceUnits, unitDef, unitPower, TRANSPORT_CAPACITY, type UnitDef } from '../data/units';
 import { SPELLS, UNIVERSAL_THREAD } from '../data/spells';
 import { castStrategic, enqueue, enterSeam, foundCity, moveArmy, moveUnits, researchable, rushBuy, setResearch, setTax, strategicCastProblem } from '../actions';
 import { buildingProblem, settleProblem, unitProblem, itemCost } from '../cities';
@@ -25,6 +25,146 @@ import { rand } from '../rng';
 import { armiesOf, armyAt, armyMoves, armyUnits, atWar, cityAt, citiesOf, gridOf, seamAt, seamOtherPlane, siteAt } from '../state';
 import type { Army, City, GameState, Player, Site } from '../types';
 import { MAX_STACK, NEUTRAL } from '../types';
+
+// ───────────────────────── across the water ─────────────────────────
+
+/** Land masses of a world: a component id for every hex a regiment could walk (−1 for water and the impassable). */
+const massCache = new Map<string, Int32Array>();
+function landMasses(state: GameState, plane: PlaneId): Int32Array {
+  const key = `${state.seed}:${plane}:${state.turn}`;
+  const hit = massCache.get(key);
+  if (hit) return hit;
+  const grid = gridOf(state);
+  const terr = state.planes[plane].terrain;
+  const out = new Int32Array(grid.size).fill(-1);
+  const walk = (t: number) => !TERRAIN[terr[t]].water && TERRAIN[terr[t]].move != null;
+  let id = 0;
+  for (let t = 0; t < grid.size; t++) {
+    if (out[t] >= 0 || !walk(t)) continue;
+    const q = [t];
+    out[t] = id;
+    while (q.length) for (const n of grid.neighbors(q.pop()!)) if (out[n] < 0 && walk(n)) {
+      out[n] = id;
+      q.push(n);
+    }
+    id++;
+  }
+  if (massCache.size > 12) massCache.delete(massCache.keys().next().value!);
+  massCache.set(key, out);
+  return out;
+}
+
+const isTroopship = (state: GameState, a: Army) => armyUnits(state, a).some((u) => hasAbility(unitDef(u.def), 'transport'));
+const cargoOf = (state: GameState, a: Army) => armyUnits(state, a).filter((u) => isCargo(unitDef(u.def)));
+const onWater = (state: GameState, a: Army) => !!TERRAIN[state.planes[a.plane].terrain[a.tile]].water;
+
+/** Cities this Power would march on (at war, known), on the army's world. */
+function warTargets(state: GameState, p: Player, plane: PlaneId): City[] {
+  return Object.values(state.cities).filter((c) => c.plane === plane && atWar(state, p.id, c.owner) && p.explored[plane][c.tile]);
+}
+
+/**
+ * A land army with nothing to fight on its own land mass while there is
+ * something across the water: it wants a ship.
+ */
+function wantsFerry(state: GameState, p: Player, army: Army): boolean {
+  if (onWater(state, army) || armyUnits(state, army).some((u) => !isCargo(unitDef(u.def)) || hasAbility(unitDef(u.def), 'settler'))) return false;
+  if (army.units.length > TRANSPORT_CAPACITY) return false;
+  const mass = landMasses(state, army.plane);
+  const here = mass[army.tile];
+  if (here < 0) return false;
+  const targets = warTargets(state, p, army.plane);
+  if (!targets.length || targets.some((c) => mass[c.tile] === here)) return false;
+  return targets.some((c) => mass[c.tile] >= 0);
+}
+
+/** Is any of this Power's land cut off from every city it would fight? */
+function islandBound(state: GameState, p: Player): boolean {
+  return armiesOf(state, p.id).some((a) => !cityAt(state, a.plane, a.tile) && wantsFerry(state, p, a))
+    || citiesOf(state, p.id).some((c) => {
+      const mass = landMasses(state, c.plane);
+      const t = warTargets(state, p, c.plane);
+      return t.length > 0 && !t.some((x) => mass[x.tile] === mass[c.tile]);
+    });
+}
+
+/** A water hex next to `tile` that `army` can reach, nearest first. */
+function waterBeside(state: GameState, army: Army, tile: number, cost: Float64Array): number {
+  const terr = state.planes[army.plane].terrain;
+  let best = -1;
+  for (const n of gridOf(state).neighbors(tile)) {
+    if (!TERRAIN[terr[n]].water || !isFinite(cost[n])) continue;
+    const a = armyAt(state, army.plane, n);
+    if (a && a.id !== army.id) continue;
+    if (best < 0 || cost[n] < cost[best]) best = n;
+  }
+  return best;
+}
+
+/** An empty troopship: go to the regiments waiting on the shore. */
+function* actFerry(state: GameState, p: Player, ship: Army): Generator<AIStep, void, void> {
+  const waiting = armiesOf(state, p.id).filter((a) => a.plane === ship.plane && wantsFerry(state, p, a));
+  if (!waiting.length) return;
+  const { cost, prev } = costField(state, ship, { allowAttack: false });
+  let goal = -1;
+  for (const a of waiting) {
+    const w = waterBeside(state, ship, a.tile, cost);
+    if (w >= 0 && (goal < 0 || cost[w] < cost[goal])) goal = w;
+  }
+  if (goal < 0 || goal === ship.tile) return;
+  const path = pathFromField(prev, ship.tile, goal);
+  if (path?.length) yield* resolveMove(state, ship.id, path);
+}
+
+/** Regiments wanting a ship: board one alongside, or wait on the nearest shore. */
+function* actBoard(state: GameState, p: Player, army: Army): Generator<AIStep, void, void> {
+  const grid = gridOf(state);
+  for (const n of grid.neighbors(army.tile)) {
+    const ship = armyAt(state, army.plane, n);
+    if (ship && ship.owner === p.id && isTroopship(state, ship) && cargoOf(state, ship).length + army.units.length <= TRANSPORT_CAPACITY && ship.units.length + army.units.length <= MAX_STACK) {
+      yield* resolveMove(state, army.id, [n]);
+      return;
+    }
+  }
+  const terr = state.planes[army.plane].terrain;
+  const shore = (t: number) => !TERRAIN[terr[t]].water && grid.neighbors(t).some((n) => TERRAIN[terr[n]].water);
+  if (shore(army.tile)) return;
+  const { cost, prev } = costField(state, army, { allowAttack: false });
+  let goal = -1;
+  for (let t = 0; t < grid.size; t++) if (isFinite(cost[t]) && shore(t) && !armyAt(state, army.plane, t) && (goal < 0 || cost[t] < cost[goal])) goal = t;
+  if (goal < 0) return;
+  const path = pathFromField(prev, army.tile, goal);
+  if (path?.length) yield* resolveMove(state, army.id, path);
+}
+
+/** A loaded convoy: sail for a landing near the nearest city across the water (or storm it from the sea). */
+function* actConvoy(state: GameState, p: Player, convoy: Army): Generator<AIStep, void, void> {
+  const mass = landMasses(state, convoy.plane);
+  const grid = gridOf(state);
+  const terr = state.planes[convoy.plane].terrain;
+  const targets = warTargets(state, p, convoy.plane).filter((c) => mass[c.tile] >= 0);
+  if (!targets.length) return;
+  const { cost } = costField(state, convoy);
+  const cargoPower = cargoOf(state, convoy).reduce((n, u) => n + unitPower(unitDef(u.def)), 0);
+  // Landing places: shore hexes near a target, on its land mass.
+  let goal = -1;
+  let gScore = Infinity;
+  for (const c of targets) {
+    const assault = grid.neighbors(c.tile).some((n) => TERRAIN[terr[n]].water) && estimateOdds(cargoPower, defensePower(state, c.plane, c.tile)) > 0.65;
+    const spots = assault ? [c.tile] : grid.within(c.tile, 3).filter((t) => mass[t] === mass[c.tile] && t !== c.tile && !armyAt(state, convoy.plane, t) && grid.neighbors(t).some((n) => TERRAIN[terr[n]].water));
+    for (const t of spots) {
+      if (!isFinite(cost[t])) continue;
+      const score = cost[t] + grid.distance(t, c.tile) * 2 + (c.owner === NEUTRAL ? 4 : 0);
+      if (score < gScore) {
+        gScore = score;
+        goal = t;
+      }
+    }
+  }
+  if (goal < 0) return;
+  const path = findPath(state, convoy, goal);
+  if (path?.path.length) yield* resolveMove(state, convoy.id, path.path);
+}
 
 /** What the AI generator yields: battles to resolve, and moves to (optionally) animate. */
 export type AIStep =
@@ -132,6 +272,11 @@ function manageCities(state: GameState, p: Player): void {
   const settlersOut = Object.values(state.units).filter((u) => u.owner === p.id && hasAbility(unitDef(u.def), 'settler')).length
     + cities.reduce((n, c) => n + c.queue.filter((q) => q.kind === 'unit' && hasAbility(unitDef(q.id), 'settler')).length, 0);
   const temper = TEMPERAMENT[p.race];
+  // Cut off by the sea: yards and troopships come first.
+  const boundByWater = rules(state).navy && islandBound(state, p);
+  const ferries = armiesOf(state, p.id).filter((a) => isTroopship(state, a)).length
+    + cities.reduce((n, c) => n + c.queue.filter((q) => q.kind === 'unit' && hasAbility(unitDef(q.id), 'transport')).length, 0);
+  const wantFerries = boundByWater ? Math.min(3, 1 + Math.floor(armiesOf(state, p.id).filter((a) => wantsFerry(state, p, a)).length / 2)) : 0;
   const targetCities = Math.min(10, Math.round((2 + Math.floor(state.turn / 10)) * temper.expansion));
 
   for (const city of cities) {
@@ -154,7 +299,7 @@ function manageCities(state: GameState, p: Player): void {
       if (id === 'granary' && city.pop > y.maxPop - 2) continue;
       if (id === 'walls' && !threatened && cityTier(city.pop) < 3) continue;
       if (id === 'station' && cities.filter((c) => c.plane === city.plane).length < 2) continue;
-      if (id === 'navalyard' && (state.turn < 12 || cities.filter((c) => c.buildings.includes('navalyard')).length >= 1 + Math.floor(cities.length / 4))) continue;
+      if (id === 'navalyard' && ((state.turn < 12 && !boundByWater) || cities.filter((c) => c.buildings.includes('navalyard')).length >= 1 + Math.floor(cities.length / 4))) continue;
       if (BUILDINGS[id].upkeep > 0 && net < 3 && id !== 'market') continue;
       building = id;
       break;
@@ -162,6 +307,14 @@ function manageCities(state: GameState, p: Player): void {
     if (!wantUnits && building) {
       enqueue(state, p.id, city.id, { kind: 'building', id: building });
       continue;
+    }
+    // Troopships for regiments cut off by the sea.
+    if (ferries < wantFerries && city.buildings.includes('navalyard')) {
+      const ship = buildableUnits(city.race).find((d) => hasAbility(d, 'transport') && unitProblem(city, d, rules(state)) == null);
+      if (ship && enqueue(state, p.id, city.id, { kind: 'unit', id: ship.id }).ok) continue;
+    }
+    if (boundByWater && city.coastal && !cities.some((c) => c.buildings.includes('navalyard') || c.queue.some((q) => q.id === 'navalyard')) && buildingProblem(city, 'navalyard', rules(state)) == null) {
+      if (enqueue(state, p.id, city.id, { kind: 'building', id: 'navalyard' }).ok) continue;
     }
     // Coastal yards keep a modest fleet afloat.
     if (!threatened && city.buildings.includes('navalyard') && fleetPower(state, p.id) < power * 0.25) {
@@ -538,6 +691,11 @@ export function* aiTurn(state: GameState, pid: number): Generator<AIStep, void, 
     if (city && city.owner === pid) continue; // garrisons handled above
     if (armyUnits(state, a).some((u) => hasAbility(unitDef(u.def), 'settler'))) {
       yield* actSettler(state, p, a);
+    } else if (isTroopship(state, a)) {
+      if (cargoOf(state, a).length) yield* actConvoy(state, p, a);
+      else yield* actFerry(state, p, a);
+    } else if (wantsFerry(state, p, a)) {
+      yield* actBoard(state, p, a);
     } else {
       yield* actField(state, p, a);
     }

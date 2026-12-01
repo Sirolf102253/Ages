@@ -258,9 +258,12 @@ export function applyBattleOutcome(state: GameState, e: Engagement, o: BattleOut
     if (site) site.level = 0;
     visitSite(state, att);
   } else {
-    if (att) resolveSharedTile(state, att, e.trail);
     pushEvent(state, { to: e.attacker, kind: 'battle', text: `Your attack on ${what} was repelled.`, plane: e.plane, tile: e.tile });
   }
+  // Whatever the outcome, an attacker left on a hex it shares (a fleet that bombarded from
+  // among its own ships, a beaten column) steps back along its way or joins its friends.
+  const after = state.armies[e.attackerArmyId];
+  if (after) resolveSharedTile(state, after, e.trail);
   if (e.defender !== NEUTRAL && state.players[e.defender]) {
     pushEvent(state, {
       to: e.defender,

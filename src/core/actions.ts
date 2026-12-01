@@ -62,6 +62,7 @@ export function moveArmy(state: GameState, armyId: number, path: number[]): Move
  * through, then blocked) joins that army, or steps back if there is no room.
  */
 function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: number[]): MoveResult {
+  const start = state.armies[armyId]?.tile;
   const r = moveArmyInner(state, armyId, path, trail);
   if (r.stop === 'engage' || r.stop === 'captured' || r.stop === 'merged') return r;
   const army = state.armies[r.armyId];
@@ -74,14 +75,10 @@ function moveArmyRaw(state: GameState, armyId: number, path: number[], trail: nu
     delete state.armies[army.id];
     return { ...r, stop: 'merged', armyId: other.id };
   }
-  // No room: back to the last hex where it stood alone.
-  for (let k = trail.length - 2; k >= 0; k--) {
-    const t = trail[k];
-    if (!Object.values(state.armies).some((a) => a.id !== army.id && a.plane === army.plane && a.tile === t)) {
-      army.tile = t;
-      break;
-    }
-  }
+  // No room: back to the last hex where it stood alone (at worst, where it set out from).
+  const alone = (t: number) => !Object.values(state.armies).some((a) => a.id !== army.id && a.plane === army.plane && a.tile === t);
+  const back = [...trail.slice(0, -1).reverse(), ...(start != null ? [start] : [])].find(alone);
+  if (back != null) army.tile = back;
   return r;
 }
 
