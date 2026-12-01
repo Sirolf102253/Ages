@@ -509,7 +509,7 @@ export interface EmpireWorld {
 }
 
 /** Every nation's home province, far apart in each world; the sea-going ones on the coast. */
-function placeHomelands(provinces: Province[], lore: LoreGeo[], riftEnds: Set<number>): Partial<Record<RaceId, number>> {
+function placeHomelands(seed: number, provinces: Province[], lore: LoreGeo[], riftEnds: Set<number>): Partial<Record<RaceId, number>> {
   const out: Partial<Record<RaceId, number>> = {};
   const unfit = new Set<TerrainId>(['mountain', 'magma', 'shardspire']);
   for (const plane of EPLANES) {
@@ -532,14 +532,24 @@ function placeHomelands(provinces: Province[], lore: LoreGeo[], riftEnds: Set<nu
       }
       chosen.push(best);
     }
-    // The seafaring nations take the most seaward homes.
+    // Each nation takes the home that suits it: the Dragon Throne the far interior where the
+    // continent runs on towards the East, Albion an island or the open coast, the seafaring
+    // nations the most seaward homes; the rest what is left.
     const seaward = (p: Province) => (lore[p.id]?.coastal ? 1 : 0) + p.neighbors.filter((n) => lore[n]?.coastal).length * 0.2;
-    const order = [...races].sort((a, b) => (a === 'brine' || a === 'undermere' ? -1 : 0) - (b === 'brine' || b === 'undermere' ? -1 : 0));
+    const inland = (p: Province) => (plane === 0 ? mainlandU(seed, p.x, p.y) : 0);
+    const want: Partial<Record<RaceId, (p: Province) => number>> = {
+      dragon: (p) => inland(p) * 3,
+      brine: (p) => seaward(p) * 2 - inland(p),
+      albion: (p) => (lore[p.id]?.island ? 3 : 0) + seaward(p) - inland(p) * 2,
+      undermere: (p) => seaward(p) * 2,
+      republic: (p) => -Math.abs(inland(p)),
+    };
+    const order = [...races].sort((a, b) => Number(!want[a]) - Number(!want[b]));
     const left = [...chosen];
     for (const r of order) {
-      left.sort((a, b) => (r === 'brine' || r === 'undermere' ? seaward(b) - seaward(a) : 0));
-      const p = left.shift()!;
-      out[r] = p.id;
+      const f = want[r];
+      if (f) left.sort((a, b) => f(b) - f(a));
+      out[r] = left.shift()!.id;
     }
   }
   return out;
@@ -593,7 +603,7 @@ export function buildWorld(seed: number, name = 'the Continent'): EmpireWorld {
   }
   const rifts = placeRifts(provinces, rng);
   const riftEnds = new Set(rifts.flat());
-  const homelands = placeHomelands(provinces, lore, riftEnds);
+  const homelands = placeHomelands(seed, provinces, lore, riftEnds);
   // Homelands carry their nations' own names.
   for (const r of RACE_IDS) {
     const h = homelands[r];
