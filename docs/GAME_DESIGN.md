@@ -523,7 +523,22 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   seasons later. Patrons offer commissions: take a province within four
   seasons for gold and a relic.
 
-## 16. Planned
+## 16. Dispatches *(v1)*
+
+`core/data/dispatches.ts`, `core/dispatches.ts`: at the start of a season,
+from the fourth on and never within five seasons of the last, a Power may
+get a dispatch (12%), printed in its own paper. A dispatch needs a city (or
+the capital, a coastal city, a large one), a met or warring rival, the
+Luminary in the field, the Arcana or the Rifts, or a particular nation; its
+city and rival are drawn when it arrives. Each answer is a bundle of effects:
+gold, aether, research, a passing mood (unrest for some seasons, shown in the
+city's unrest breakdown), population, stored production, troops raised at the
+city (one's own, or the rival's deserters), Luminary experience, a relic,
+reputation, goodwill with the rival, a lair near the city, or a stretch of
+map revealed; some add a gamble. The last answer always costs nothing, and is
+taken if the paper goes unread. The AI weighs the answers it can afford.
+
+## 17. Planned
 Twelve factions · more and intersecting campaigns · dispatches (random
 events) · AI seaborne invasions · hot-seat and online multiplayer · editor ·
 mods.

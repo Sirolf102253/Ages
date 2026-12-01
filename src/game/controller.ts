@@ -11,6 +11,7 @@ import * as A from '../core/actions';
 import type { QueueItem } from '../core/types';
 import { aiTurn } from '../core/ai/strategic';
 import { hireCompanion } from '../core/companions';
+import { answerDispatch } from '../core/dispatches';
 import { applyBattleOutcome, type BattleOutcome, type Engagement } from '../core/engagement';
 import { autoResolve } from '../core/combat/battleAI';
 import { findPath, reachableThisTurn, type PathResult } from '../core/movement';
@@ -47,6 +48,8 @@ export interface Prompter {
   choosePlane(options: PlaneId[]): Promise<PlaneId | null>;
   researchDone(): void;
   companionOffer(): void;
+  /** A dispatch in the paper wants an answer. */
+  dispatch(): void;
   /** Offers and demands from other Powers await an answer. */
   proposals(): void;
 }
@@ -126,6 +129,20 @@ export class Controller {
     this.changed();
     // If an AI is to move first (loaded game mid-round), run it.
     if (this.state.currentPlayer !== this.human) void this.runAIs();
+    else if (this.me.dispatch) this.prompter.dispatch();
+  }
+
+  /** Answer the paper's dispatch. */
+  answerDispatch(i: number): boolean {
+    const r = answerDispatch(this.state, this.human, i);
+    if (!r.ok) {
+      this.prompter.banner(r.reason);
+      return false;
+    }
+    this.view.updateFog();
+    this.view.sync();
+    this.changed();
+    return true;
   }
 
   // ───────────────────────── selection ─────────────────────────
@@ -507,6 +524,7 @@ export class Controller {
     }
     this.prompter.banner(gameDate(this.state, this.state.turn));
     this.onTurn?.();
+    if (this.me.dispatch) this.prompter.dispatch();
     // Continue multi-turn moves for the human.
     await this.continueOrders();
     this.changed();

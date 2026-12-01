@@ -21,6 +21,7 @@ import { audio } from '../audio/audio';
 import { diplomacyModal, proposalsModal } from '../ui/diplomacy';
 import { heroSheet, itemTip } from '../ui/heroes';
 import { itemIcon } from '../ui/itemArt';
+import { dispatchModal } from '../ui/dispatches';
 import { recordProgress } from './hall';
 import { completeChapter, saveRetinue } from './campaigns';
 import { retinueOf } from '../core/campaign';
@@ -282,6 +283,7 @@ export class App {
         }),
       researchDone: () => researchModal(c.state, c.human, (id) => c.setResearch(id)),
       companionOffer: () => setTimeout(() => companionModal(c.state, c.human, () => c.hireCompanion()), 400),
+      dispatch: () => setTimeout(() => dispatchModal(c), 700),
       proposals: () => proposalsModal(c),
     };
     hud.onMenu = () => this.gameMenu();
@@ -289,6 +291,7 @@ export class App {
     hud.onSpellbook = () => spellbookModal(c.state, c.human, (id) => c.beginCast(id));
     hud.onDiplomacy = () => diplomacyModal(c);
     hud.onHeroes = () => heroSheet(c);
+    hud.onDispatch = () => dispatchModal(c);
     const unbind = this.bindInput(c, hud);
     const miniTimer = setInterval(() => hud.tickMinimap(), 250);
     this.session = {

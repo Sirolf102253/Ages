@@ -76,7 +76,7 @@ export type SetupOp =
   | { op: 'spells'; player: number; spells: string[] }
   | { op: 'peace'; a: number; b: number };
 
-function resolveUnit(race: RaceId, id: string): string {
+export function resolveUnit(race: RaceId, id: string): string {
   const m = /^tier(\d)$/.exec(id);
   if (!m) return id;
   const tier = Number(m[1]);

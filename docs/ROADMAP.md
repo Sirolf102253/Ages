@@ -77,6 +77,7 @@ Milestones are vertical: each ends with something playable.
 - [x] Three more factions (nine of twelve): the Brine Court of Ys, the Stolen City of Undermere, the Sidereal Company
 - [x] *The Lightless Sea* campaign (Undermere, four chapters); chapters open on their own dates
 - [x] A picture for every item
+- [x] Dispatches: random news in each nation's paper, with answers that matter
 
 ## M7 — Shipping shape (in progress)
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
@@ -90,7 +91,6 @@ Milestones are vertical: each ends with something playable.
 ## Next
 - **Twelve factions** — three more, each with a roster, architecture, traits and AI temperament
 - **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company), and more chapters for *Blood and Iron*
-- **Dispatches** — random newspaper events with choices
 - **The puzzle system** from Warlords Battlecry (to be specified)
 - **AI seaborne invasions** — teach the AI to build troopships and land armies across water
 - **Sea monsters** and naval sites

@@ -3,6 +3,7 @@ const svg = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="curr
 
 export const I = {
   gold: svg('<ellipse cx="12" cy="7" rx="7" ry="3" fill="currentColor" fill-opacity=".25"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>'),
+  paper: svg('<path d="M5 4h12v15a2 2 0 002 2H7a2 2 0 01-2-2z" fill="currentColor" fill-opacity=".15"/><path d="M17 8h2v11a2 2 0 01-2 2M8 8h6M8 11h6M8 14h4"/>'),
   mana: svg('<path d="M12 2l6 8-6 12-6-12z" fill="currentColor" fill-opacity=".25"/><path d="M6 10h12M12 2v20"/>'),
   lore: svg('<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z" fill="currentColor" fill-opacity=".15"/><path d="M4 21V5M8 7h7M8 11h5"/>'),
   cast: svg('<path d="M4 20L14 10"/><path d="M15 3l1.5 3.5L20 8l-3.5 1.5L15 13l-1.5-3.5L10 8l3.5-1.5z" fill="currentColor" fill-opacity=".3"/>'),

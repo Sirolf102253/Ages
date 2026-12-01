@@ -66,6 +66,7 @@ export function cityUnrest(state: GameState, city: City): { value: number; parts
   const b = sumEffect(city, 'unrest');
   if (b) parts.push(['Buildings', b]);
   if (city.isCapital) parts.push(['Capital', -10]);
+  for (const m of city.moods ?? []) if (m.until > state.turn && m.v) parts.push([m.why, m.v]);
   if (p.ascendantId != null) {
     const asc = state.units[p.ascendantId];
     if (asc) {

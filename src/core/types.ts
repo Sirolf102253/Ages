@@ -43,6 +43,8 @@ export interface City {
   coastal: boolean;
   /** Hostile armies have the city invested: walls crumble, supplies run short. */
   siege?: Siege | null;
+  /** Passing moods from the news (a strike, a fever, an exhibition): unrest until a season. */
+  moods?: { v: number; until: number; why: string }[];
 }
 
 export interface Siege {
@@ -149,6 +151,10 @@ export interface Player {
   ai: PlayerAIMemory | null;
   /** A Companion offering service this turn, if any. */
   companionOffer: string | null;
+  /** A dispatch in the paper waiting for an answer (see core/dispatches.ts). */
+  dispatch?: { id: string; city?: number; rival?: number; turn: number } | null;
+  /** The season of the last dispatch. */
+  lastDispatch?: number;
   /** Great Work progress; -1 when not begun. */
   greatWork: number;
   /** Standing among the Powers, 0–100: broken treaties cost dearly. */
@@ -169,7 +175,7 @@ export interface GameEvent {
     | 'info' | 'city-founded' | 'city-captured' | 'city-lost' | 'city-grew' | 'built' | 'trained'
     | 'research' | 'battle' | 'tide-warning' | 'tide' | 'site' | 'unbound' | 'reformed'
     | 'eliminated' | 'victory' | 'revolt' | 'desertion' | 'spell' | 'companion' | 'greatwork'
-    | 'diplomacy' | 'hero';
+    | 'diplomacy' | 'hero' | 'dispatch';
   text: string;
   plane?: PlaneId;
   tile?: number;

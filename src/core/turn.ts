@@ -24,6 +24,7 @@ import { advanceGreatWork } from './greatwork';
 import { diplomacyRound } from './diplomacy';
 import { updateSieges } from './siege';
 import { checkObjectives } from './campaign';
+import { rollDispatch } from './dispatches';
 
 function completeItem(state: GameState, city: City, p: Player): boolean {
   const item = city.queue[0];
@@ -77,6 +78,10 @@ function completeItem(state: GameState, city: City, p: Player): boolean {
 }
 
 function processCity(state: GameState, city: City, p: Player): void {
+  if (city.moods) {
+    city.moods = city.moods.filter((m) => m.until > state.turn);
+    if (!city.moods.length) delete city.moods;
+  }
   const y = cityYields(state, city);
   const item = city.queue[0];
   if (item) {
@@ -215,6 +220,7 @@ export function beginPlayerTurn(state: GameState, pid: number): void {
   generalWinter(state, p);
   layRails(state, pid);
   rollCompanionOffer(state, pid);
+  rollDispatch(state, pid);
   healUnits(state, p);
   reformAscendant(state, p);
 

@@ -87,6 +87,15 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Teleforce Projector…). Legendaries need a hero of level 4, artifacts level
   6. Found in ruins and among the spoils of beaten monsters and rulers,
   bought at exchanges.
+- **Dispatches**: now and then a Power's own paper (the *Morning Chronicle*,
+  the *Kreuzzeitung*, the *Undermere Gazette*, the *Company Circular*…) brings
+  news that wants an answer: a strike at the mills, a fever, a stranger with a
+  box, a comet, deserters at the gates, a beast on the moor, a ship with no
+  crew, the Brass Embassy's terms. Nearly thirty stories, some for one nation
+  only, each with two or three answers that cost gold or aether and bring
+  troops, relics, research, reputation, goodwill or a passing mood in the
+  city. The AI answers its own; a paper left unread takes the answer that
+  costs nothing.
 - **Diplomacy**: Powers start at peace and meet on first sight; war and
   peace, treaties that bind for twelve seasons, reputation, gifts, tribute
   and ultimatums in the **Foreign Office**. The AI weighs its sympathies,

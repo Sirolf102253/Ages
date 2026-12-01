@@ -39,6 +39,9 @@ export class Hud {
   onSpellbook: () => void = () => {};
   onDiplomacy: () => void = () => {};
   onHeroes: () => void = () => {};
+  onDispatch: () => void = () => {};
+  /** Today's paper, while a dispatch waits for an answer. */
+  private paperBtn = h('button', { class: 'btn icon paper-btn', title: 'Today’s paper: a dispatch waits for your answer', onclick: () => this.onDispatch() }, icon(I.paper), h('span', { class: 'dot-badge' }));
   private heroBtn = h('button', { class: 'btn icon', title: 'Heroes (H)', onclick: () => this.onHeroes() }, icon(I.star));
 
   constructor(private c: Controller, host: HTMLElement) {
@@ -53,6 +56,7 @@ export class Hud {
       h('button', { class: 'btn icon', title: 'Grimoire (B)', onclick: () => this.onSpellbook() }, icon(I.book)),
       h('button', { class: 'btn icon', title: 'Foreign Office (P)', onclick: () => this.onDiplomacy() }, icon(I.treaty)),
       this.heroBtn,
+      this.paperBtn,
     );
     c.onChange(() => this.render());
     this.render();
@@ -62,6 +66,7 @@ export class Hud {
     // A glowing dot when heroes have points to spend or relics wait in the strongroom.
     this.heroBtn.querySelector('.dot-badge')?.remove();
     if (heroesNeedAttention(this.c)) this.heroBtn.appendChild(h('span', { class: 'dot-badge' }));
+    this.paperBtn.style.display = this.c.me?.dispatch ? '' : 'none';
     this.renderObjectives();
     this.renderTop();
     this.renderPlanes();
@@ -264,7 +269,8 @@ export class Hud {
       : h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, gameDate(this.c.state, ev.turn)), ev.text);
     if (ev.item) tip(n, itemTip(ev.item));
     n.addEventListener('click', () => {
-      if (ev.plane != null && ev.tile != null) {
+      if (ev.kind === 'dispatch' && this.c.me.dispatch) this.onDispatch();
+      else if (ev.plane != null && ev.tile != null) {
         this.c.focus(ev.plane, ev.tile);
         if (ev.plane !== this.c.view.current) this.c.switchPlane(ev.plane);
       }
