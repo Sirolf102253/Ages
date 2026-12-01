@@ -133,7 +133,7 @@ export function unitMaxMoves(state: GameState, u: Unit): number {
   const cossack = d.race === 'tsardom' && d.model.arch === 'cavalry' && factionHas('tsardom', 'cossack_hosts') ? 3 : 0;
   const owner = state.players[u.owner]?.race;
   const navy = d.race === 'navy' && factionHas(owner, 'rule_the_waves') ? 2 : 0;
-  const company = factionHas(owner, 'company_time') ? 2 : 0;
+  const company = factionHas(owner, 'company_time') ? 1 : 0;
   return d.moves + cossack + navy + company + (u.hero ? heroStats(u.hero).moves : 0);
 }
 

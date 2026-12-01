@@ -32,7 +32,7 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
   albion: [
     { id: 'thin_red_line', name: 'The Thin Red Line', desc: 'Albionic foot soldiers fight at +1 defence while shoulder to shoulder with another.' },
     { id: 'rule_the_waves', name: 'Rule, Britannia', desc: 'Warships and troopships cost a quarter less and sail 2 hexes further.' },
-    { id: 'lombard_street', name: 'Lombard Street', desc: '+15% gold in every city.' },
+    { id: 'lombard_street', name: 'Lombard Street', desc: '+20% gold in every city.' },
   ],
   electorate: [
     { id: 'foundries', name: 'Foundries That Never Sleep', desc: '+15% production in every city.' },
@@ -40,7 +40,7 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
     { id: 'kriegsschule', name: 'Kriegsschule', desc: 'Every new unit leaves the depot as a Veteran.' },
   ],
   tsardom: [
-    { id: 'endless_host', name: 'The Endless Host', desc: 'Troops cost 15% less to raise.' },
+    { id: 'endless_host', name: 'The Endless Host', desc: 'Troops cost 10% less to raise.' },
     { id: 'general_winter', name: 'General Winter', desc: 'Enemy armies within the Tsardom’s lands lose 2 HP every season.' },
     { id: 'cossack_hosts', name: 'Cossack Hosts', desc: 'Cavalry gains +3 movement on the map.' },
   ],
@@ -57,12 +57,12 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
   wisdom: [
     { id: 'whispers', name: 'Whispers in the Dark', desc: 'Melee hits leave the enemy Shaken.' },
     { id: 'dreams_of_rlyeh', name: 'Dreams of R’lyeh', desc: '+2 sight for every army.' },
-    { id: 'sign_ascendant', name: 'The Sign Ascendant', desc: 'Battle rituals cost a fifth less; +5 casting skill.' },
+    { id: 'sign_ascendant', name: 'The Sign Ascendant', desc: 'Battle rituals cost a fifth less; +3 casting skill.' },
   ],
   brine: [
     { id: 'sea_born', name: 'Sea-Born', desc: 'Ships and the beasts of the deep cost 30% less.' },
     { id: 'deep_terror', name: 'Terror of the Deep', desc: 'Every ship of the Court strikes Terror: adjacent enemies fight at −1 attack.' },
-    { id: 'sea_tithe', name: 'Tithe of the Sea', desc: '+3 gold in every coastal city.' },
+    { id: 'sea_tithe', name: 'Tithe of the Sea', desc: '+4 gold in every coastal city.' },
   ],
   undermere: [
     { id: 'lamplight', name: 'City of Lamps', desc: 'Every soldier of Undermere carries a lamp: no penalty for darkness below, and +1 sight on the map.' },
@@ -70,19 +70,19 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
     { id: 'two_worlds_port', name: 'Port of Two Worlds', desc: '+2 gold in every coastal city, and ships cost 15% less.' },
   ],
   sidereal: [
-    { id: 'company_time', name: 'Company Time', desc: 'The trains run on time: every army moves 2 further.' },
+    { id: 'company_time', name: 'Company Time', desc: 'The trains run on time: every army moves 1 further.' },
     { id: 'dividends', name: 'Dividends', desc: '+10% gold in every city.' },
     { id: 'star_coal', name: 'Star-Coal', desc: 'Locomotives and airships of the Company: +1 ranged attack and +2 HP.' },
   ],
   republic: [
     { id: 'liberte', name: 'Liberty, Equality, Fraternity', desc: '−10% unrest in every city.' },
     { id: 'elan', name: 'Élan', desc: 'Charging troops of the Republic strike at +1 attack more.' },
-    { id: 'ville_lumiere', name: 'Ville Lumière', desc: 'Electric light in every street: +10% gold, and +1 sight on the map.' },
+    { id: 'ville_lumiere', name: 'Ville Lumière', desc: 'Electric light in every street: +15% gold, and +1 sight on the map.' },
   ],
   morlock: [
     { id: 'tunnellers', name: 'Tunnellers', desc: 'Morlocks go through hills, mountains and broken ground as easily as Mountaineers.' },
-    { id: 'light_blind', name: 'Light-Blind', desc: 'In the dark of the Hollow Earth Morlocks fight at +1 attack and +1 defence; under the open sky, at −1 attack.' },
-    { id: 'engines_turn', name: 'The Engines Turn', desc: '+2 production in every city.' },
+    { id: 'light_blind', name: 'Light-Blind', desc: 'In the dark of the Hollow Earth Morlocks fight at +1 attack; under the open sky, at −1 attack.' },
+    { id: 'engines_turn', name: 'The Engines Turn', desc: '+1 production in every city.' },
   ],
   dragon: [
     { id: 'self_strengthening', name: 'Self-Strengthening', desc: 'Workshops, academies, naval yards and railway stations cost a quarter less.' },
@@ -90,7 +90,7 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
     { id: 'great_wall', name: 'The Great Wall', desc: 'Earthworks and bastions cost half, and defenders behind them fight at +1 defence more.' },
   ],
   mars: [
-    { id: 'red_weed', name: 'The Red Weed', desc: 'Martian cities grow a quarter faster.' },
+    { id: 'red_weed', name: 'The Red Weed', desc: 'Martian cities grow 15% faster.' },
     { id: 'heat_ray', name: 'The Heat-Ray', desc: 'Fire weapons strike at +1 ranged attack and +1 damage.' },
     { id: 'elder_brain', name: 'Minds Vast and Cool', desc: '+20% research.' },
   ],
@@ -109,7 +109,7 @@ export function unitCostFor(def: UnitDef, race: RaceId | undefined): number {
   if (naval && factionHas(race, 'sea_born')) f -= 0.3;
   if (naval && factionHas(race, 'two_worlds_port')) f -= 0.15;
   if (def.race === 'navy' && factionHas(race, 'rule_the_waves')) f -= 0.25;
-  if (factionHas(race, 'endless_host') && def.race !== 'navy') f -= 0.15;
+  if (factionHas(race, 'endless_host') && def.race !== 'navy') f -= 0.1;
   if ((BEASTS.has(def.model.arch) || (def.race === 'agartha' && def.model.arch === 'cavalry')) && factionHas(race, 'saurian_breeders')) f -= 0.2;
   return Math.max(1, Math.round(def.cost * f));
 }
@@ -130,16 +130,16 @@ export interface FactionTemperament {
 }
 
 export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
-  albion: { aggression: 0.9, favour: ['market', 'navalyard', 'library'], expansion: 1.2 },
+  albion: { aggression: 1, favour: ['archery', 'market', 'navalyard'], expansion: 1.2 },
   electorate: { aggression: 1.25, favour: ['workshop', 'barracks', 'walls'], expansion: 1 },
-  tsardom: { aggression: 1.05, favour: ['granary', 'stables', 'temple'], expansion: 1.4 },
-  agartha: { aggression: 0.75, favour: ['walls', 'spire', 'library'], expansion: 0.9 },
-  khem: { aggression: 0.9, favour: ['temple', 'shrine', 'walls'], expansion: 1 },
+  tsardom: { aggression: 1.05, favour: ['granary', 'stables', 'temple'], expansion: 1.2 },
+  agartha: { aggression: 0.95, favour: ['stables', 'spire', 'library'], expansion: 1.25 },
+  khem: { aggression: 1, favour: ['temple', 'shrine', 'stables'], expansion: 1.2 },
   wisdom: { aggression: 1.2, favour: ['spire', 'shrine', 'academy'], expansion: 1 },
-  brine: { aggression: 1.1, favour: ['navalyard', 'barracks', 'temple'], expansion: 1 },
+  brine: { aggression: 1.1, favour: ['stables', 'academy', 'archery'], expansion: 1.25 },
   undermere: { aggression: 0.85, favour: ['market', 'navalyard', 'library'], expansion: 1.1 },
   republic: { aggression: 1, favour: ['library', 'market', 'stables'], expansion: 1.1 },
-  morlock: { aggression: 1.15, favour: ['workshop', 'barracks', 'academy'], expansion: 1.2 },
+  morlock: { aggression: 1.05, favour: ['workshop', 'barracks', 'academy'], expansion: 1 },
   mars: { aggression: 1.3, favour: ['academy', 'archery', 'walls'], expansion: 0.9 },
   dragon: { aggression: 0.9, favour: ['walls', 'library', 'workshop'], expansion: 1.35 },
   sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.25 },

@@ -1,0 +1,77 @@
+# Balance
+
+How the thirteen nations are kept roughly even, and the evidence for it.
+
+## The sweep
+
+`tools/balance/factions.sweep.ts` plays AI-only games among four random
+nations on a medium map, with every rule on, for up to 150 turns. It
+records each nation's towns at the end (overall and by world), survival,
+wins, and every town that changes hands (from whom, to whom, in which world).
+
+```
+npx vitest run --config tools/balance/vitest.config.ts
+SWEEP_GAMES=40 SWEEP_SEED=2 npx vitest run --config tools/balance/vitest.config.ts
+```
+
+Each run writes `tools/balance/results-<seed>.json` (not committed). Running
+three seeds side by side gives 120 games in about twelve minutes. The measure
+used is a nation's **share of the table's towns** at the end: a fair share
+is 0.25. With some thirty games per nation the noise is about ±0.03, so only
+differences of 0.05 or more were acted on.
+
+## What it found (first pass)
+
+| | Surface | Hollow Earth | Aether |
+|---|---|---|---|
+| Share before | 0.17 | 0.32 | 0.28 |
+| Share after | 0.23 | 0.27 | 0.26 |
+
+- **The Surface was everyone's battlefield.** The Hollow Earth punishes
+  visitors with darkness and the Aether with aether-sickness, but the
+  Surface had no rule of its own. Hollow Earth and Aether nations took
+  Surface towns (net 195 and 115 over 40 games) and held their own worlds;
+  Surface nations rarely held anything below or above. Even alone on the
+  Surface a Surface nation did worse (0.24) than a Hollow Earth nation
+  sharing its world (0.29). Five nations share the Surface, against four in
+  each other world, which explains a little more.
+- **The Brine Court built the wrong things.** Its AI favoured barracks,
+  temples and naval yards, so it fielded first-rank Drowned to the end and
+  never the Kelpie Riders and Coral Giants of its stables and academy.
+  Albion's favoured buildings had the same fault.
+- **Outliers:** the Morlocks (0.37), the Starry Wisdom (0.36), Mars and the
+  Tsardom were strongest; the Brine Court (0.08), Albion (0.15) and Agartha
+  were weakest.
+
+## Changes
+
+- **Under the open sky** (a world rule): units born in the Hollow Earth or
+  the Aether fight at −1 defence on the Surface. (Also tried at −1 attack as
+  well: no measurable gain, so it stays at −1 defence, mirroring the Aether.)
+- Albion: Lombard Street +20% gold (was +15%); its AI builds rifle ranges
+  first.
+- The Republic: Ville Lumière +15% gold (was +10%).
+- The Brine Court: the Drowned have 12 HP and defence 5 and cost 30; the
+  Tidecallers cost 34; Tithe of the Sea +4 gold per coastal city; its AI
+  builds stables, academies and rifle ranges first and expands more.
+- The Morlocks: the Engines Turn +1 production (was +2); Light-Blind +1
+  attack in the dark (no longer +1 defence too); Engine-Tenders cost 33,
+  Ghoul-Hounds attack 6, Night-Stalkers cost 72; a less grasping AI.
+- The Tsardom: the Endless Host −10% (was −15%); a less grasping AI.
+- Mars: the Red Weed +15% growth (was +25%).
+- The Starry Wisdom: the Sign Ascendant +3 casting (was +5).
+- The Sidereal Company: Company Time +1 movement (was +2).
+- Agartha and Khem: bolder AIs that expand more.
+
+## Where it stands
+
+Shares after the pass (120 games): Mars 0.33, the Tsardom 0.31, the
+Sidereal Company 0.31, the Morlocks 0.28, the Republic 0.26, Undermere 0.26,
+the Dragon Throne 0.24, Albion 0.24, the Electorate 0.22, Agartha 0.21, the
+Starry Wisdom 0.21, Khem 0.20, the Brine Court 0.13. The spread narrowed
+from 0.08–0.37 to 0.13–0.33. Mars swings between 0.24 and 0.34 from sweep to
+sweep. The Brine Court does well where it has the coast to itself (ten to
+thirteen towns by turn 70) and poorly when it shares the Surface; that, and
+human playtests, are for the next pass. The sweep measures the AI playing
+itself: it finds what the AI cannot use and what is plainly too strong, not
+what a person will find most fun.

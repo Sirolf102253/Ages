@@ -10,7 +10,7 @@ import { ARCANE_KINDS, hasAbility, isCargo, isShooter, unitDef, type Ability, ty
 import { ACTIVE_INFO, statusMods, stuns, unitActives, type ActiveId, type StatusId } from '../data/abilities';
 import type { AuraId } from '../data/heroes';
 import { factionHas, isElectoralMachine } from '../data/factions';
-import type { RaceId } from '../data/races';
+import { RACES, type RaceId } from '../data/races';
 import { heroStats, type HeroStats } from '../heroes';
 import { SPELLS, type CombatEffect } from '../data/spells';
 import { cityYields } from '../economy';
@@ -647,14 +647,24 @@ export function adjacentEnemies(b: Battle, u: BUnit, pos = u.pos): BUnit[] {
 
 /** Planar battlefield conditions. */
 function planePenalty(b: Battle, u: BUnit): { attack: number; defense: number; range: number } {
+  // Under the open sky: those born in the Hollow Earth or the Aether fight at −1 defence on the Surface.
+  const stranger = b.plane === 0 && homeWorld(b, u) != null && homeWorld(b, u) !== 0 ? -1 : 0;
   // Light-Blind: the Morlocks are at home in the dark and dazzled under the sky.
   if (factionHas(b.sides[u.side].race, 'light_blind') && unitDef(u.def).race === 'morlock') {
-    if (b.plane === EMBERDEEP) return { attack: 1, defense: 1, range: 0 };
-    if (b.plane === 0) return { attack: -1, defense: 0, range: 0 };
+    if (b.plane === EMBERDEEP) return { attack: 1, defense: 0, range: 0 };
+    if (b.plane === 0) return { attack: -1, defense: stranger, range: 0 };
   }
   if (b.plane === EMBERDEEP && !has(u, 'darksight') && !u.status.lit && !lanternNear(b, u) && !factionHas(b.sides[u.side].race, 'lamplight')) return { attack: -1, defense: 0, range: -1 };
   if (b.plane === SKEIN && !has(u, 'astral') && !has(u, 'flying')) return { attack: 0, defense: -1, range: 0 };
-  return { attack: 0, defense: 0, range: 0 };
+  return { attack: 0, defense: stranger, range: 0 };
+}
+
+/** The world a unit was born in: its nation's, or its commander's (monsters have none). */
+function homeWorld(b: Battle, u: BUnit): PlaneId | null {
+  const r = unitDef(u.def).race as RaceId;
+  if (RACES[r]) return RACES[r].plane;
+  const sr = b.sides[u.side].race;
+  return sr && RACES[sr] ? RACES[sr].plane : null;
 }
 
 /** Lamps and searchlights: an allied Lantern-bearer within 2 hexes drives back the dark. */

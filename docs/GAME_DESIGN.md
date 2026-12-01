@@ -130,6 +130,9 @@ Empire scenarios choose the landform from the province (§15).
   and fight at −1 attack and −1 range.
 - **Open Aether** — only *Flying* or *Aetheric* units may cross it; units that
   are neither fight at −1 defence on the Aether islands (aether-sickness).
+- **Under the open sky** — units born in the Hollow Earth or the Aether fight
+  at −1 defence on the Surface (added after the balance sweep: without it the
+  Surface was everyone's battlefield and its own nations held the least).
 - **Home world** — every faction's cities grow faster on its home world.
 
 ### 4.4 Rifts & Conjunctions *(v1)*
@@ -182,19 +185,19 @@ and the battlefield (`core/data/factions.ts`), plus an AI temperament
 
 | Faction | Traits |
 |---|---|
-| Albion | The Thin Red Line (+1 defence for foot side by side) · Rule, Britannia (ships −25% cost, +2 movement) · Lombard Street (+15% gold) |
+| Albion | The Thin Red Line (+1 defence for foot side by side) · Rule, Britannia (ships −25% cost, +2 movement) · Lombard Street (+20% gold) |
 | The Electorate | Foundries (+15% production) · Krupp Steel (guns and land-cruisers +1 ranged attack, +2 HP) · Kriegsschule (new units are Veterans) |
-| The Tsardom | The Endless Host (troops −15% cost) · General Winter (enemies in its lands lose 2 HP a season) · Cossack Hosts (cavalry +3 movement) |
+| The Tsardom | The Endless Host (troops −10% cost) · General Winter (enemies in its lands lose 2 HP a season) · Cossack Hosts (cavalry +3 movement) |
 | Agartha | Mastery of Vril (+25% aether, vril weapons +1 attack) · The Long Life (+3 healing a season) · Saurian Breeders (beasts −20% cost) |
 | Khem | Reassembly (fallen undead rise again after a victory, 50%) · Deathless Labour (undead half upkeep) · Solar Barques (+3 movement in the Aether) |
-| The Starry Wisdom | Whispers in the Dark (melee hits Shake) · Dreams of R'lyeh (+2 sight) · The Sign Ascendant (rituals −20% aether, +5 casting) |
-| The Brine Court | Sea-Born (ships and deep beasts −30%) · Terror of the Deep (its ships strike Terror) · Tithe of the Sea (+3 gold per coastal city) |
+| The Starry Wisdom | Whispers in the Dark (melee hits Shake) · Dreams of R'lyeh (+2 sight) · The Sign Ascendant (rituals −20% aether, +3 casting) |
+| The Brine Court | Sea-Born (ships and deep beasts −30%) · Terror of the Deep (its ships strike Terror) · Tithe of the Sea (+4 gold per coastal city) |
 | Undermere | City of Lamps (no darkness penalty below, +1 sight) · The Brass Embassy (buildings −20%) · Port of Two Worlds (+2 gold per coastal city, ships −15%) |
-| The Sidereal Company | Company Time (+2 movement) · Dividends (+10% gold) · Star-Coal (locomotives and airships +1 ranged attack, +2 HP) |
-| The Republic | Liberty, Equality, Fraternity (−10% unrest) · Élan (charges +1 attack more) · Ville Lumière (+10% gold, +1 sight) |
-| The Morlocks | Tunnellers (as Mountaineers) · Light-Blind (+1 attack and defence in the Hollow Earth, −1 attack on the Surface) · The Engines Turn (+2 production per city) |
+| The Sidereal Company | Company Time (+1 movement) · Dividends (+10% gold) · Star-Coal (locomotives and airships +1 ranged attack, +2 HP) |
+| The Republic | Liberty, Equality, Fraternity (−10% unrest) · Élan (charges +1 attack more) · Ville Lumière (+15% gold, +1 sight) |
+| The Morlocks | Tunnellers (as Mountaineers) · Light-Blind (+1 attack in the Hollow Earth, −1 attack on the Surface) · The Engines Turn (+1 production per city) |
 | The Dragon Throne | Self-Strengthening (workshops, academies, naval yards and stations −25%) · Talismans of the Bureau of Rites (+2 resistance) · The Great Wall (earthworks and bastions half price; defenders behind them +1 defence more) |
-| The Martians | The Red Weed (cities grow a quarter faster) · The Heat-Ray (fire weapons +1 ranged attack and damage) · Minds Vast and Cool (+20% research) |
+| The Martians | The Red Weed (cities grow 15% faster) · The Heat-Ray (fire weapons +1 ranged attack and damage) · Minds Vast and Cool (+20% research) |
 
 The sea-going nations (the Brine Court and Undermere) found their capitals
 on the shore.

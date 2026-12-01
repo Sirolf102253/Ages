@@ -48,7 +48,7 @@ describe('faction traits', () => {
     const city = citiesOf(s, 2)[0];
     const base = cityYields(s, city);
     s.players[2].race = 'albion';
-    expect(cityYields(s, city).gold).toBeCloseTo(base.gold * 1.15, 5);
+    expect(cityYields(s, city).gold).toBeCloseTo(base.gold * 1.2, 5);
     s.players[2].race = 'electorate';
     expect(cityYields(s, city).prod).toBeGreaterThan(base.prod);
   });
@@ -119,7 +119,7 @@ describe('faction traits', () => {
     const city = citiesOf(s, 2)[0];
     const base = cityYields(s, city);
     s.players[2].race = 'republic';
-    expect(cityYields(s, city).gold).toBeCloseTo(base.gold * 1.1, 5);
+    expect(cityYields(s, city).gold).toBeCloseTo(base.gold * 1.15, 5);
     expect(cityUnrest(s, city).parts).toContainEqual(['Liberty, Equality, Fraternity', -10]);
     const [a, d] = pair(s);
     s.players[0].race = 'republic';
@@ -137,7 +137,7 @@ describe('faction traits', () => {
     const city = citiesOf(s, 2)[0];
     const base = cityYields(s, city);
     s.players[2].race = 'morlock';
-    expect(cityYields(s, city).prod).toBeGreaterThan(base.prod + 1.5);
+    expect(cityYields(s, city).prod).toBeGreaterThan(base.prod + 0.5);
     for (const plane of [1, 0] as const) {
       const [a, d] = pair(s, plane);
       const att = createArmy(s, 0, plane, a, [createUnit(s, 'morlock_tenders', 0).id]);
@@ -183,5 +183,17 @@ describe('faction traits', () => {
     createArmy(s, 1, 0, d, [createUnit(s, 'albion_fusiliers', 1).id]);
     const b = createBattle(s, makeEngagement(s, att, 0, d));
     expect(getUnit(b, att.units[0])!.resistance).toBe(UNITS.dragon_newarmy.resistance + 2);
+  });
+
+  it('under the open sky, those born below or above fight at −1 defence on the Surface', () => {
+    const s = testGame(4, ['albion', 'tsardom', 'khem', 'electorate']);
+    const [a, d] = pair(s, 0);
+    const att = createArmy(s, 1, 0, a, [createUnit(s, 'tsardom_guards', 1).id]);
+    createArmy(s, 0, 0, d, [createUnit(s, 'albion_fusiliers', 0).id]);
+    const b = createBattle(s, makeEngagement(s, att, 0, d));
+    const guard = getUnit(b, att.units[0])!;
+    const fus = b.units.find((u) => u.side === 1)!;
+    expect(effDefense(b, guard) - guard.defense).toBe(-1);
+    expect(effDefense(b, fus) - fus.defense).toBeGreaterThanOrEqual(0);
   });
 });

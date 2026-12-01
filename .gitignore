@@ -16,3 +16,4 @@ tools/.cache/
 
 # Period music is fetched on the player's machine (tools/fetch_music.py)
 public/music/
+tools/balance/results-*.json
