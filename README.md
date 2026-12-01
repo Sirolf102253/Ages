@@ -47,7 +47,9 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   ruler as the foe, and your hero arriving with the retinue alone to found
   towns, raise regiments and fight it out. Your hero keeps everything they
   learn and find, and the soldiers left standing come home with them; the
-  rest garrison the province. A single tactical battle or auto-resolve are
+  rest garrison the province. The country follows the province: an island
+  is fought out among islands, a mountain province in the highlands, a lake
+  shore round its water, and so on. A single tactical battle or auto-resolve are
   there for the quick fights. Ruins hold relics
   and artifacts behind their guardians, shrines and academies train the hero,
   free companies sell mercenaries, and patrons offer commissions. The rival
@@ -57,7 +59,11 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   barracks, war colleges, mines, exchanges and railway depots; recruit,
   garrison, and buy relics. Rival empires expand and strike back.
 - **New Game** — the full sandbox on a random world, against up to three
-  rival Luminaries.
+  rival Luminaries. Choose the lie of the land (continents, one great
+  landmass, an archipelago, an inland sea, highlands, twin continents, a
+  coast, lakeland) and how many **people at the table**: in hot-seat play
+  each human Power takes its turn in turn, with a veil over the map between
+  them so no one sees the other's lands.
 
 ## Features
 
@@ -108,7 +114,7 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Suppressed, Shaken, Inspired, Entangled) and activated abilities with
   cooldowns (Volley Fire, Aimed Shot, Suppressing Fire, Barrage, Bayonet
   Charge, Overrun, Rally, Dreadful Visage, Web, Breath of Fire), hero auras.
-- **Twelve factions**, four in each world, each with a home world, architecture, unit roster,
+- **Thirteen factions**, each with a home world, an architecture of its own, a unit roster,
   **three faction traits** (Albion's Thin Red Line, the Electorate's Krupp
   steel and Kriegsschule, the Tsardom's General Winter, Khem's Reassembly,
   Undermere's City of Lamps…) and an AI temperament of its own:
@@ -126,7 +132,11 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   furnace-priests, a tunnelling dredger and a Walking Engine) and the
   **Vanguard of Mars** (the cylinders fell short, into the Aether:
   handling-machines, heat-ray tripods, flying-machines, the Black Smoke and the
-  great fighting-machines) — plus monsters
+  great fighting-machines) and the **Dragon Throne** (the Self-Strengthening
+  empire: New Army riflemen, Righteous Fists, Bannermen lancers, Taoist
+  exorcists, the Hopping Dead, dragon-kites, fire-dragon rocket batteries,
+  Beiyang ironclads and the Azure Dragon; its talismans, its Great Wall) —
+  plus monsters
   (werewolves, tyrant lizards, night-gaunts, an elder wyrm) and summoned
   things.
 - **Navies**: Naval Yards build Ironclad Monitors, Torpedo Boats, Protected
@@ -137,7 +147,10 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   seascapes of islets, rocks, shoals and fog banks, with broadsides,
   torpedoes, rams, smoke screens and searchlights; holed ships take on water
   every round. Below, the **Lightless Sea** fills the deepest halls of the
-  Hollow Earth, black and lantern-lit.
+  Hollow Earth, black and lantern-lit. **Wrecks** lie in open water with
+  their cargo, guarded by sea serpents, a Leviathan, or below by the
+  Lightless Lurker. The AI builds troopships too, and carries its armies
+  across the sea to land on other shores.
 - **Railways**: Railway Stations lay track between nearby cities; rail hexes
   cost a single move.
 - **Companions**: hire extraordinary heroes such as the Consulting Detective,
@@ -153,7 +166,11 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 - **Tactical battles** on themed hex fields — including shore battles where
   the fleet holds a strip of sea — with zone of control, charge, first strike,
   ranged fall-off, healers, cover, city defences, world penalties, combat
-  rituals and retreat; or auto-resolve with the same rules engine.
+  rituals and retreat; or auto-resolve with the same rules engine. Eleven
+  **battlefield layouts** (open ground, a river with fords and a bridge, a
+  village with hedges, a ridge, copses, ruins, trenches, a chasm with a
+  single bridge, pillars, pools, islets) are chosen from the ground and the
+  world, and there is always a way across.
 - **The Arcana**: seven schools (Alchemy, Mesmerism, Geomancy, Galvanism,
   Druidry, Necromancy and the universal Aetherics), 26 rituals, aether and
   casting skill, summons, Transposition.
@@ -162,14 +179,19 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 - **Modern rendering**: continuous blended terrain with hex grid and fog of
   war, PBR lighting, soft shadows, bloom, animated water, instanced scenery,
   red-lit caverns, floating islands over a teal aether, procedural miniatures
-  and six city architectures. Unit figures, horses, creatures (wolves,
+  and city architectures for every nation. Unit figures, horses, creatures (wolves,
   bears, saurians, the sphinx, wyrm, golems and eldritch horrors), warships,
   airships, landships, guns, the settlers' wagon, trees and shrubs are all
   modelled in Blender. Ground, brick, stone, slate,
   stucco and timber use CC0 photo textures. A cloud deck hides unexplored land, each world
   has its own colour grade, and particles bring chimney smoke, Rift motes,
   muzzle flashes, shell bursts and spell trails, with camera shake and
-  waving banners.
+  waving banners. Thirteen city architectures: Albion's brick, the
+  Electorate's half-timber, onion domes, Agartha's crystal, Khem's temples,
+  the Wisdom's black spires, the Republic's mansard roofs and iron pavilions,
+  the Morlocks' foundry stacks, the Dragon Throne's pagodas and walled
+  courts, the Martians' half-buried cylinders, Ys's drowned coral town,
+  Undermere's lamp-lit wharves and the Company's iron termini.
 - **Music**: period recordings of Elgar, Dvořák, Grieg, Brahms, Borodin,
   Smetana, Tchaikovsky, Mussorgsky, Saint-Saëns, Rimsky-Korsakov, Debussy,
   Satie, Holst, Wagner, Verdi and Sousa (public domain or CC0, from Wikimedia
@@ -299,6 +321,9 @@ In battle: click a unit to select it, click a highlighted hex to move, click an
 enemy to attack (melee or ranged) or a wall, gate or tower to batter it,
 **Q / W / R** use the selected unit's abilities, **D** entrench, **Space** next
 unit, **E** end turn.
+
+Every key except Esc and F11 can be changed in **Settings → Keys** (clashes
+are marked); the arrow keys always pan.
 
 ## Project layout
 

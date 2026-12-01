@@ -18,6 +18,7 @@ import { hallModal, heroCreator, heroPortrait, heroSummary } from './heroes';
 import { campaignsModal } from './campaign';
 import { FACTION_TRAITS } from '../core/data/factions';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
+import { KEY_ACTIONS, clashes, keyFor, keyLabel, resetKeys, setKey } from './keymap';
 
 export interface MenuHooks {
   newGame(opts: NewGameOptions): void;
@@ -70,12 +71,29 @@ export function settingsModal(hooks: MenuHooks) {
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Interface scale'), h('div', { class: 'seg' }, UI_SCALES.map((o) => h('button', { class: `btn ${cur === o.value ? 'active' : ''}`, onclick: () => { setUiScale(o.value); render(); } }, o.value === 'auto' ? `Auto (${Math.round(autoScale() * 100)}%)` : o.label)))));
     const g = hooks.gpu();
     body.appendChild(h('div', { class: `gpu-line ${g.software ? 'warn' : 'muted'}` }, `Graphics driver: ${g.renderer}${g.software ? ' — software rendering, no GPU acceleration' : ''}`));
-    body.appendChild(h('div', { class: 'sect-title' }, 'Controls'));
-    body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.7' }, html: `
-      <b>Left click</b> select · <b>Right click</b> move / attack · <b>Drag</b> or <b>WASD</b> pan · <b>Wheel</b> zoom<br>
-      <b>1 2 3</b> switch world · <b>Tab</b> next army · <b>Enter</b> end turn · <b>F</b> found city · <b>Z</b> sleep<br>
-      <b>R</b> research · <b>B</b> grimoire · <b>P</b> foreign office · <b>H</b> heroes · <b>Space</b> center on selection · <b>Esc</b> menu / cancel<br>
-      <b>M</b> mute · <b>F3</b> frame rate · <b>F11</b> full screen` }));
+    body.appendChild(h('div', { class: 'sect-title' }, 'Keys'));
+    body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Click a key to change it, then press the new one (Esc to cancel). Left click selects, right click moves or attacks, the wheel zooms; Esc, F3 and F11 stay as they are.'));
+    const clash = clashes();
+    const grid = h('div', { class: 'keys-grid' });
+    for (const a of KEY_ACTIONS) {
+      const btn = h('button', { class: `btn small key-btn ${clash.has(a.id) ? 'clash' : ''}`, title: clash.has(a.id) ? 'Another action on the same screen uses this key' : '' }, keyLabel(keyFor(a.id)));
+      btn.onclick = () => {
+        btn.textContent = 'Press a key…';
+        btn.classList.add('key-capture');
+        const onKey = (e: KeyboardEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          window.removeEventListener('keydown', onKey, true);
+          const k = e.key.toLowerCase();
+          if (k !== 'escape' && !/^f\d+$/.test(k)) setKey(a.id, k);
+          render();
+        };
+        window.addEventListener('keydown', onKey, true);
+      };
+      grid.append(h('span', { class: 'muted', style: { fontSize: '11px' } }, a.group), h('span', null, a.label), btn);
+    }
+    body.appendChild(grid);
+    body.appendChild(h('button', { class: 'btn small', style: { alignSelf: 'flex-start' }, onclick: () => { resetKeys(); render(); } }, 'Restore the usual keys'));
   };
   render();
   openModal('Settings', body, [{ label: 'Close', primary: true }], { width: '520px' });
@@ -154,6 +172,8 @@ export function newGameScreen(hooks: MenuHooks) {
     seed: Math.floor(Math.random() * 1e6),
     color: 0,
     landform: 'continents' as Landform | 'random',
+    /** People at the table (hot-seat): the first rivals are played by people too. */
+    people: 1,
   };
   const body = h('div', { class: 'setup' });
   let m: ModalHandle | null = null;
@@ -200,6 +220,7 @@ export function newGameScreen(hooks: MenuHooks) {
     const right = h('div', { class: 'col', style: { gap: '12px' } });
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Banner colour'), h('div', { class: 'row' }, PLAYER_COLORS.map((col, i) => h('button', { class: `btn icon ${cfg.color === i ? 'active' : ''}`, style: { background: hex(col) }, onclick: () => { cfg.color = i; render(); } })))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Rival Luminaries'), h('div', { class: 'seg' }, [1, 2, 3].map((n) => h('button', { class: `btn ${cfg.rivals === n ? 'active' : ''}`, onclick: () => { cfg.rivals = n; render(); } }, String(n))))));
+    right.appendChild(h('div', { class: 'field' }, h('label', null, 'People at the table'), h('div', { class: 'seg' }, [1, 2, 3, 4].filter((n) => n <= cfg.rivals + 1).map((n) => h('button', { class: `btn ${cfg.people === n ? 'active' : ''}`, title: n > 1 ? 'Hot-seat: take turns at this machine' : 'One player against the AI', onclick: () => { cfg.people = n; render(); } }, n === 1 ? 'Just me' : String(n))))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Difficulty'), h('div', { class: 'seg' }, DIFFICULTY.map((d, i) => h('button', { class: `btn ${cfg.difficulty === i ? 'active' : ''}`, onclick: () => { cfg.difficulty = i as 0 | 1 | 2; render(); } }, d)))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'World size'), h('div', { class: 'seg' }, MAP_SIZES.map((s, i) => h('button', { class: `btn ${cfg.size === i ? 'active' : ''}`, onclick: () => { cfg.size = i; render(); } }, `${s.name}`)))));
     const lfSel = h('select', { style: { flex: '1' }, onchange: (e: Event) => { cfg.landform = (e.target as HTMLSelectElement).value as Landform | 'random'; render(); } },
@@ -226,7 +247,7 @@ export function newGameScreen(hooks: MenuHooks) {
     const colors = PLAYER_COLORS.filter((_, i) => i !== cfg.color);
     const name = cfg.hero.name.trim() || 'The Luminary';
     const players: NewGameOptions['players'] = [{ name, race: cfg.race, isAI: false, color: PLAYER_COLORS[cfg.color], threads: cfg.threads as Partial<Record<Thread, number>>, hero: { ...cfg.hero, name } }];
-    for (let i = 0; i < cfg.rivals; i++) players.push({ name: names[i], race: pool[i % pool.length], isAI: true, color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
+    for (let i = 0; i < cfg.rivals; i++) players.push({ name: names[i], race: pool[i % pool.length], isAI: i + 1 >= Math.min(cfg.people, cfg.rivals + 1), color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
     const size = MAP_SIZES[cfg.size];
     m?.close();
     const forms = Object.keys(LANDFORMS) as Landform[];

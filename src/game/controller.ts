@@ -44,6 +44,8 @@ export interface Prompter {
   notify(ev: GameEvent): void;
   banner(text: string): void;
   gameOver(state: GameState, human: number): void;
+  /** Hot-seat: the seat passes to another person; resolves when they are ready. */
+  handover?(state: GameState, pid: number): Promise<void>;
   aiStatus(text: string | null): void;
   choosePlane(options: PlaneId[]): Promise<PlaneId | null>;
   researchDone(): void;
@@ -56,7 +58,8 @@ export interface Prompter {
 
 export class Controller {
   state: GameState;
-  readonly human: number;
+  /** The person in the seat (in a hot-seat game, whoever's turn it last was). */
+  human: number;
   readonly view: MapView;
   sel: Selection = { armyId: null, cityId: null, units: new Set() };
   cast: CastMode = null;
@@ -73,7 +76,8 @@ export class Controller {
 
   constructor(readonly engine: Engine, state: GameState, labelLayer: HTMLElement) {
     this.state = state;
-    this.human = state.players.findIndex((p) => !p.isAI);
+    // Hot-seat: whoever's turn it is, if a person; otherwise the first person at the table.
+    this.human = state.players[state.currentPlayer] && !state.players[state.currentPlayer].isAI ? state.currentPlayer : state.players.findIndex((p) => !p.isAI);
     this.view = new MapView(engine, state, Math.max(0, this.human), labelLayer);
     this.seenEvents = state.events.length;
   }
@@ -468,13 +472,16 @@ export class Controller {
   async resolve(e: Engagement): Promise<void> {
     if (!this.state.armies[e.attackerArmyId]) return;
     if (e.defenderArmyId != null && !this.state.armies[e.defenderArmyId]) return;
-    const humanAtt = e.attacker === this.human;
-    const humanDef = e.defender === this.human;
+    // Everyone at the table with a stake in it: two people may fight it out side by side.
+    const party = this.humanIds().filter((h) => h === e.attacker || h === e.defender);
     let outcome: BattleOutcome;
-    if (humanAtt || humanDef) {
+    if (party.length) {
+      // Hot-seat: a rival falls on someone not at the seat, so the seat passes to them.
+      if (!party.includes(this.human)) await this.passSeat(party[0]);
+      const humanAtt = e.attacker === this.human;
       const choice = await this.prompter.battlePrompt(this.state, e, humanAtt);
       if (choice === 'cancel') return;
-      if (choice === 'fight') outcome = await this.battles.run(this.state, e, [this.human]);
+      if (choice === 'fight') outcome = await this.battles.run(this.state, e, party);
       else {
         outcome = autoResolve(this.state, e);
         audio.volley(0, 8);
@@ -506,7 +513,7 @@ export class Controller {
     this.busy = true;
     this.changed();
     let guard = 0;
-    while (this.state.currentPlayer !== this.human && this.state.winner == null && guard++ < 20) {
+    while (this.state.players[this.state.currentPlayer]?.isAI && this.state.winner == null && guard++ < 20) {
       const pid = this.state.currentPlayer;
       const p = this.state.players[pid];
       this.prompter.aiStatus(`${p.name} ${p.title} is moving…`);
@@ -516,12 +523,19 @@ export class Controller {
       this.changed();
     }
     this.prompter.aiStatus(null);
-    this.busy = false;
-    if (!this.me.alive || this.state.winner != null) {
-      this.prompter.gameOver(this.state, this.human);
+    const humans = this.humanIds();
+    if (!humans.length || this.state.winner != null) {
+      this.busy = false;
+      // In a hot-seat game the victor at the table hears it first.
+      const viewer = this.state.winner != null && humans.includes(this.state.winner) ? this.state.winner : this.human;
+      this.prompter.gameOver(this.state, viewer);
       this.changed();
       return;
     }
+    // Hot-seat: the seat passes to the next person.
+    const cur = this.state.currentPlayer;
+    if (cur !== this.human && !this.state.players[cur].isAI) await this.passSeat(cur);
+    this.busy = false;
     this.prompter.banner(gameDate(this.state, this.state.turn));
     this.onTurn?.();
     if (this.me.dispatch) this.prompter.dispatch();
@@ -532,6 +546,33 @@ export class Controller {
     if (researched && !this.me.researching) this.prompter.researchDone();
     if (this.me.companionOffer) this.prompter.companionOffer();
     if (this.state.proposals.some((x) => x.to === this.human)) this.prompter.proposals();
+  }
+
+  /** The people playing (hot-seat: more than one), alive. */
+  humanIds(): number[] {
+    return this.state.players.filter((p) => !p.isAI && p.alive).map((p) => p.id);
+  }
+
+  /** Hand the seat to another person: hide the map until they are ready, then show their world. */
+  private async passSeat(pid: number) {
+    this.sel = { armyId: null, cityId: null, units: new Set() };
+    this.cast = null;
+    this.path = null;
+    await this.prompter.handover?.(this.state, pid);
+    this.human = pid;
+    this.view.viewer = pid;
+    this.view.updateFog();
+    this.view.sync();
+    const asc = this.me.ascendantId != null ? armyOfUnit(this.state, this.me.ascendantId) : undefined;
+    const cap = this.me.capitalId != null ? this.state.cities[this.me.capitalId] : undefined;
+    const at = asc ?? (cap ? { plane: cap.plane, tile: cap.tile } : undefined);
+    if (at) {
+      this.view.showPlane(at.plane);
+      this.view.centerOn(at.plane, at.tile, true);
+    }
+    // What happened to them since they last sat down.
+    for (const e of this.state.events.filter((x) => x.to === pid && x.turn >= this.state.turn - 1).slice(-6)) this.prompter.notify(e);
+    this.changed();
   }
 
   /** Run a diplomatic action for the human and refresh everything. */

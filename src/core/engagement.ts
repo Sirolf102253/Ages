@@ -164,7 +164,7 @@ export function lootRuin(state: GameState, site: Site, pid: number): string {
 export function visitSite(state: GameState, army: Army): void {
   const site = siteAt(state, army.plane, army.tile);
   if (!site || army.owner === NEUTRAL) return;
-  if (site.kind === 'ruin') {
+  if (site.kind === 'ruin' || site.kind === 'wreck') {
     if (!site.looted) lootRuin(state, site, army.owner);
     return;
   }

@@ -475,3 +475,9 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .dispatch-answer.off { opacity: 0.55; cursor: not-allowed; }
 .newspaper .muted-paper { font-size: 11px; color: #5a4a36; font-style: italic; }
 .paper-btn { position: relative; }
+.handover-veil { position: fixed; inset: 0; z-index: 400; background: radial-gradient(circle at 50% 40%, #2a2219, #0a0806 70%); display: flex; align-items: center; justify-content: center; }
+.handover { padding: 28px 40px; text-align: center; display: flex; flex-direction: column; gap: 4px; min-width: 360px; }
+.handover .title { font-size: 34px; }
+.keys-grid { display: grid; grid-template-columns: 60px 1fr auto; gap: 4px 10px; align-items: center; font-size: 13px; max-height: 280px; overflow-y: auto; }
+.key-btn { min-width: 84px; font-family: var(--mono, monospace); }
+.key-btn.clash { border-color: var(--bad); color: var(--bad); }

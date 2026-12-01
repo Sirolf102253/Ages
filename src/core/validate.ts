@@ -1,7 +1,7 @@
 /** Invariant checks for game state — used by tests and debug builds. */
 import { canCarry, isCargo, unitDef } from './data/units';
 import { canUnitStand } from './movement';
-import { terrainAt } from './state';
+import { terrainAt, unitDefOf } from './state';
 import type { GameState } from './types';
 import { MAX_STACK, NEUTRAL } from './types';
 
@@ -27,7 +27,9 @@ export function validateState(state: GameState): string[] {
       unitArmy.set(uid, a.id);
       if (u.owner !== a.owner) errs.push(`unit ${uid} owner ${u.owner} != army owner ${a.owner}`);
       if (u.hp <= 0) errs.push(`unit ${uid} has ${u.hp} hp`);
-      if (!canUnitStand(unitDef(u.def), t) && !(carried && isCargo(unitDef(u.def)))) errs.push(`unit ${uid} (${u.def}) stands on impassable ${t.id}`);
+      // A hero may walk where the plain unit cannot (an item or skill that grants it).
+      const d = unitDefOf(u);
+      if (!canUnitStand(d, t) && !(carried && isCargo(d))) errs.push(`unit ${uid} (${u.def}) stands on impassable ${t.id}`);
     }
   }
   for (const u of Object.values(state.units)) if (!unitArmy.has(u.id)) errs.push(`unit ${u.id} (${u.def}) not in any army`);

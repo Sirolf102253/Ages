@@ -1663,6 +1663,18 @@ export function siteModel(site: Site): THREE.Group {
       b.add(G.box(0.03, 0.02, 0.03), glowMat(LAMP, 2), 0.13, 0.08, 0.235);
       break;
     }
+    case 'wreck': {
+      // A broken hull heeled over in the water, a mast still standing, the hold agleam.
+      const hull = mat(0x3a2a1e, { rough: 0.9 });
+      b.add(G.box(0.5, 0.14, 0.18), hull, 0, 0.02, 0, 0, 0.4, 0.35);
+      b.add(G.box(0.16, 0.1, 0.16), hull, 0.24, 0.05, 0.12, 0.2, 0.4, -0.3);
+      b.add(G.cyl(0.012, 0.016, 0.5, 6), mat(0x4a3424), -0.05, 0.25, -0.02, 0.35, 0, 0.3);
+      b.add(G.box(0.18, 0.008, 0.012), mat(0x4a3424), -0.02, 0.38, -0.1, 0.35, 0, 0.3);
+      b.add(G.box(0.14, 0.12, 0.004), mat(0xb8a888, { rough: 1 }), 0.02, 0.32, -0.12, 0.35, 0.4, 0.3);
+      if (!site.looted) b.add(G.box(0.1, 0.06, 0.07), mat(0xc8a040, { metal: 0.7, rough: 0.3, emissive: 0x403010 }), 0.08, 0.06, 0.04, 0, 0.4, 0.3);
+      for (let i = 0; i < 4; i++) b.add(G.box(0.06, 0.012, 0.03), hull, Math.cos(i * 1.7) * 0.32, 0.005, Math.sin(i * 1.7) * 0.3, 0, i);
+      break;
+    }
     case 'ruin': {
       const ruinMat = site.looted ? mat(0x5a564e) : stone;
       for (let i = 0; i < 6; i++) {
@@ -1709,7 +1721,10 @@ export function siteModel(site: Site): THREE.Group {
       break;
     }
   }
-  return b.build();
+  const g = b.build();
+  // A hull is a big thing on an empty sea.
+  if (site.kind === 'wreck') g.scale.setScalar(1.6);
+  return g;
 }
 
 /** A Rift: a jagged vertical tear in the world, ringed with floating shards. */

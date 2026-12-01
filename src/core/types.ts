@@ -87,7 +87,7 @@ export interface Unit {
   hero?: HeroData;
 }
 
-export type SiteKind = 'wellspring' | 'mine' | 'ruin' | 'shrine' | 'keystone';
+export type SiteKind = 'wellspring' | 'mine' | 'ruin' | 'shrine' | 'keystone' | 'wreck';
 
 export interface Site {
   id: number;

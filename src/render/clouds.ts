@@ -26,6 +26,8 @@ export class CloudLayer {
   private readonly tex: THREE.CanvasTexture;
   private readonly mat: THREE.ShaderMaterial;
   private lastKey = -2;
+  /** Whose map it was (each viewer has their own: hot-seat seats can match in count). */
+  private lastSrc: ArrayLike<number> | null = null;
 
   constructor(
     private readonly field: TerrainField,
@@ -99,8 +101,9 @@ export class CloudLayer {
       key = 0;
       for (let i = 0; i < explored.length; i++) key += explored[i];
     }
-    if (key === this.lastKey) return;
+    if (key === this.lastKey && explored === this.lastSrc) return;
     this.lastKey = key;
+    this.lastSrc = explored;
     this.mesh.visible = explored !== null && key < explored.length;
     if (!this.mesh.visible || !explored) return;
 

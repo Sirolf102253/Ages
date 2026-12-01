@@ -489,6 +489,11 @@ export function placeSeam(state: GameState, rng: RngState, a: PlaneId, b: PlaneI
   return null;
 }
 
+const WRECK_NAMES: Record<0 | 1, string[]> = {
+  0: ['the Wreck of the Indomitable', 'the Treasure Galleon', 'the Mary Celeste', 'the Wreck of the Erebus', 'the Sunken Indiaman', 'the Lost Bullion Ship', 'the Wreck of the Leviathan', 'the Drowned Cathedral'],
+  1: ['the Sunk Packet', 'the Wreck of the Lantern Queen', 'the Drowned Barge', 'the Coal-Ship Gehenna', 'the Lost Treasure Lighter'],
+};
+
 const RUIN_NAMES: Record<PlaneId, string[]> = {
   0: ['Abandoned Abbey', 'Druid Barrow', 'Burned Manor', 'Sunken Lighthouse', 'Plague Village', 'Legion Fort Ruins', 'Witch Cottage'],
   1: ['Lost Expedition Camp', 'Lemurian Vault', 'Saurian Boneyard', 'Collapsed Vril Temple', 'Fungal Necropolis', 'Drowned Ironworks'],
@@ -608,6 +613,29 @@ function placeSites(state: GameState, rng: RngState, capitals: Placement[]) {
     add('mine', Math.round(3 * scale));
     add('shrine', Math.round(2 * scale));
     add('ruin', Math.round(6 * scale));
+
+    // Wrecks on the open water, guarded by what lives there.
+    if (plane !== 2) {
+      const terr = state.planes[plane].terrain;
+      let wrecks = 0;
+      const want = Math.round(3 * scale);
+      for (const t of all) {
+        if (wrecks >= want) break;
+        if (!TERRAIN[terr[t]].water || state.planes[plane].site[t] >= 0 || armyAt(state, plane, t) || capDist(plane, t) < 5) continue;
+        // Not on a pond: open water around it.
+        if (grid.neighbors(t).filter((n) => TERRAIN[terr[n]].water).length < 5) continue;
+        if (taken.some((p) => p.plane === plane && grid.distance(p.tile, t) < 4)) continue;
+        const level = Math.max(2, levelFor(plane, t));
+        const site: Site = { id: state.nextId++, kind: 'wreck', name: pick(rng, WRECK_NAMES[plane as 0 | 1]), plane, tile: t, owner: NEUTRAL, looted: false, level, yield: 0 };
+        state.sites[site.id] = site;
+        state.planes[plane].site[t] = site.id;
+        const crew = level >= 4 ? ['mon_leviathan', 'mon_serpent'] : level >= 3 ? (plane === 1 ? ['mon_lurker', 'mon_serpent'] : ['mon_serpent', 'mon_serpent', 'mon_serpent']) : plane === 1 ? ['mon_lurker'] : ['mon_serpent', 'mon_serpent'];
+        const a = createArmy(state, NEUTRAL, plane, t, crew.map((d) => createUnit(state, d, NEUTRAL).id));
+        a.guard = true;
+        taken.push({ plane, tile: t });
+        wrecks++;
+      }
+    }
 
     // Independent cities of the plane's native races.
     const natives = RACE_IDS.filter((r) => RACES[r].plane === plane);

@@ -4,6 +4,8 @@
  */
 import { createGame, LANDFORMS, PLAYER_COLORS, type Landform, type NewGameOptions } from '../core/mapgen';
 import { gameDate } from '../core/calendar';
+import { RACES } from '../core/data/races';
+import { isKey, type KeyAction } from '../ui/keymap';
 import { PLANES, type PlaneId } from '../core/data/terrain';
 import type { GameState } from '../core/types';
 import { armyOfUnit } from '../core/state';
@@ -284,6 +286,20 @@ export class App {
       researchDone: () => researchModal(c.state, c.human, (id) => c.setResearch(id)),
       companionOffer: () => setTimeout(() => companionModal(c.state, c.human, () => c.hireCompanion()), 400),
       dispatch: () => setTimeout(() => dispatchModal(c), 700),
+      handover: (s, pid) => new Promise<void>((resolve) => {
+        // Hot-seat: cover the map until the next person has the seat.
+        const p = s.players[pid];
+        document.querySelectorAll('.modal-back').forEach((m) => m.remove());
+        const veil = h('div', { class: 'handover-veil' },
+          h('div', { class: 'handover panel' },
+            h('div', { class: 'muted' }, 'The seat passes to'),
+            h('div', { class: 'title' }, p.name),
+            h('div', null, `${p.title} · ${RACES[p.race].name}`),
+            h('div', { class: 'muted' }, gameDate(s, s.turn)),
+            h('div', { class: 'muted', style: { fontSize: '12px', marginTop: '6px' } }, 'Everyone else, look away.'),
+            h('button', { class: 'btn primary', style: { marginTop: '14px' }, onclick: () => { veil.remove(); resolve(); } }, `I am ${p.name}`)));
+        document.body.appendChild(veil);
+      }),
       proposals: () => proposalsModal(c),
     };
     hud.onMenu = () => this.gameMenu();
@@ -545,18 +561,18 @@ export class App {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
       keys.add(k);
-      if (k === '1' || k === '2' || k === '3') c.switchPlane((Number(k) - 1) as PlaneId);
-      else if (k === 'tab') {
+      if (isKey('plane1', k) || isKey('plane2', k) || isKey('plane3', k)) c.switchPlane((isKey('plane1', k) ? 0 : isKey('plane2', k) ? 1 : 2) as PlaneId);
+      else if (isKey('nextArmy', k)) {
         e.preventDefault();
         c.nextArmy();
-      } else if (k === 'enter') void c.endTurn();
-      else if (k === 'f') c.foundCity();
-      else if (k === 'z') c.sleep();
-      else if (k === 'r') hud.onResearch();
-      else if (k === 'b') hud.onSpellbook();
-      else if (k === 'p') hud.onDiplomacy();
-      else if (k === 'h') heroSheet(c, c.selectedArmy()?.units.find((id) => c.state.units[id]?.hero));
-      else if (k === ' ') {
+      } else if (isKey('endTurn', k)) void c.endTurn();
+      else if (isKey('foundCity', k)) c.foundCity();
+      else if (isKey('sleep', k)) c.sleep();
+      else if (isKey('research', k)) hud.onResearch();
+      else if (isKey('grimoire', k)) hud.onSpellbook();
+      else if (isKey('diplomacy', k)) hud.onDiplomacy();
+      else if (isKey('heroes', k)) heroSheet(c, c.selectedArmy()?.units.find((id) => c.state.units[id]?.hero));
+      else if (isKey('center', k)) {
         e.preventDefault();
         const a = c.selectedArmy();
         if (a) c.view.centerOn(a.plane, a.tile);
@@ -577,10 +593,11 @@ export class App {
       const sp = this.engine.rig.distance * 0.9 * dt;
       let dx = 0;
       let dz = 0;
-      if (keys.has('w') || keys.has('arrowup')) dz -= sp;
-      if (keys.has('s') || keys.has('arrowdown')) dz += sp;
-      if (keys.has('a') || keys.has('arrowleft')) dx -= sp;
-      if (keys.has('d') || keys.has('arrowright')) dx += sp;
+      const held = (a: KeyAction) => [...keys].some((k) => isKey(a, k));
+      if (held('panUp')) dz -= sp;
+      if (held('panDown')) dz += sp;
+      if (held('panLeft')) dx -= sp;
+      if (held('panRight')) dx += sp;
       if (dx || dz) this.engine.rig.panBy(dx, dz);
     });
     const onBlur = () => keys.clear();

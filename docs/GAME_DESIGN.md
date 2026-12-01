@@ -95,6 +95,14 @@ All three worlds share the same width × height in hexes, so coordinates line
 up: stepping through a Rift at (12, 7) on the Surface puts you at (12, 7) in
 the Hollow Earth. Pointy-top hexes, offset rows. Default 44 × 30.
 
+**The lie of the land** *(v1)*: the Surface follows a landform
+(`LANDFORMS` in `core/mapgen.ts`): *continents* (the default), *pangaea* (one
+great landmass), *archipelago*, *inland sea*, *highlands*, *twin
+continents*, *coast* (land along one side, open sea on the other) and
+*lakeland*. Each shapes the elevation field before the sea level is set;
+capitals fall back to the largest landmass if a shape leaves too little room.
+Empire scenarios choose the landform from the province (§15).
+
 ### 4.2 Terrain *(v1)*
 
 | World | Terrain | Move | Notes |
@@ -141,14 +149,16 @@ the Hollow Earth. Pointy-top hexes, offset rows. Default 44 × 30.
 | Ruin (lost tomb, drowned observatory, cyclopean vault…) | One-time treasure: gold, aether, lore, or a regiment |
 | Standing Stones / Ancient Library | +lore per turn |
 | Independent city | Neutral garrisoned city; can be conquered |
+| Wreck (a sunken liner, a treasure galleon, a drowned packet…) | In open water on the Surface and the Lightless Sea; ships or a troopship's soldiers loot it like a ruin. Guarded by sea serpents, a Leviathan at the greatest, or the Lightless Lurker below |
 | Arcanum Keystone *(v1)* | One per world, far from every capital, held by the strongest guardians. +aether and +lore; required for the Great Work |
 
 ---
 
 ## 5. Factions
 
-Twelve factions, four per world. Each has a home world, an architecture and
-a unit roster. Factions are pure data.
+Thirteen factions: five on the Surface, four in the Hollow Earth, four in
+the Aether. Each has a home world, an architecture and a unit roster.
+Factions are pure data.
 
 | Faction | World | Identity | Signature units |
 |---|---|---|---|
@@ -163,6 +173,7 @@ a unit roster. Factions are pure data.
 | **The Sidereal Company** | Aether | A chartered company running railways between the stars, on Company time | Company Surveyors, Company Guards, Star-Line Sharpshooters, Comet Harpooners, Company Timekeeper, Armoured Locomotive, **The Celestial Express** |
 | **The Republic of Lights** | Surface | The Third Republic electrified: élan, electric light and mediums in the ministries | Colonists, Zouaves, Chasseurs Alpins, Cuirassiers, Spiritist Medium, Aérostiers, Battery of Seventy-Fives, **La Dame de Fer** |
 | **The Morlocks of the Deep Engine** | Hollow Earth | Pale, light-blind tenders of the Engines below the mines, led by a surface engineer who went down and stayed | Diggers, Engine-Tenders, Spark-Throwers, Ghoul-Hound Pack, Furnace-Priest, Night-Stalkers, Tunnelling Dredger, **The Walking Engine** |
+| **The Dragon Throne** | Surface | The oldest empire on Earth, self-strengthened: Krupp guns and German-built ironclads beside the Bureau of Rites, its exorcists and its talismans | Imperial Settlers, New Army Riflemen, Righteous Fists, Bannermen Lancers, Taoist Exorcist, The Hopping Dead, Dragon-Kite Corps, Fire-Dragon Battery, Beiyang Ironclad, **The Azure Dragon** |
 | **The Vanguard of Mars** | Aether | The cylinders fell short, into the Aether; the Martians speak only through their human Voice | Seed Cylinder, Handling-Machine, Heat-Ray Scout, Martian Intelligence, Flying-Machine, Black Smoke Projector, Fighting-Machine, **The Ninth Machine** |
 
 **Faction traits** *(v1)*: three apiece, reaching into the economy, the map
@@ -182,10 +193,20 @@ and the battlefield (`core/data/factions.ts`), plus an AI temperament
 | The Sidereal Company | Company Time (+2 movement) · Dividends (+10% gold) · Star-Coal (locomotives and airships +1 ranged attack, +2 HP) |
 | The Republic | Liberty, Equality, Fraternity (−10% unrest) · Élan (charges +1 attack more) · Ville Lumière (+10% gold, +1 sight) |
 | The Morlocks | Tunnellers (as Mountaineers) · Light-Blind (+1 attack and defence in the Hollow Earth, −1 attack on the Surface) · The Engines Turn (+2 production per city) |
+| The Dragon Throne | Self-Strengthening (workshops, academies, naval yards and stations −25%) · Talismans of the Bureau of Rites (+2 resistance) · The Great Wall (earthworks and bastions half price; defenders behind them +1 defence more) |
 | The Martians | The Red Weed (cities grow a quarter faster) · The Heat-Ray (fire weapons +1 ranged attack and damage) · Minds Vast and Cool (+20% research) |
 
 The sea-going nations (the Brine Court and Undermere) found their capitals
 on the shore.
+
+**Architecture** *(v1)*: each nation builds in its own style
+(`CityStyle`, drawn by `house()` and `keep()` in `render/models.ts`): brick
+and slate (Albion), half-timber (the Electorate), onion domes (the
+Tsardom), crystal (Agartha), temples (Khem), black spires (the Wisdom),
+mansard roofs, ironwork and pavilions (the Republic), foundry stacks
+(the Morlocks), pagodas with swept roofs inside walled courts (the Dragon
+Throne), half-buried cylinders (the Martians), a drowned coral town (Ys),
+lamp-lit wharves (Undermere) and iron-and-glass termini (the Company).
 
 **Faction relations** *(v1, simplified)*: a city of one faction ruled by
 another gains unrest according to a relation table (Albion and the Electorate
@@ -327,6 +348,14 @@ fast as ordinary troops. Items are planned *(later)*.
 - Battles end when a side is destroyed or withdraws; after 25 rounds the
   defender holds. Auto-resolve runs the same engine with the AI on both
   sides. *(v1)*
+- **Layouts** *(v1)*: a land field takes one of eleven layouts, chosen from
+  the terrain, the world and the battle's seed (`pickLayout` in
+  `core/combat/battle.ts`): *open ground*; a *river* meandering across with
+  fords (no cover) and a bridge; a *village* of houses and hedges; a
+  *ridge*; *copses*; *ruins*; lines of *trenches*; a *chasm* crossed by a
+  single bridge (only astral units cross it elsewhere, and only in the
+  Aether); *pillars*; *pools*; *islets*. `keepCrossing` always leaves a foot
+  route between the two armies. The layout is named in the battle bar.
 
 ---
 
@@ -371,6 +400,12 @@ strength vs. turn, missing buildings, colonists while land remains, ships in
 coastal cities), army roles (garrison, explore, conquer, defend, cross Rifts),
 targets scored by value ÷ distance × odds, research and casting. Tactics use
 per-unit utility scoring.
+
+**Seaborne invasions** *(v1)*: the AI works out the landmasses. A Power whose
+targets lie across water (or which is bound to an island) builds a naval
+yard and troopships; armies board at the shore, troopships ferry them to the
+nearest landing beside the target's landmass, and a convoy of warships sails
+with them when one is to hand. Landed troops march on as usual.
 
 ---
 
@@ -477,6 +512,11 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   again with the Brass Embassy's Arcana and a peace with the Tsardom, and at
   last up through the Rifts against Albion and the Brine Court, which want
   the city back. Its briefings come from the *Undermere Gazette*.
+- **New Game**: a random world with up to three rivals, the lie of the land
+  (§4.1), and **hot-seat** play for up to four people at one table. Between
+  human turns a veil covers the map and names the next player; each sees
+  only their own fog of war, dispatches and battles (a battle between two
+  human Powers is played by each side in turn).
 - **Empire** (`core/empire.ts`, `core/empireMap.ts`, `core/empireScenario.ts`):
   a grand campaign in one fixed world, **Hesperia**, baked once
   (`tools/build_empire_world.cjs` writes `public/empire/world.json` and a
@@ -502,11 +542,17 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   aether-currents), each with its own provinces, monsters (fiercer than on
   the Surface) and lore. Seven Rifts join the worlds at the same spot in
   each; capitals stand in each nation's home world, and battles are fought in
-  the province's world (darkness below, aether-sickness above). **Scenarios**,
+  the province's world (darkness below, aether-sickness above). Every province
+  records its geography (coast, island, lake, river, range), and each nation's
+  homeland is placed to suit it (the Dragon Throne deep in the mainland, the
+  sea-going nations on the coast, the Republic central). **Scenarios**,
   after Warlords Battlecry: an invasion (or the defence of the hero's
   province) may be fought out as a whole game on a map of its own, sized to
   the province, in its world, with its land leaning to the province's
-  country. The hero starts with the retinue alone, at a camp named for the
+  country and a landform drawn from its geography: an island is fought among
+  islands, a mountain province in the highlands, a lake province in lakeland
+  or round an inland sea, the coast on a coast, twin shores or continents;
+  below, a lake province floods a broad Lightless Sea. The hero starts with the retinue alone, at a camp named for the
   province they marched from; the foe holds the province's seat (walls if
   fortified, more towns if rich), with its garrison and its ruler if present;
   independents are led by a lord of the world's own people with the
@@ -545,6 +591,6 @@ map revealed; some add a gamble. The last answer always costs nothing, and is
 taken if the paper goes unread. The AI weighs the answers it can afford.
 
 ## 17. Planned
-More and intersecting campaigns (the Republic, the Morlocks, the Martians) ·
-city architecture of their own for the newest nations · AI seaborne
-invasions · hot-seat and online multiplayer · editor · mods.
+More and intersecting campaigns (the Republic, the Morlocks, the Martians,
+the Dragon Throne) · online multiplayer (lockstep on the deterministic core)
+· scenario editor · mods.

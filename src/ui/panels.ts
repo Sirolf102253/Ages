@@ -134,7 +134,7 @@ export class ArmyPanel {
     const info: string[] = [];
     info.push(`Move cost ${terr.move ?? '—'} · Defence +${terr.defense} · Food ${terr.food}`);
     if (site && site.kind === 'keystone') info.push(`Arcanum Keystone · +${site.yield} aether and lore · lets its holder perform the Great Work · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
-    else if (site) info.push(site.kind === 'ruin' ? (site.looted ? 'Plundered ruin' : 'Unexplored ruin — treasure within') : `${site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`} per turn · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
+    else if (site) info.push(site.kind === 'wreck' ? (site.looted ? 'A plundered wreck' : 'A wreck — treasure in the hold, for any fleet that can take it') : site.kind === 'ruin' ? (site.looted ? 'Plundered ruin' : 'Unexplored ruin — treasure within') : `${site.kind === 'wellspring' ? `+${site.yield} aether` : site.kind === 'mine' ? `+${site.yield} gold` : `+${site.yield} lore`} per turn · ${site.owner >= 0 ? 'held by ' + ownerName(s, site.owner) : 'unclaimed'}`);
     if (city && cityWallLevel(city.buildings)) info.push(`${cityWallLevel(city.buildings) === 2 ? 'Bastion' : 'Earthworks'}: walls at ${Math.round(wallsStanding(city) * 100)}%`);
     if (city && isBesieged(city)) info.push(`Besieged by ${ownerName(s, city.siege!.by)} for ${city.siege!.turns} season${city.siege!.turns > 1 ? 's' : ''}`);
     if (seam) info.push(`Rift to ${PLANES[seamOtherPlane(seam, it.plane)].name}${seam.anchored ? ' (anchored)' : ''}${seam.closing ? ' — closing soon!' : ''}`);

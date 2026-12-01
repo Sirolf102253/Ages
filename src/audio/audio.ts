@@ -7,6 +7,7 @@
  */
 import type { PlaneId } from '../core/data/terrain';
 import { Gramophone, loadTracks, type TrackInfo } from './music';
+import { isKey } from '../ui/keymap';
 
 export type MusicMode = 'menu' | 'world0' | 'world1' | 'world2' | 'battle' | 'none';
 export type Bus = 'sfx' | 'ui' | 'ambience' | 'music';
@@ -847,6 +848,6 @@ export function installAudio() {
     { capture: true },
   );
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'm' && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) audio.toggleMute();
+    if (isKey('mute', e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement) && !document.querySelector('.key-capture')) audio.toggleMute();
   });
 }

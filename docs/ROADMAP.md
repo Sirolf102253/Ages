@@ -80,21 +80,28 @@ Milestones are vertical: each ends with something playable.
 - [x] Dispatches: random news in each nation's paper, with answers that matter
 - [x] Twelve factions: the Republic of Lights, the Morlocks of the Deep Engine and the Vanguard of Mars complete the roster
 
+## M12 — Thirteen nations, more ground ✅
+- [x] The Dragon Throne: a thirteenth nation (the Self-Strengthening empire), with its own roster, traits, temperament, hats and Blender figures
+- [x] Seven new city architectures: mansard (the Republic), foundry (the Morlocks), pagoda (the Dragon Throne), cylinder (the Martians), drowned (Ys), lamp-lit (Undermere) and terminus (the Company)
+- [x] Tripod and lattice-tower figures for the Martian machines and *La Dame de Fer*
+- [x] The Empire world rebaked with a homeland for every nation, placed to suit it, and each province's geography recorded
+- [x] Eleven battlefield layouts (rivers with fords and bridges, villages, ridges, trenches, chasms…) with a guaranteed way across
+- [x] Landforms for New Game and Empire scenarios: continents, pangaea, archipelago, inland sea, highlands, twin continents, coast, lakeland
+- [x] AI seaborne invasions: landmasses, troopships, boarding, ferrying and convoys
+- [x] Wrecks at sea, guarded by sea serpents, the Leviathan and the Lightless Lurker
+- [x] Hot-seat multiplayer for up to four people, with a veil between seats
+
 ## M7 — Shipping shape (in progress)
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater
 - [x] Animate visible AI army movement on screen
 - [x] Audio: ambience per world, UI and combat sounds, music
 - [x] Settings: volume, UI scale, full screen
-- [ ] Key rebinding
+- [x] Key rebinding (Settings → Keys)
 - [ ] Move AI turns and world generation into a Web Worker to keep the UI responsive on large maps
 
 ## Next
-- **Unique city architecture** for the newest nations (they borrow the existing styles), and Blender figures for the tripods and the lattice tower
-- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company), and more chapters for *Blood and Iron*
-- **The puzzle system** from Warlords Battlecry (to be specified)
-- **AI seaborne invasions** — teach the AI to build troopships and land armies across water
-- **Sea monsters** and naval sites
+- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company, the Dragon Throne), and more chapters for *Blood and Iron*
 - **Balance pass** with longer AI sweeps and human playtests
-- **Multiplayer** — hot-seat first; the pure deterministic core makes lockstep online play feasible
+- **Online multiplayer** — the pure deterministic core makes lockstep play feasible
 - Scenario editor, data-driven mods

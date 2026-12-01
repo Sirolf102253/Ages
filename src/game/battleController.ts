@@ -18,6 +18,7 @@ import { clear, h, hex, icon, tip } from '../ui/dom';
 import { I } from '../ui/icons';
 import { confirmModal } from '../ui/modals';
 import type { BattleRunner } from './controller';
+import { isKey } from '../ui/keymap';
 
 /** How the battle bar names the lie of the field. */
 const LAYOUT_NAMES: Record<string, string> = {
@@ -120,9 +121,9 @@ class BattleSession {
     this.on(window, 'keydown', ((e: KeyboardEvent) => {
       if (document.querySelector('.modal-back')) return;
       const k = e.key.toLowerCase();
-      if (k === 'enter' || k === 'e') this.endTurn();
-      else if (k === 'd') this.defend();
-      else if (k === ' ' || k === 'tab') {
+      if (k === 'enter' || isKey('battleEnd', k)) this.endTurn();
+      else if (isKey('battleDefend', k)) this.defend();
+      else if (isKey('battleNext', k) || k === 'tab') {
         e.preventDefault();
         this.selectNext(true);
       } else if (k === 'escape') {
@@ -157,6 +158,8 @@ class BattleSession {
         await this.view.playFx(this.drain(), this.auto);
         this.render();
       } else {
+        // Two people at the table: the side whose turn it is takes the controls.
+        this.humanSide = this.b.active as 0 | 1;
         this.selectNext(false);
         this.render();
         await new Promise<void>((res) => (this.endTurnResolve = res));
