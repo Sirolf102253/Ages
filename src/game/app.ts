@@ -34,6 +34,9 @@ import { EmpireScreen, empireSetup, loadEmpire, saveEmpire } from '../ui/empire'
 import { seasonName, type EmpireState } from '../core/empire';
 import { EMPIRE_CAMPAIGN, scenarioResult, scenarioSummary, settleScenario } from '../core/empireScenario';
 import { loadWorld } from '../ui/empireWorld';
+import { EditorSession } from './editor';
+import { scenariosModal } from '../ui/scenarioMenus';
+import { startScenario, type ScenarioMeta } from '../core/scenario';
 
 /** The save slot of an Empire scenario under way. */
 const EMPIRE_SLOT = 'empire-battle';
@@ -80,6 +83,7 @@ export class App {
   private session: Session | null = null;
   private hooks: MenuHooks;
   private empire: EmpireScreen | null = null;
+  private editor: EditorSession | null = null;
 
   private perfHud: HTMLElement | null = null;
 
@@ -114,6 +118,7 @@ export class App {
           this.engine.resize();
         }
       },
+      scenarios: () => scenariosModal({ play: (s, m) => this.playScenario(s, m), edit: (s, m) => this.openEditor(s, m) }),
     };
     this.engine.start();
     this.setPerfHud(storedFlag('ages.fps', false));
@@ -201,6 +206,8 @@ export class App {
   showMenu() {
     this.empire?.dispose();
     this.empire = null;
+    this.editor?.dispose();
+    this.editor = null;
     this.endSession();
     const seed = 1000 + Math.floor(Math.random() * 9000);
     const demo = createGame({
@@ -238,6 +245,56 @@ export class App {
     };
   }
 
+  /** The scenario editor, on a world of the player's making. */
+  private openEditor(state: GameState, meta: ScenarioMeta) {
+    this.closeMenu?.();
+    this.closeMenu = null;
+    this.endSession();
+    this.editor?.dispose();
+    audio.setMusic('menu');
+    this.editor = new EditorSession(this.engine, this.ui, this.labels, state, meta, {
+      play: (s, m) => this.playScenario(s, m),
+      exit: () => this.showMenu(),
+    });
+  }
+
+  private playScenario(state: GameState, meta: ScenarioMeta) {
+    this.editor?.dispose();
+    this.editor = null;
+    this.withLoading('Setting the scene…', () => this.startSession(startScenario(state, meta)));
+  }
+
+  /** A scenario's opening: its title, briefing and what wins it. */
+  private scenarioBriefing(c: Controller) {
+    const sc = c.state.scenario!;
+    const cs = c.state.campaign;
+    const body = h('div', { class: 'col', style: { gap: '10px' } },
+      sc.briefing.trim() ? h('div', { style: { lineHeight: '1.55', whiteSpace: 'pre-wrap' } }, sc.briefing) : null,
+      h('div', { class: 'sect-title' }, 'To win'),
+      cs ? h('ul', { style: { margin: '0', paddingLeft: '18px' } }, cs.objectives.map((o) => h('li', null, o.text)), cs.deadline ? h('li', null, `By ${gameDate(c.state, cs.deadline)}`) : null)
+        : h('div', null, 'Conquer every rival Luminary, or complete the Great Work.'),
+      h('div', { class: 'muted' }, `${c.me.name}, ${c.me.title} · ${gameDate(c.state, c.state.turn)}`),
+    );
+    openModal(sc.title || 'Scenario', body, [{ label: 'To the field', primary: true }], { width: '540px' });
+  }
+
+  /** The end of a scenario with objectives of its own. */
+  private scenarioOver(state: GameState, human: number) {
+    const won = state.winner === human;
+    const cs = state.campaign!;
+    const late = cs.deadline != null && state.turn > cs.deadline && !won;
+    const body = h('div', { class: 'col', style: { gap: '10px' } },
+      h('div', { class: 'title', style: { fontSize: '26px', color: won ? 'var(--good)' : 'var(--bad)' } }, `${state.scenario?.title ?? cs.title ?? 'The scenario'}: ${won ? 'won' : 'lost'}`),
+      h('div', null, won ? 'Every objective is met.' : late ? 'Time has run out.' : 'Your cause is lost.'),
+      h('ul', { style: { margin: '0', paddingLeft: '18px' } }, cs.objectives.map((o, i) => h('li', { class: cs.done[i] ? 'good' : 'muted' }, `${cs.done[i] ? '✓' : '✗'} ${o.text}`))),
+      h('div', { class: 'muted' }, gameDate(state, state.turn)),
+    );
+    openModal(won ? 'Victory' : 'Defeat', body, [
+      { label: 'Main menu', primary: true, onClick: () => this.showMenu() },
+      { label: 'Keep watching' },
+    ], { width: '500px' });
+  }
+
   private newGame(o: NewGameOptions) {
     this.withLoading('Tearing the Veil…', () => this.startSession(createGame(o)));
   }
@@ -261,6 +318,8 @@ export class App {
     this.closeMenu?.();
     this.closeMenu = null;
     this.endSession();
+    this.editor?.dispose();
+    this.editor = null;
     const c = new Controller(this.engine, state, this.labels);
     const hud = new Hud(c, this.ui);
     const army = new ArmyPanel(c, this.ui);
@@ -329,6 +388,11 @@ export class App {
         if (state.winner == null) saveGame(c.state, EMPIRE_SLOT);
       };
       if (state.turn === 1) setTimeout(() => this.empireBriefing(c), 300);
+    } else if (state.scenario && state.turn === 1 && state.currentPlayer === c.human) {
+      setTimeout(() => {
+        hud.banner(state.scenario!.title || `${c.me.name}`);
+        this.scenarioBriefing(c);
+      }, 300);
     } else if (state.campaign && state.turn === 1) {
       const ch = campaignDef(state.campaign.campaign)?.chapters.find((x) => x.id === state.campaign!.chapter);
       setTimeout(() => hud.banner(ch ? `${ch.title} \u2014 ${ch.date}` : `${c.me.name}`), 300);
@@ -449,6 +513,10 @@ export class App {
     if (this.settled !== state) recordProgress(state, human, true);
     if (isEmpireBattle(state)) {
       this.empireBattleOver(state);
+      return;
+    }
+    if (state.campaign?.campaign === 'scenario') {
+      this.scenarioOver(state, human);
       return;
     }
     if (state.campaign) {

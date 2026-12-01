@@ -556,6 +556,17 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   human turns a veil covers the map and names the next player; each sees
   only their own fog of war, dispatches and battles (a battle between two
   human Powers is played by each side in turn).
+- **Scenarios** (`core/scenario.ts`, `game/editor.ts`, `game/scenarios.ts`):
+  the editor starts from a drawn world (size, lie of the land, seed, two to
+  four Powers) and lets the player paint the ground of each world, found,
+  hand over and raze towns, and place and remove units, each edit checked
+  so the scenario stays playable (towns on settleable ground with a capital
+  for every Power, units only where they can stand). The scenario names its
+  Powers and who plays them, its objectives (take a capital, destroy a
+  Power, take or hold so many towns, hold out until a season; none means the
+  ordinary game) and a deadline, and its briefing. Scenarios are saved in
+  the browser and shared as files; played, they open on their briefing and
+  are won or lost on their own objectives through the campaign machinery.
 - **Empire** (`core/empire.ts`, `core/empireMap.ts`, `core/empireScenario.ts`):
   a grand campaign in one fixed world, **Hesperia**, baked once
   (`tools/build_empire_world.cjs` writes `public/empire/world.json` and a

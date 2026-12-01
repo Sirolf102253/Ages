@@ -137,7 +137,7 @@ export function scenarioProblems(state: GameState, meta: ScenarioMeta): string[]
   if (!state.players.some((p) => !p.isAI)) out.push('At least one Power must be played by a person.');
   for (const p of state.players) if (p.capitalId == null) out.push(`${p.name} has no town.`);
   for (const o of meta.objectives) {
-    if ('player' in o && (o.player === 0 || !state.players[o.player])) out.push(`An objective names no rival: “${o.text}”.`);
+    if ('player' in o && !state.players[o.player]?.isAI) out.push(`An objective must name a Power played by the AI: “${o.text}”.`);
     if (o.kind === 'cities' && !(o.count > 0)) out.push('Hold how many towns?');
     if (o.kind === 'survive' && !(o.turn > 1)) out.push('Survive until which season?');
   }
@@ -157,6 +157,7 @@ export function startScenario(state: GameState, meta: ScenarioMeta): GameState {
   }
   updateAllVision(s);
   delete s.campaign;
+  s.scenario = { title: meta.title, briefing: meta.briefing };
   if (meta.objectives.length) {
     startCampaignState(s, { campaign: 'scenario', chapter: meta.id, rules: ALL_RULES, objectives: structuredClone(meta.objectives), deadline: meta.deadline, title: meta.title });
   }

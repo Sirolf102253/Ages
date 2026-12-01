@@ -66,6 +66,12 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   horses, aetherium, silver or libraries; build earthworks, bastions,
   barracks, war colleges, mines, exchanges and railway depots; recruit,
   garrison, and buy relics. Rival empires expand and strike back.
+- **Scenarios** — maps of your own making: start from a drawn world of any
+  size and lie, then paint the ground in all three worlds, found towns and
+  hand them over, place armies and monsters, choose who plays each Power,
+  set what wins it (take a capital, destroy a Power, take or hold so many
+  towns, hold out until a season) and by when, and write the briefing. Save
+  them, share them as files, and play them.
 - **New Game** — the full sandbox on a random world, against up to three
   rival Luminaries. Choose the lie of the land (continents, one great
   landmass, an archipelago, an inland sea, highlands, twin continents, a

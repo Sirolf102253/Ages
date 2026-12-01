@@ -97,6 +97,7 @@ Milestones are vertical: each ends with something playable.
 - [x] *The Mandate of Heaven*: the Dragon Throne's campaign, 1900–1907, in four chapters that cross the others in 1901, 1904 and 1907
 - [x] *Blood and Iron* completed: three more chapters (the cellars of Essen, the Triple Alliance, the Great Work), crossing *The Iron Century* every year
 - [x] *The Republic of Lights*: the Republic's campaign, 1900–1907 (La Revanche, Fashoda, the Entente cordiale against the Martians, La Dame de Fer)
+- [x] Scenario editor: draw the ground, found and hand over towns, place armies, name the Powers and choose who plays them, set objectives and a deadline, write the briefing; save, share as files, and play (Scenarios on the main menu)
 - [x] Mods: JSON files that change units, buildings and nations and add new units (Settings → Mods; `docs/MODDING.md`)
 - [x] Balance pass: an AI sweep tool (`tools/balance`), a Surface world rule, and faction adjustments that bring the worlds from 0.17 / 0.32 / 0.28 of the towns to 0.23 / 0.27 / 0.26 (`docs/BALANCE.md`)
 
@@ -112,4 +113,3 @@ Milestones are vertical: each ends with something playable.
 ## Next
 - **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company, the Morlocks)
 - **Balance**: a second sweep pass (the Brine Court when it shares the Surface), and human playtests
-- Scenario editor

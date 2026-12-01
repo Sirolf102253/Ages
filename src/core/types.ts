@@ -218,6 +218,8 @@ export interface GameState {
   landform?: string;
   /** The mods this game was made with (“id@version”). */
   mods?: string[];
+  /** A game played from a scenario: its title and briefing. */
+  scenario?: { title: string; briefing: string };
   /** Companions already taken into anyone's service (each is unique). */
   companionsHired: string[];
   /** Relations between each pair of players, keyed "a|b" with a < b. */

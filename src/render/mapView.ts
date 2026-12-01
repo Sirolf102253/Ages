@@ -110,6 +110,26 @@ export class MapView {
     return ps;
   }
 
+  /** Rebuild a world's scene from the state (after its ground has been repainted). */
+  rebuildPlane(plane: PlaneId) {
+    const old = this.planes[plane];
+    if (!old) return;
+    const geos = new Set<THREE.BufferGeometry>();
+    old.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) geos.add(m.geometry);
+    });
+    old.u.fogTex.value.dispose();
+    old.clouds.dispose();
+    old.smoke.dispose();
+    old.sparks.dispose();
+    old.u.overlayTex.value.dispose();
+    for (const g of geos) g.dispose();
+    this.planes[plane] = null;
+    this.scene(plane);
+    if (this.current === plane) this.showPlane(plane);
+  }
+
   /** Release GPU resources and DOM labels. */
   dispose() {
     this.unhook();

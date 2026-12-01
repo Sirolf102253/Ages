@@ -37,6 +37,8 @@ export interface MenuHooks {
   setShowFps(v: boolean): void;
   dynamicResolution(): boolean;
   setDynamicResolution(v: boolean): void;
+  /** The scenario list and editor. */
+  scenarios(): void;
 }
 
 export const MAP_SIZES = [
@@ -488,6 +490,7 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
     h('button', { class: 'btn', onclick: () => hooks.empire() }, icon(I.city), 'Empire'),
     h('button', { class: 'btn', onclick: () => newGameScreen(hooks) }, icon(I.star), 'New Game'),
     h('button', { class: 'btn', onclick: () => loadModal((s) => hooks.load(s)) }, icon(I.book), 'Load Game'),
+    h('button', { class: 'btn', onclick: () => hooks.scenarios() }, icon(I.hammer), 'Scenarios'),
     h('button', { class: 'btn', onclick: () => hallModal({ race: 'albion' }) }, icon(I.star), 'Hall of Heroes'),
     h('button', { class: 'btn', onclick: () => settingsModal(hooks) }, icon(I.menu), 'Settings'),
     desktop() ? h('button', { class: 'btn', onclick: () => updateModal() }, icon(I.next), 'Update to Latest Version') : null,

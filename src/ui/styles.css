@@ -496,3 +496,23 @@ input:focus, select:focus { border-color: var(--line-strong); }
 
 /* Settings: mods */
 .mod-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.2); }
+
+/* ───────── scenario editor ───────── */
+.editor-tools { position: absolute; top: 12px; left: 12px; width: 300px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.editor-side { position: absolute; top: 12px; right: 12px; width: 340px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.editor-side textarea { width: 100%; resize: vertical; font: inherit; background: rgba(0, 0, 0, 0.35); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; box-sizing: border-box; }
+.editor-hint { font-size: 12px; line-height: 1.45; }
+.editor-terrains { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.editor-owners { display: flex; flex-wrap: wrap; gap: 4px; }
+.terrain-pick, .editor-owners .btn { justify-content: flex-start; gap: 6px; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.6); flex: none; }
+.editor-unit { width: 100%; }
+.editor-power { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 6px; align-items: center; }
+.editor-power input { min-width: 0; }
+.editor-objective { display: flex; gap: 6px; align-items: center; justify-content: space-between; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.2); }
+.editor-add { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.editor-add select { flex: 1; min-width: 0; }
+.editor-problems { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.editor-actions { gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.editor-toast { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(10px); background: rgba(20, 14, 10, 0.92); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; color: #f0d9a2; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; }
+.editor-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
