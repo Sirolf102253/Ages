@@ -946,6 +946,23 @@
    ],
    "anchors": {}
   },
+  "hat_conical": {
+   "tris": 204,
+   "materials": [
+    "straw",
+    "owner"
+   ],
+   "anchors": {}
+  },
+  "hat_mandarin": {
+   "tris": 780,
+   "materials": [
+    "black",
+    "scarlet",
+    "owner"
+   ],
+   "anchors": {}
+  },
   "hat_captain": {
    "tris": 672,
    "materials": [

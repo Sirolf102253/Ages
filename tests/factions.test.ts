@@ -9,6 +9,7 @@ import { TERRAIN } from '../src/core/data/terrain';
 import { makeEngagement } from '../src/core/engagement';
 import { battleGrid, battleOutcome, createBattle, effAttack, effDefense, effRangedAttack, getUnit } from '../src/core/combat/battle';
 import { cityUnrest } from '../src/core/economy';
+import { itemCost } from '../src/core/cities';
 import { unitTerrainCost } from '../src/core/movement';
 import { beginPlayerTurn } from '../src/core/turn';
 import type { GameState } from '../src/core/types';
@@ -171,5 +172,16 @@ describe('faction traits', () => {
     const b2 = createBattle(s, makeEngagement(s, att, 2, d));
     const t2 = getUnit(b2, att.units[0])!;
     expect(effRangedAttack(b, t, foe)).toBe(effRangedAttack(b2, t2, b2.units.find((u) => u.side === 1)!) + 1);
+  });
+
+  it('the Dragon Throne: cheap modern works, cheaper walls that fight harder, and talismans against sorcery', () => {
+    const s = testGame(4, ['dragon', 'albion', 'tsardom', 'khem']);
+    expect(itemCost({ kind: 'building', id: 'walls' }, 'dragon')).toBe(Math.round(itemCost({ kind: 'building', id: 'walls' }, 'albion') * 0.5));
+    expect(itemCost({ kind: 'building', id: 'academy' }, 'dragon')).toBe(Math.round(itemCost({ kind: 'building', id: 'academy' }, 'albion') * 0.75));
+    const [a, d] = pair(s);
+    const att = createArmy(s, 0, 0, a, [createUnit(s, 'dragon_newarmy', 0).id]);
+    createArmy(s, 1, 0, d, [createUnit(s, 'albion_fusiliers', 1).id]);
+    const b = createBattle(s, makeEngagement(s, att, 0, d));
+    expect(getUnit(b, att.units[0])!.resistance).toBe(UNITS.dragon_newarmy.resistance + 2);
   });
 });

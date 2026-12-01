@@ -373,11 +373,13 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   const walls: BattleWalls | null = wallLevel ? { col: BF_W - 4, level: wallLevel } : null;
   // On the battlefield the walls stand for themselves; only other city defences count as a flat bonus.
   const cityDef = city ? Math.max(0, cityYields(state, city).defense - (walls ? wallBonus(city.buildings) : 0)) : 0;
+  // The Great Wall: the Dragon Throne's defenders behind earthworks or a bastion fight harder.
+  const greatWall = city && cityWallLevel(city.buildings) && factionHas(state.players[city.owner]?.race, 'great_wall') ? 1 : 0;
   const terrDef = TERRAIN[terrain].defense;
   const b: Battle = {
     tiles: makeField(rng, terrain, !!city, mode, walls, city?.siege?.damage ?? 0),
     units: [],
-    sides: [sideFor(e.attacker, attUnits, 0), sideFor(e.defender, defUnits, terrDef + cityDef)],
+    sides: [sideFor(e.attacker, attUnits, 0), sideFor(e.defender, defUnits, terrDef + cityDef + greatWall)],
     round: 1,
     active: 0,
     rng,
@@ -395,6 +397,8 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   for (const uid of defUnits) b.units.push(toBUnit(state, uid, 1));
   // Terror of the Deep: the Brine Court's ships.
   for (const u of b.units) if (has(u, 'naval') && !has(u, 'fear') && factionHas(b.sides[u.side].race, 'deep_terror')) u.abilities.push('fear');
+  // Talismans of the Bureau of Rites.
+  for (const u of b.units) if (factionHas(b.sides[u.side].race, 'talismans')) u.resistance += 2;
   // The Heat-Ray: Martian fire weapons burn deeper.
   for (const u of b.units) if (u.ranged?.kind === 'fire' && factionHas(b.sides[u.side].race, 'heat_ray')) u.ranged = { ...u.ranged, damage: u.ranged.damage + 1 };
   deploy(b, 0);

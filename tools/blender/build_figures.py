@@ -82,6 +82,8 @@ MAT_DEF = {
     'deck': ((0.36, 0.30, 0.22), 0.0, 0.8, 0),
     'track': ((0.05, 0.05, 0.05), 0.3, 0.8, 0),
     'stonebody': ((0.4, 0.37, 0.33), 0.0, 0.95, 0),
+    'straw': ((0.74, 0.62, 0.36), 0.0, 1.0, 0),
+    'scarlet': ((0.55, 0.06, 0.04), 0.0, 0.95, 0),
 }
 _mats = {}
 
@@ -703,6 +705,21 @@ def build_hats():
     p.piece('hair', lambda bm: add_ellipsoid(bm, (0, 0.07, 0.07), (0.055, 0.05, 0.06), segs=(14, 10)))
     p.piece('brass', lambda bm: add_torus(bm, (0, 0.006, 0.07), 0.096, 0.006, rot=Matrix.Rotation(-0.25, 4, 'X'), ry_scale=1.12, segs=(28, 4), arc=0.55))
     p.piece('glow', lambda bm: add_ellipsoid(bm, (0, -0.103, 0.1), (0.012, 0.006, 0.016), segs=(10, 6)))
+    finish(p)
+
+    p = hat('conical')
+    # A broad straw hat of the East, with a band in the owner's colour.
+    p.piece('straw', lambda bm: add_cone(bm, (0, 0.0, 0.055), (0, 0.0, 0.16), 0.215, 0.006, segs=28))
+    p.piece('straw', lambda bm: add_cone(bm, (0, 0.0, 0.05), (0, 0.0, 0.055), 0.217, 0.215, segs=28, caps=False))
+    p.piece('owner', lambda bm: add_cone(bm, (0, 0.0, 0.03), (0, 0.0, 0.06), 0.1, 0.098, segs=20, sy=1.08, caps=False))
+    finish(p)
+
+    p = hat('mandarin')
+    # An official's cap: black, with a turned-up brim, a scarlet silk fringe and a knob of rank.
+    p.piece('black', lambda bm: dome(bm, (0, 0.0, 0.04), (0.104, 0.116, 0.075), 0.036))
+    p.piece('black', lambda bm: add_cone(bm, (0, 0.0, 0.03), (0, 0.0, 0.07), 0.124, 0.118, segs=26, sy=1.08))
+    p.piece('scarlet', lambda bm: add_cone(bm, (0, 0.0, 0.07), (0, 0.0, 0.118), 0.1, 0.012, segs=24, sy=1.06))
+    p.piece('owner', lambda bm: add_ellipsoid(bm, (0, 0.0, 0.13), (0.02, 0.02, 0.02), segs=(12, 8)))
     finish(p)
 
     p = hat('captain')

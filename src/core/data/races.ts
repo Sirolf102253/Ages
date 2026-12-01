@@ -1,8 +1,8 @@
 import type { PlaneId } from './terrain';
 
 /** Faction ids. (The type keeps its historical name "race" throughout the code.) */
-export type RaceId = 'albion' | 'electorate' | 'tsardom' | 'agartha' | 'khem' | 'wisdom' | 'brine' | 'undermere' | 'sidereal' | 'republic' | 'morlock' | 'mars';
-export const RACE_IDS: readonly RaceId[] = ['albion', 'electorate', 'brine', 'republic', 'tsardom', 'agartha', 'undermere', 'morlock', 'khem', 'wisdom', 'sidereal', 'mars'];
+export type RaceId = 'albion' | 'electorate' | 'tsardom' | 'agartha' | 'khem' | 'wisdom' | 'brine' | 'undermere' | 'sidereal' | 'republic' | 'morlock' | 'mars' | 'dragon';
+export const RACE_IDS: readonly RaceId[] = ['albion', 'electorate', 'brine', 'republic', 'dragon', 'tsardom', 'agartha', 'undermere', 'morlock', 'khem', 'wisdom', 'sidereal', 'mars'];
 
 export interface RacePalette {
   skin: number;
@@ -14,8 +14,8 @@ export interface RacePalette {
   roof: number;
 }
 
-export type CityStyle = 'victorian' | 'teutonic' | 'onion' | 'ziggurat' | 'pyramid' | 'eldritch';
-export type Headgear = 'pith' | 'shako' | 'busby' | 'pickelhaube' | 'stahlhelm' | 'papakha' | 'tophat' | 'hood' | 'nemes' | 'crest' | 'deerstalker' | 'goggles' | 'slouch' | 'bandages' | 'tiara' | 'captain' | 'none';
+export type CityStyle = 'victorian' | 'teutonic' | 'onion' | 'ziggurat' | 'pyramid' | 'eldritch' | 'pagoda' | 'mansard' | 'foundry' | 'cylinder' | 'drowned' | 'lamplit' | 'terminus';
+export type Headgear = 'pith' | 'shako' | 'busby' | 'pickelhaube' | 'stahlhelm' | 'papakha' | 'tophat' | 'hood' | 'nemes' | 'crest' | 'deerstalker' | 'goggles' | 'slouch' | 'bandages' | 'tiara' | 'captain' | 'conical' | 'mandarin' | 'none';
 
 export interface RaceDef {
   id: RaceId;
@@ -138,7 +138,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     growth: 0.21,
     description: 'When the Rending split the floor of the sea, the drowned came home. The Court rules from sunken Ys under a queen who has not drawn breath in nine hundred years: drowned sailors, harpooners, sirens, coral giants and the beasts of the abyss. They come in with the tide, and take the coasts back.',
     palette: { skin: 0x8aa8a0, cloth: 0x1e4a4e, metal: 0x8a9a7a, accent: 0xe8d8a8, wall: 0x5a7a76, roof: 0x2a5a5e },
-    style: 'ziggurat',
+    style: 'drowned',
     luminaryHat: 'tiara',
     buildingNames: { wonder: 'The Abyssal Throne', barracks: 'Drowning Pools', stables: 'Eel Pens', shrine: 'Pearl Shrine', temple: 'Temple of the Tide', navalyard: 'Coral Docks', archery: 'Harpoon Galleries', palisade: 'Coral Reef Wall', walls: 'Breakwater Ramparts' },
     cityNames: ['Ys', 'Lyonesse', 'Kelpmarrow', 'Tidewrack', 'Coralhold', 'Brinespire', 'Drownwater', 'Pearlhaven', 'Wreckmere', 'Saltmourn'],
@@ -153,7 +153,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     growth: 0.25,
     description: 'In the winter of 1862 a whole port vanished from the coast of Albion in a single night: docks, gasworks, cathedral and all. It turned up under the earth on the shore of the Lightless Sea, by arrangement with persons unknown. Forty years on it is the strangest port in any world: kiln-men load the ships, devils keep the accounts, and lamp-oil is dearer than gold.',
     palette: { skin: 0xd8c4b0, cloth: 0x2a2a34, metal: 0xb89a5a, accent: 0xe8d070, wall: 0x6a5a50, roof: 0x2a2a30 },
-    style: 'victorian',
+    style: 'lamplit',
     luminaryHat: 'tophat',
     buildingNames: { wonder: 'The Brass Embassy', barracks: 'Constabulary', stables: 'Bat-Lofts', shrine: 'Chapel of Lost Things', temple: 'Lamplighters’ Guild', navalyard: 'Blackwater Docks', archery: 'The Rookeries', academy: 'University Below', station: 'Underground Railway' },
     cityNames: ['Undermere', 'Lanternside', 'Saint Wren-in-the-Dark', 'Coalhaven', 'Lampblack', 'Spindle Wharf', 'Mirrorgate', 'Candlemas', 'Ashbourne Under', 'Gaslight Reach'],
@@ -168,7 +168,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     growth: 0.24,
     description: 'Chartered by royal warrant in 1889 to run steam locomotives across the luminiferous aether, the Company has become a nation in all but name. It mints its own coin, keeps its own time (Company Time runs three minutes fast, to encourage punctuality), burns star-coal, and hangs its debtors from the signal gantries.',
     palette: { skin: 0xe0c0a0, cloth: 0x1e4a32, metal: 0xd0a850, accent: 0xe8e0d0, wall: 0x8a8478, roof: 0x3a4a3a },
-    style: 'victorian',
+    style: 'terminus',
     luminaryHat: 'captain',
     buildingNames: { wonder: 'The Grand Celestial Terminus', barracks: 'Company Barracks', stables: 'Comet Stables', shrine: 'Chapel of the Fixed Stars', temple: 'The Observatory', station: 'Star-Line Station', archery: 'Rifle Range', academy: 'Company College' },
     cityNames: ['Meridian', 'Terminus', 'Greenwich Above', 'Halcyon Junction', 'Perihelion', 'Signal Gantry', 'Brass Hours', 'Starcoal Yards', 'Zodiac Halt', 'Apogee'],
@@ -183,7 +183,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     growth: 0.25,
     description: 'Paris kept its head when the Veil tore, and lost it only a little afterwards. The Republic of Lights is the Third Republic electrified: the great iron tower on the Champ de Mars is an aether-mast, the Academy of Sciences sits in permanent session, mediums hold séances in the ministries, and the Zouaves still wear red. Liberty, Equality, Fraternity, and Electricity.',
     palette: { skin: 0xe2c6aa, cloth: 0x2a3466, metal: 0xc8b070, accent: 0xb8282a, wall: 0xd6cdb8, roof: 0x4a5058 },
-    style: 'victorian',
+    style: 'mansard',
     luminaryHat: 'shako',
     buildingNames: { wonder: 'The Tower of Lights', barracks: 'Caserne', stables: 'Haras National', archery: 'École de Tir', shrine: 'Salon of Mediums', temple: 'The Panthéon', academy: 'École Polytechnique', navalyard: 'Arsenal of Toulon', station: 'Gare', market: 'La Bourse', library: 'Académie des Sciences' },
     cityNames: ['Lutèce', 'Lumière', 'Valmy', 'Saint-Ombre', 'Montmartre', 'Bellevue', 'Austerlitz', 'Marseillan', 'Carcassonne-la-Neuve', 'Port-Électrique'],
@@ -198,11 +198,26 @@ export const RACES: Record<RaceId, RaceDef> = {
     growth: 0.27,
     description: 'Below the mines, below even the halls of the Hollow Earth, the great Engines have been turning since before the Flood, and the Morlocks have tended them for as long as anyone can tell. Pale, light-blind and patient, they come up the shafts at night with spanners and appetites. The Rending drove the Engines to full steam, and a surface engineer who went down the shaft to see why has stayed to lead them.',
     palette: { skin: 0xdcdcd2, cloth: 0x3a3a34, metal: 0x8a7a5a, accent: 0xff7a2a, wall: 0x4a4440, roof: 0x2a2826 },
-    style: 'teutonic',
+    style: 'foundry',
     luminaryHat: 'goggles',
     buildingNames: { wonder: 'The First Engine', barracks: 'Shift-Hall', stables: 'Hound Pens', archery: 'Spark Gallery', shrine: 'Engine Shrine', temple: 'Furnace Chapel', academy: 'The Deep Works', navalyard: 'Sump Docks', station: 'Shaft-Lift', market: 'Scrap Exchange', library: 'Hall of Blueprints' },
     cityNames: ['Deep Engine', 'Gearwell', 'Sump', 'Cog Hollow', 'Clinkerdeep', 'Boilerhall', 'Pistonvault', 'Slagpit', 'Flywheel', 'Last Shaft'],
     ascendantTitles: ['Chief Engineer of the Deep', 'the Foreman Below', 'Keeper of the First Engine'],
+  },
+  dragon: {
+    id: 'dragon',
+    name: 'The Dragon Throne',
+    short: 'Dragon Throne',
+    adjective: 'Imperial',
+    plane: 0,
+    growth: 0.28,
+    description: 'The oldest empire on Earth met the Rending as it has met every calamity: with an edict, a commission and a long memory. The Self-Strengthening Movement has given the Dragon Throne Krupp guns and German-built ironclads; the Bureau of Rites has given it exorcists, talismans and the services of things that hop in the night; and the Azure Dragon has been seen over the Yellow River for the first time in a thousand years.',
+    palette: { skin: 0xe2c49a, cloth: 0x24345a, metal: 0xc8a050, accent: 0xe0b020, wall: 0xc8bca8, roof: 0x2a5a4a },
+    style: 'pagoda',
+    luminaryHat: 'mandarin',
+    buildingNames: { wonder: 'The Hall of Supreme Harmony', barracks: 'Yamen Barracks', stables: 'Banner Stables', archery: 'Rifle Ground', shrine: 'Temple of the City God', temple: 'Bureau of Rites', academy: 'Tianjin Military Academy', navalyard: 'Fuzhou Arsenal', station: 'Imperial Railway Station', market: 'Hong Merchants’ Hall', library: 'Hanlin Academy', walls: 'The Great Wall', palisade: 'Rammed-Earth Walls' },
+    cityNames: ['Northern Capital', 'Jade Spring', 'Dragon Gate', 'Pearl River', 'Phoenix Hill', 'Red Cliff', 'Ninefold Gate', 'Cloud Terrace', 'Thousand Lanterns', 'Western Capital'],
+    ascendantTitles: ['Viceroy of the Dragon Throne', 'Grand Councillor', 'Keeper of the Mandate'],
   },
   mars: {
     id: 'mars',
@@ -213,7 +228,7 @@ export const RACES: Record<RaceId, RaceDef> = {
     growth: 0.22,
     description: 'The cylinders were aimed at the Earth and fell short, into the Aether, where they have been unscrewing themselves ever since. The Martians are great grey brains with hands of tentacles, who built their fighting-machines while they waited and grow the red weed wherever they settle. They are not, as yet, very interested in talking, except through the Voice: the one human being they have found worth keeping.',
     palette: { skin: 0x8a8a7c, cloth: 0x4a4444, metal: 0xb4b4bc, accent: 0xff3a1a, wall: 0x8a3a2a, roof: 0x3a3a40 },
-    style: 'eldritch',
+    style: 'cylinder',
     luminaryHat: 'hood',
     buildingNames: { wonder: 'The Ninth Cylinder', barracks: 'Handling Pit', stables: 'Flying-Machine Sheds', archery: 'Ray Gallery', shrine: 'The Brain-Vats', temple: 'Cylinder of Rest', academy: 'The Machine Pit', navalyard: 'Canal Works', station: 'Pneumatic Tube', market: 'Requisition Hall', library: 'Archive of the Old Planet' },
     cityNames: ['The First Cylinder', 'Horsell Pit', 'New Syrtis', 'Tharsis', 'Hellas Pit', 'Cydonia', 'Elysium', 'Arsia', 'Olympus Pit', 'Red Weed'],
@@ -223,6 +238,15 @@ export const RACES: Record<RaceId, RaceDef> = {
 
 /** Relation of A toward B, from -2 (hostile) to +2 (kin). Symmetric. */
 const REL: Record<string, number> = {
+  'dragon|albion': -1,
+  'dragon|electorate': 0,
+  'dragon|tsardom': -1,
+  'dragon|republic': -1,
+  'dragon|khem': 1,
+  'dragon|agartha': 1,
+  'dragon|wisdom': -2,
+  'dragon|mars': -2,
+  'dragon|brine': -1,
   'republic|electorate': -2,
   'republic|albion': 1,
   'republic|tsardom': 1,

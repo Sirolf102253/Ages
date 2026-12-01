@@ -71,6 +71,7 @@ export const PAPERS: Record<RaceId, string> = {
   republic: 'Le Petit Journal',
   morlock: 'The Shift Bulletin',
   mars: 'The Martian Communiqué',
+  dragon: 'The Peking Gazette',
 };
 
 const D = (d: DispatchDef) => d;

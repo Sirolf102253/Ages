@@ -25,6 +25,7 @@ export const FACTION_CLASSES: Record<RaceId, HeroClassId[]> = {
   republic: ['officer', 'spiritualist', 'duellist', 'engineer', 'anarchist'],
   morlock: ['engineer', 'alienist', 'anarchist'],
   mars: ['alienist', 'spiritualist', 'occultist'],
+  dragon: ['officer', 'occultist', 'duellist', 'engineer', 'chaplain'],
 };
 
 /** Portrait tags that suit a faction's Luminary. */
@@ -41,6 +42,7 @@ const FACTION_LOOK: Record<RaceId, string[]> = {
   republic: ['noble', 'military', 'young'],
   morlock: ['rough', 'dark', 'old'],
   mars: ['mystic', 'dark', 'old'],
+  dragon: ['noble', 'old', 'military'],
 };
 
 /** The Companions, with the class and likeness that fit each. */

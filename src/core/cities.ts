@@ -53,7 +53,10 @@ export function cityUnitOptions(city: City, r: ChapterRules = ALL_RULES): { def:
 export function itemCost(item: QueueItem, race?: RaceId): number {
   if (item.kind === 'unit') return unitCostFor(unitDef(item.id), race);
   // The Brass Embassy's contractors build cheap (the terms are another matter).
-  return Math.round(BUILDINGS[item.id].cost * (factionHas(race, 'brass_embassy') ? 0.8 : 1));
+  let f = factionHas(race, 'brass_embassy') ? 0.8 : 1;
+  if (factionHas(race, 'self_strengthening') && ['workshop', 'academy', 'navalyard', 'station'].includes(item.id)) f *= 0.75;
+  if (factionHas(race, 'great_wall') && ['palisade', 'walls'].includes(item.id)) f *= 0.5;
+  return Math.round(BUILDINGS[item.id].cost * f);
 }
 
 export function itemName(item: QueueItem, race: RaceId): string {

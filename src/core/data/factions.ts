@@ -19,7 +19,8 @@ export type TraitId =
   | 'company_time' | 'dividends' | 'star_coal'
   | 'liberte' | 'elan' | 'ville_lumiere'
   | 'tunnellers' | 'light_blind' | 'engines_turn'
-  | 'red_weed' | 'heat_ray' | 'elder_brain';
+  | 'red_weed' | 'heat_ray' | 'elder_brain'
+  | 'self_strengthening' | 'talismans' | 'great_wall';
 
 export interface FactionTrait {
   id: TraitId;
@@ -83,6 +84,11 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
     { id: 'light_blind', name: 'Light-Blind', desc: 'In the dark of the Hollow Earth Morlocks fight at +1 attack and +1 defence; under the open sky, at −1 attack.' },
     { id: 'engines_turn', name: 'The Engines Turn', desc: '+2 production in every city.' },
   ],
+  dragon: [
+    { id: 'self_strengthening', name: 'Self-Strengthening', desc: 'Workshops, academies, naval yards and railway stations cost a quarter less.' },
+    { id: 'talismans', name: 'Talismans of the Bureau of Rites', desc: 'Every soldier of the Throne carries a talisman: +2 resistance.' },
+    { id: 'great_wall', name: 'The Great Wall', desc: 'Earthworks and bastions cost half, and defenders behind them fight at +1 defence more.' },
+  ],
   mars: [
     { id: 'red_weed', name: 'The Red Weed', desc: 'Martian cities grow a quarter faster.' },
     { id: 'heat_ray', name: 'The Heat-Ray', desc: 'Fire weapons strike at +1 ranged attack and +1 damage.' },
@@ -135,6 +141,7 @@ export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
   republic: { aggression: 1, favour: ['library', 'market', 'stables'], expansion: 1.1 },
   morlock: { aggression: 1.15, favour: ['workshop', 'barracks', 'academy'], expansion: 1.2 },
   mars: { aggression: 1.3, favour: ['academy', 'archery', 'walls'], expansion: 0.9 },
+  dragon: { aggression: 0.9, favour: ['walls', 'library', 'workshop'], expansion: 1.35 },
   sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.25 },
 };
 
@@ -151,5 +158,6 @@ export const FACTION_THREADS: Record<RaceId, Partial<Record<Thread, number>>> = 
   republic: { galvanism: 2, mesmerism: 2, alchemy: 1 },
   morlock: { geomancy: 3, necromancy: 2 },
   mars: { mesmerism: 3, galvanism: 2 },
+  dragon: { geomancy: 2, necromancy: 2, alchemy: 1 },
   sidereal: { galvanism: 3, geomancy: 2 },
 };

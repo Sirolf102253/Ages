@@ -344,6 +344,18 @@ function headgear(c: FigureCtx, kind: Headgear | undefined, headY: number, s: nu
       b.add(G.oct(0.012 * s), glowMat(c.spec.glow ?? 0xff3a4a, 1.6), 0, headY + 0.05 * s, 0.035 * s);
       b.add(G.cone(0.05 * s, 0.12 * s, 7), mat(0x1a0a10), 0, headY - 0.02 * s, -0.035 * s, -0.35);
       break;
+    case 'conical':
+      // A broad straw hat.
+      b.add(G.cone(0.1 * s, 0.05 * s, 12), mat(0xc8a868, { rough: 1 }), 0, headY + 0.05 * s, 0);
+      b.add(G.cyl(0.045 * s, 0.045 * s, 0.008 * s, 10), c.ownerMat, 0, headY + 0.03 * s, 0);
+      break;
+    case 'mandarin':
+      // A round official's cap with a knob of rank and a red tassel.
+      b.add(G.dome(0.058 * s), mat(0x1a1a1e, { rough: 0.6 }), 0, headY + 0.02 * s, 0, 0, 0, 0, 1, 0.7, 1);
+      b.add(G.cyl(0.066 * s, 0.066 * s, 0.014 * s, 12), mat(0x1a1a1e, { rough: 0.6 }), 0, headY + 0.024 * s, 0);
+      b.add(G.cone(0.05 * s, 0.025 * s, 10), mat(0xa82018, { rough: 1 }), 0, headY + 0.055 * s, 0);
+      b.add(G.sph(0.012 * s, 6, 4), c.glow ?? mat(BRASS, { metal: 0.8, rough: 0.3 }), 0, headY + 0.072 * s, 0);
+      break;
     case 'captain':
       b.add(G.cyl(0.055 * s, 0.05 * s, 0.03 * s, 10), mat(0x1a1e2a), 0, headY + 0.04 * s, 0);
       b.add(G.box(0.06 * s, 0.006 * s, 0.03 * s), mat(0x0a0a0a), 0, headY + 0.028 * s, 0.05 * s);
@@ -1137,8 +1149,30 @@ const emit = (x: number, y: number, z: number, kind: Emitter['kind'], color?: nu
 const LAMP = 0xffd890;
 
 /** Photographic surfaces for each architecture's walls and roofs. */
-const WALL_TEX: Record<CityStyle, SurfaceKind> = { victorian: 'brick', teutonic: 'plaster', onion: 'plaster', ziggurat: 'stone', pyramid: 'stone', eldritch: 'stone' };
-const ROOF_TEX: Record<CityStyle, SurfaceKind> = { victorian: 'slate', teutonic: 'slate', onion: 'slate', ziggurat: 'stone', pyramid: 'stone', eldritch: 'slate' };
+const WALL_TEX: Record<CityStyle, SurfaceKind> = {
+  victorian: 'brick', teutonic: 'plaster', onion: 'plaster', ziggurat: 'stone', pyramid: 'stone', eldritch: 'stone',
+  pagoda: 'plaster', mansard: 'stone', foundry: 'brick', cylinder: 'stone', drowned: 'stone', lamplit: 'brick', terminus: 'brick',
+};
+const ROOF_TEX: Record<CityStyle, SurfaceKind> = {
+  victorian: 'slate', teutonic: 'slate', onion: 'slate', ziggurat: 'stone', pyramid: 'stone', eldritch: 'slate',
+  pagoda: 'slate', mansard: 'slate', foundry: 'slate', cylinder: 'stone', drowned: 'stone', lamplit: 'slate', terminus: 'slate',
+};
+
+/** A square hipped roof with upturned corners (eaves sweeping up at the tips). */
+function sweptRoof(b: Builder, m: THREE.Material, tip: THREE.Material, x: number, y: number, z: number, r: number, h: number, ry: number) {
+  b.add(G.cyl(r * 0.18, r, h, 4), m, x, y, z, 0, ry + Math.PI / 4);
+  for (let i = 0; i < 4; i++) {
+    const a = ry + (i * Math.PI) / 2;
+    const cx = x + Math.cos(a) * r * 0.98;
+    const cz = z - Math.sin(a) * r * 0.98;
+    b.add(G.cone(r * 0.1, r * 0.32, 4), tip, cx, y - h * 0.32, cz, Math.sin(a) * 0.9, 0, Math.cos(a) * 0.9);
+  }
+}
+
+/** A cylinder lying on its side, half sunk (Martian pits, boilers). */
+function lyingCyl(b: Builder, m: THREE.Material, x: number, y: number, z: number, r: number, len: number, ry: number, seg = 12) {
+  b.add(G.cyl(r, r, len, seg), m, x, y, z, 0, ry, Math.PI / 2);
+}
 
 function gableRoof(b: Builder, m: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, ry: number) {
   b.add(G.cyl(0, w * 0.72, d, 3).rotateZ(Math.PI / 2).scale(1, h / (w * 0.36), 1), m, x, y, z, 0, ry + Math.PI / 2);
@@ -1208,6 +1242,109 @@ function house(race: RaceId, b: Builder, x: number, z: number, s: number, seed: 
       b.add(G.cone(0.05 * s, 0.1 * s, 5), roof, x + Math.sin(-tilt) * h * 0.5, h + 0.03 * s, z + Math.sin(tilt) * h * 0.5, tilt * 1.4, ry, -tilt * 1.4);
       b.add(G.box(0.02 * s, 0.03 * s, 0.065 * s), glowMat(pal.accent, 2), x, h * 0.6, z, tilt, ry, -tilt);
       if (hash2(seed, 13) < 0.3) emit(x, h + 0.08 * s, z, 'glow', pal.accent);
+      break;
+    }
+    case 'pagoda': {
+      // A hall on a stone plinth, red pillars, and a sweeping roof of green tiles.
+      const h = (big ? 0.13 : 0.1) * s;
+      b.add(G.box(0.17 * s, 0.025 * s, 0.17 * s), mat(0x8a847a, { tex: 'stone', texScale: 3.5 }), x, 0.012 * s, z, 0, ry);
+      b.add(G.box(0.13 * s, h, 0.13 * s), wall, x, 0.025 * s + h / 2, z, 0, ry);
+      for (const [px, pz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const cx = x + (Math.cos(ry) * px + Math.sin(ry) * pz) * 0.07 * s;
+        const cz = z + (-Math.sin(ry) * px + Math.cos(ry) * pz) * 0.07 * s;
+        b.add(G.cyl(0.009 * s, 0.009 * s, h, 6), mat(0xa82818), cx, 0.025 * s + h / 2, cz);
+      }
+      sweptRoof(b, roof, mat(0xe0b020, { metal: 0.5 }), x, 0.025 * s + h + 0.03 * s, z, 0.12 * s, 0.06 * s, ry);
+      if (big) sweptRoof(b, roof, mat(0xe0b020, { metal: 0.5 }), x, 0.025 * s + h + 0.085 * s, z, 0.07 * s, 0.045 * s, ry);
+      b.add(G.box(0.132 * s, 0.022 * s, 0.03 * s), glowMat(0xffb060, 1.6), x, 0.025 * s + h * 0.5, z, 0, ry);
+      if (hash2(seed, 14) < 0.3) b.add(G.sph(0.018 * s, 6, 5), glowMat(0xff4a2a, 2), x + 0.08 * s, 0.025 * s + h * 0.9, z, 0, 0, 0, 1, 1.3, 1);
+      break;
+    }
+    case 'mansard': {
+      // A Haussmann block: cream stone, iron balconies, and a zinc mansard with dormers.
+      const h = (big ? 0.22 : 0.16) * s;
+      b.add(G.box(0.15 * s, h, 0.15 * s), wall, x, h / 2, z, 0, ry);
+      for (const f of [0.35, 0.7]) b.add(G.box(0.155 * s, 0.008 * s, 0.155 * s), mat(0x2a2a2e, { metal: 0.6 }), x, h * f, z, 0, ry);
+      b.add(G.cyl(0.07 * s, 0.108 * s, 0.07 * s, 4), roof, x, h + 0.035 * s, z, 0, ry + Math.PI / 4);
+      b.add(G.box(0.15 * s, 0.022 * s, 0.03 * s), win, x, h * 0.55, z, 0, ry);
+      b.add(G.box(0.03 * s, 0.03 * s, 0.155 * s), win, x, h + 0.03 * s, z, 0, ry);
+      if (hash2(seed, 11) < 0.35) emit(x + 0.04 * s, h + 0.09 * s, z, 'hearth');
+      b.add(G.box(0.02 * s, 0.05 * s, 0.02 * s), wall, x + 0.04 * s, h + 0.07 * s, z, 0, ry);
+      break;
+    }
+    case 'foundry': {
+      // A shed with a sawtooth roof, a soot-black chimney, and now and then a pit-head frame.
+      const h = 0.09 * s;
+      b.add(G.box(0.18 * s, h, 0.14 * s), wall, x, h / 2, z, 0, ry);
+      for (let i = 0; i < 3; i++) {
+        const o = (i - 1) * 0.06 * s;
+        b.add(G.cyl(0, 0.04 * s, 0.14 * s, 3).rotateZ(Math.PI / 2), roof, x + Math.cos(ry) * o, h + 0.02 * s, z - Math.sin(ry) * o, 0, ry + Math.PI / 2, 0, 1, 0.9, 1);
+      }
+      b.add(G.box(0.182 * s, 0.018 * s, 0.03 * s), glowMat(0xff8a3a, 1.8), x, h * 0.45, z, 0, ry);
+      if (hash2(seed, 15) < 0.6) {
+        b.add(G.cyl(0.015 * s, 0.022 * s, 0.22 * s, 6), mat(0x2a2420), x - 0.06 * s, 0.11 * s, z + 0.04 * s);
+        emit(x - 0.06 * s, 0.23 * s, z + 0.04 * s, 'chimney');
+      }
+      if (hash2(seed, 16) < 0.3) {
+        for (const sd of [-1, 1]) b.add(G.box(0.008 * s, 0.24 * s, 0.008 * s), mat(0x3a3430, { metal: 0.4 }), x + 0.06 * s + sd * 0.03 * s, 0.12 * s, z, 0, ry, sd * 0.12);
+        b.add(G.tor(0.025 * s, 0.004 * s), mat(0x5a5048, { metal: 0.5 }), x + 0.06 * s, 0.235 * s, z, 0, ry);
+      }
+      break;
+    }
+    case 'cylinder': {
+      // A Martian pit: a cylinder half sunk in the ground, ringed with red weed.
+      const r = (big ? 0.07 : 0.05) * s;
+      const metal = mat(pal.wall === 0x8a3a2a ? 0xa8a8b0 : pal.wall, { metal: 0.7, rough: 0.3 });
+      b.add(G.cyl(r * 2.1, r * 2.4, 0.02 * s, 10), mat(0x4a2a1a, { rough: 1 }), x, 0.01 * s, z);
+      lyingCyl(b, metal, x, r * 0.55, z, r, 0.2 * s, ry);
+      b.add(G.cyl(r * 1.02, r * 1.02, 0.01 * s, 12), glowMat(pal.accent, 1.8), x + Math.cos(ry) * 0.1 * s, r * 0.55, z - Math.sin(ry) * 0.1 * s, 0, ry, Math.PI / 2);
+      const weed = mat(0x9a2218, { rough: 0.9 });
+      for (let i = 0; i < 5; i++) {
+        const a = hash2(seed, 20 + i) * Math.PI * 2;
+        const d = (0.1 + hash2(seed, 30 + i) * 0.04) * s;
+        b.add(G.cone(0.016 * s, (0.05 + hash2(seed, 40 + i) * 0.05) * s, 5), weed, x + Math.cos(a) * d, 0.03 * s, z + Math.sin(a) * d);
+      }
+      if (hash2(seed, 13) < 0.3) emit(x, r * 1.2, z, 'glow', pal.accent);
+      break;
+    }
+    case 'drowned': {
+      // Barnacled stone under a dome of shell, with coral and kelp grown over it.
+      const h = 0.1 * s;
+      b.add(G.box(0.14 * s, h, 0.14 * s), wall, x, h / 2, z, 0, ry);
+      b.add(G.dome(0.085 * s), roof, x, h, z, 0, 0, 0, 1, 0.8, 1);
+      const coral = mat(0xd07a6a, { rough: 0.8 });
+      for (let i = 0; i < 3; i++) {
+        const a = hash2(seed, 21 + i) * Math.PI * 2;
+        b.add(G.cone(0.012 * s, (0.08 + hash2(seed, 31 + i) * 0.06) * s, 5), coral, x + Math.cos(a) * 0.075 * s, 0.05 * s, z + Math.sin(a) * 0.075 * s, 0.2, a, 0.15);
+      }
+      for (let i = 0; i < 2; i++) b.add(G.cyl(0.004 * s, 0.006 * s, 0.14 * s, 4), mat(0x2a5a3a), x - 0.07 * s + i * 0.02 * s, 0.07 * s, z + 0.07 * s, 0.15 * i, 0, -0.1);
+      b.add(G.box(0.142 * s, 0.02 * s, 0.03 * s), glowMat(0x7affd8, 1.4), x, h * 0.5, z, 0, ry);
+      if (hash2(seed, 13) < 0.25) emit(x, h + 0.05 * s, z, 'glow', 0x7affd8);
+      break;
+    }
+    case 'lamplit': {
+      // Tall, narrow terraces of black brick, every window lit against the dark.
+      const h = (big ? 0.28 : 0.2) * s;
+      b.add(G.box(0.09 * s, h, 0.15 * s), wall, x, h / 2, z, 0, ry);
+      gableRoof(b, roof, x, h + 0.035 * s, z, 0.09 * s, 0.16 * s, 0.07 * s, ry);
+      for (const f of [0.25, 0.5, 0.75]) b.add(G.box(0.092 * s, 0.02 * s, 0.026 * s), win, x, h * f, z, 0, ry);
+      b.add(G.box(0.018 * s, 0.06 * s, 0.018 * s), wall, x, h + 0.06 * s, z - 0.04 * s, 0, ry);
+      if (hash2(seed, 11) < 0.45) emit(x, h + 0.1 * s, z - 0.04 * s, 'hearth');
+      b.add(G.cyl(0.003 * s, 0.003 * s, 0.1 * s, 3), mat(0x1a1a1a), x + 0.07 * s, 0.05 * s, z);
+      b.add(G.sph(0.01 * s, 5, 4), glowMat(LAMP, 3), x + 0.07 * s, 0.1 * s, z);
+      break;
+    }
+    case 'terminus': {
+      // A brass-and-glass shed under a barrel vault, with a signal gantry beside it.
+      const h = 0.07 * s;
+      b.add(G.box(0.18 * s, h, 0.12 * s), wall, x, h / 2, z, 0, ry);
+      b.add(G.cyl(0.06 * s, 0.06 * s, 0.182 * s, 10, ).rotateZ(Math.PI / 2), mat(0x9ac8d8, { metal: 0.3, rough: 0.15, opacity: 0.85, emissive: 0x2a4a5a, ei: 0.5 }), x, h, z, 0, ry, 0, 1, 0.8, 1);
+      for (const o of [-1, 1]) b.add(G.tor(0.06 * s, 0.005 * s, Math.PI), mat(BRASS, { metal: 0.8, rough: 0.3 }), x + Math.cos(ry) * o * 0.09 * s, h, z - Math.sin(ry) * o * 0.09 * s, 0, ry + Math.PI / 2, 0);
+      if (hash2(seed, 17) < 0.45) {
+        b.add(G.box(0.006 * s, 0.2 * s, 0.006 * s), mat(0x2a2a2a), x + 0.1 * s, 0.1 * s, z + 0.07 * s);
+        b.add(G.box(0.05 * s, 0.006 * s, 0.006 * s), mat(0x2a2a2a), x + 0.1 * s, 0.2 * s, z + 0.07 * s);
+        b.add(G.sph(0.01 * s, 5, 4), glowMat(hash2(seed, 18) < 0.5 ? 0x5aff7a : 0xff4a3a, 3), x + 0.12 * s, 0.19 * s, z + 0.07 * s);
+      }
       break;
     }
   }
@@ -1296,6 +1433,126 @@ function keep(race: RaceId, b: Builder, k: number, tier: number) {
       emit(0, 0.68 * k, 0, 'glow', pal.accent);
       b.add(G.sph(0.04 * k, 8, 6), mat(0x050505), 0, 0.68 * k, 0.065 * k);
       b.add(G.tor(0.15 * k, 0.01 * k), roof, 0, 0.68 * k, 0, 0.5, 0, 0.3);
+      break;
+    }
+    case 'pagoda': {
+      // A walled compound with a gate, and a pagoda of five (or seven) storeys.
+      const red = mat(0xa82818);
+      const gold = mat(0xe0b020, { metal: 0.6, rough: 0.3 });
+      b.add(G.box(0.36 * k, 0.04 * k, 0.36 * k), mat(0x8a847a, { tex: 'stone', texScale: 3.5 }), 0, 0.02 * k, 0);
+      const storeys = 5 + (tier >= 2 ? 2 : 0);
+      for (let i = 0; i < storeys; i++) {
+        const w = (0.2 - i * 0.018) * k;
+        const y = 0.04 * k + i * 0.09 * k;
+        b.add(G.box(w, 0.06 * k, w), i === 0 ? red : wall, 0, y + 0.03 * k, 0);
+        sweptRoof(b, roof, gold, 0, y + 0.075 * k, 0, w * 0.85, 0.035 * k, 0);
+        b.add(G.box(w * 1.01, 0.015 * k, 0.02 * k), glowMat(0xffb060, 1.6), 0, y + 0.035 * k, w / 2);
+      }
+      const top = 0.04 * k + storeys * 0.09 * k;
+      b.add(G.cyl(0.004 * k, 0.008 * k, 0.1 * k, 4), gold, 0, top + 0.05 * k, 0);
+      b.add(G.sph(0.014 * k, 6, 4), glowMat(0xffd060, 2), 0, top + 0.1 * k, 0);
+      // The ceremonial gate.
+      for (const x of [-1, 1]) b.add(G.cyl(0.012 * k, 0.012 * k, 0.16 * k, 6), red, x * 0.09 * k, 0.08 * k, 0.34 * k);
+      sweptRoof(b, roof, gold, 0, 0.18 * k, 0.34 * k, 0.12 * k, 0.03 * k, 0);
+      emit(0, top + 0.1 * k, 0, 'glow', 0xffc060);
+      break;
+    }
+    case 'mansard': {
+      // A domed Panthéon on columns; once a town, an iron lattice mast beside it.
+      b.add(G.box(0.34 * k, 0.2 * k, 0.24 * k), wall, 0, 0.1 * k, 0);
+      for (let i = 0; i < 6; i++) b.add(G.cyl(0.012 * k, 0.012 * k, 0.16 * k, 8), wall, (-0.125 + i * 0.05) * k, 0.08 * k, 0.135 * k);
+      b.add(G.cyl(0.15 * k, 0.15 * k, 0.012 * k, 4), roof, 0, 0.205 * k, 0.12 * k, Math.PI / 2, Math.PI / 4, 0, 1, 0.35, 1);
+      b.add(G.cyl(0.08 * k, 0.08 * k, 0.12 * k, 14), wall, 0, 0.26 * k, 0);
+      b.add(G.dome(0.09 * k, 14), mat(0x6a8a7a, { metal: 0.5, rough: 0.4 }), 0, 0.32 * k, 0);
+      b.add(G.cyl(0.015 * k, 0.015 * k, 0.06 * k, 8), wall, 0, 0.43 * k, 0);
+      b.add(G.box(0.342 * k, 0.03 * k, 0.03 * k), win, 0, 0.1 * k, 0.11 * k);
+      if (tier >= 1) {
+        const iron = mat(0x5a4a3a, { metal: 0.5, rough: 0.5 });
+        const H = (0.55 + tier * 0.08) * k;
+        for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.add(G.cyl(0.006 * k, 0.01 * k, H, 4), iron, 0.4 * k + cx * 0.03 * k, H / 2, -0.3 * k + cz * 0.03 * k, cz * 0.06, 0, -cx * 0.06);
+        b.add(G.box(0.1 * k, 0.012 * k, 0.1 * k), iron, 0.4 * k, H * 0.3, -0.3 * k);
+        b.add(G.sph(0.014 * k, 6, 4), glowMat(0xa8d8ff, 2.5), 0.4 * k, H + 0.02 * k, -0.3 * k);
+        emit(0.4 * k, H + 0.03 * k, -0.3 * k, 'glow', 0xa8d8ff);
+      }
+      break;
+    }
+    case 'foundry': {
+      // The engine house: a beam engine, a pit-head frame and a forest of chimneys.
+      b.add(G.box(0.3 * k, 0.22 * k, 0.22 * k), wall, 0, 0.11 * k, 0);
+      gableRoof(b, roof, 0, 0.27 * k, 0, 0.3 * k, 0.23 * k, 0.1 * k, Math.PI / 2);
+      b.add(G.box(0.36 * k, 0.015 * k, 0.03 * k), mat(0x2a2420, { metal: 0.5 }), 0, 0.36 * k, 0, 0, 0, 0.12);
+      b.add(G.box(0.302 * k, 0.03 * k, 0.03 * k), glowMat(0xff8a3a, 2), 0, 0.1 * k, 0.11 * k);
+      const frame = mat(0x3a3430, { metal: 0.4 });
+      for (const sd of [-1, 1]) b.add(G.box(0.012 * k, 0.5 * k, 0.012 * k), frame, 0.32 * k + sd * 0.06 * k, 0.25 * k, 0.15 * k, 0, 0, sd * 0.14);
+      b.add(G.tor(0.05 * k, 0.008 * k), mat(0x5a5048, { metal: 0.5 }), 0.32 * k, 0.49 * k, 0.15 * k);
+      const n = 2 + Math.min(3, tier);
+      for (let i = 0; i < n; i++) {
+        const x = (-0.35 + i * 0.12) * k;
+        const h = (0.45 + (i % 2) * 0.12) * k;
+        b.add(G.cyl(0.025 * k, 0.04 * k, h, 8), mat(0x3a2a24), x, h / 2, -0.32 * k);
+        b.add(G.cyl(0.027 * k, 0.027 * k, 0.02 * k, 8), glowMat(0xff6a20, 2.5), x, h, -0.32 * k);
+        emit(x, h + 0.02 * k, -0.32 * k, 'chimney');
+      }
+      break;
+    }
+    case 'cylinder': {
+      // The First Cylinder in its pit, lid unscrewed, handling-arms at work and red weed all round.
+      const metal = mat(0xb4b4bc, { metal: 0.75, rough: 0.28 });
+      b.add(G.cyl(0.34 * k, 0.4 * k, 0.03 * k, 16), mat(0x4a2a1a, { rough: 1 }), 0, 0.015 * k, 0);
+      lyingCyl(b, metal, 0, 0.12 * k, 0, 0.14 * k, 0.46 * k, 0.4, 16);
+      b.add(G.cyl(0.13 * k, 0.13 * k, 0.03 * k, 16), metal, 0.27 * k, 0.16 * k, -0.11 * k, 0.5, 0.4, Math.PI / 2 + 0.6);
+      b.add(G.cyl(0.13 * k, 0.13 * k, 0.012 * k, 16), glowMat(0xff3a1a, 1.6), 0.21 * k, 0.12 * k, -0.09 * k, 0, 0.4, Math.PI / 2);
+      for (let i = 0; i < 3 + tier; i++) {
+        const a = i * 2.1;
+        b.add(G.cyl(0.006 * k, 0.004 * k, 0.35 * k, 4), metal, Math.cos(a) * 0.2 * k, 0.28 * k, Math.sin(a) * 0.2 * k, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
+      }
+      const weed = mat(0x9a2218, { rough: 0.9 });
+      for (let i = 0; i < 14; i++) {
+        const a = i * 0.45;
+        b.add(G.cone(0.02 * k, (0.06 + (i % 3) * 0.03) * k, 5), weed, Math.cos(a) * 0.38 * k, 0.04 * k, Math.sin(a) * 0.38 * k);
+      }
+      emit(0.21 * k, 0.15 * k, -0.09 * k, 'glow', 0xff3a1a);
+      break;
+    }
+    case 'drowned': {
+      // A drowned cathedral risen from the sea, its bell-tower leaning, coral on the buttresses.
+      b.add(G.box(0.34 * k, 0.2 * k, 0.18 * k), wall, 0, 0.1 * k, 0, 0, 0, 0.04);
+      gableRoof(b, roof, 0, 0.25 * k, 0, 0.34 * k, 0.19 * k, 0.1 * k, Math.PI / 2);
+      b.add(G.box(0.1 * k, 0.5 * k, 0.1 * k), wall, -0.2 * k, 0.25 * k, 0.02 * k, 0, 0, 0.09);
+      b.add(G.cone(0.08 * k, 0.16 * k, 4), mat(0x4a8a6a, { metal: 0.6, rough: 0.4 }), -0.245 * k, 0.57 * k, 0.02 * k, 0, Math.PI / 4, 0.09);
+      b.add(G.cyl(0.05 * k, 0.05 * k, 0.01 * k, 14), glowMat(0x7affd8, 1.8), 0.17 * k, 0.14 * k, 0, 0, 0, Math.PI / 2);
+      const coral = mat(0xd07a6a, { rough: 0.8 });
+      for (let i = 0; i < 8; i++) b.add(G.cone(0.02 * k, (0.1 + (i % 3) * 0.05) * k, 5), coral, (-0.18 + i * 0.05) * k, 0.06 * k, (i % 2 ? 0.12 : -0.12) * k, (i % 2 ? 0.3 : -0.3), 0, 0);
+      emit(0.17 * k, 0.14 * k, 0, 'glow', 0x7affd8);
+      break;
+    }
+    case 'lamplit': {
+      // The cathedral of the stolen city: a nave, a spire, a rose window lit for ever, and a dock crane.
+      b.add(G.box(0.18 * k, 0.24 * k, 0.36 * k), wall, 0, 0.12 * k, 0);
+      gableRoof(b, roof, 0, 0.29 * k, 0, 0.18 * k, 0.37 * k, 0.12 * k, 0);
+      b.add(G.box(0.12 * k, 0.48 * k, 0.12 * k), wall, 0, 0.24 * k, 0.2 * k);
+      b.add(G.cone(0.085 * k, 0.32 * k, 4), roof, 0, 0.64 * k, 0.2 * k, 0, Math.PI / 4);
+      b.add(G.cyl(0.045 * k, 0.045 * k, 0.01 * k, 14), glowMat(0xffd890, 2.2), 0, 0.33 * k, 0.262 * k, Math.PI / 2);
+      for (const z of [-0.1, 0, 0.1]) for (const x of [-1, 1]) b.add(G.box(0.01 * k, 0.1 * k, 0.04 * k), win, x * 0.091 * k, 0.14 * k, z * k);
+      if (tier >= 1) {
+        b.add(G.box(0.03 * k, 0.4 * k, 0.03 * k), mat(0x2a2a2a, { metal: 0.5 }), 0.4 * k, 0.2 * k, -0.25 * k);
+        b.add(G.box(0.3 * k, 0.025 * k, 0.025 * k), mat(0x2a2a2a, { metal: 0.5 }), 0.32 * k, 0.4 * k, -0.25 * k);
+        b.add(G.sph(0.012 * k, 5, 4), glowMat(LAMP, 3), 0.2 * k, 0.39 * k, -0.25 * k);
+      }
+      emit(0, 0.33 * k, 0.27 * k, 'glow', 0xffd890);
+      break;
+    }
+    case 'terminus': {
+      // The grand terminus: a glass train shed, a clock tower, and a locomotive under steam.
+      b.add(G.box(0.4 * k, 0.12 * k, 0.24 * k), wall, 0, 0.06 * k, 0);
+      b.add(G.cyl(0.12 * k, 0.12 * k, 0.4 * k, 14).rotateZ(Math.PI / 2), mat(0x9ac8d8, { metal: 0.3, rough: 0.15, opacity: 0.85, emissive: 0x2a4a5a, ei: 0.6 }), 0, 0.12 * k, 0);
+      for (let i = 0; i < 5; i++) b.add(G.tor(0.121 * k, 0.006 * k, Math.PI), mat(BRASS, { metal: 0.8, rough: 0.3 }), (-0.2 + i * 0.1) * k, 0.12 * k, 0, 0, Math.PI / 2, 0);
+      b.add(G.box(0.1 * k, 0.5 * k, 0.1 * k), wall, -0.26 * k, 0.25 * k, 0.1 * k);
+      for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) b.add(G.cyl(0.032 * k, 0.032 * k, 0.008 * k, 12), glowMat(0xfff0c0, 1.6), -0.26 * k + Math.sin(r) * 0.051 * k, 0.42 * k, 0.1 * k + Math.cos(r) * 0.051 * k, Math.PI / 2, r, 0);
+      b.add(G.cone(0.075 * k, 0.12 * k, 4), roof, -0.26 * k, 0.56 * k, 0.1 * k, 0, Math.PI / 4);
+      b.add(G.box(0.06 * k, 0.06 * k, 0.16 * k), mat(0x1e4a32, { metal: 0.5, rough: 0.4 }), 0.3 * k, 0.04 * k, -0.25 * k);
+      b.add(G.cyl(0.012 * k, 0.012 * k, 0.05 * k, 6), mat(0x1a1a1a), 0.3 * k, 0.09 * k, -0.19 * k);
+      emit(0.3 * k, 0.12 * k, -0.19 * k, 'chimney');
       break;
     }
   }
