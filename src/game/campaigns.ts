@@ -8,6 +8,7 @@ import type { HeroData } from '../core/heroes';
 import type { NewGameOptions } from '../core/mapgen';
 import type { Veteran } from '../core/campaign';
 import { FACTION_THREADS as THREADS } from '../core/data/factions';
+import { seasonsTo } from '../core/calendar';
 
 export interface CampaignProgress {
   /** Hall of Heroes record of the campaign's hero. */
@@ -68,6 +69,8 @@ export function chapterGame(campaign: string, ch: ChapterDef, hero: HeroData | n
     width: ch.map.width,
     height: ch.map.height,
     difficulty: ch.map.difficulty,
+    lightlessSea: ch.map.lightlessSea,
+    dateOffset: seasonsTo(ch.date),
     players: ch.players.map((p) => ({
       name: p.human && hero ? hero.name : p.name,
       race: p.race,

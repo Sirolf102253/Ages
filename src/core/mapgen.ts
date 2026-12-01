@@ -19,7 +19,7 @@ import { placeKeystones } from './greatwork';
 import { playerCastingSkill } from './economy';
 import { DEFAULT_REPUTATION, initDiplomacy } from './diplomacy';
 import { heroForUnit } from './heroGen';
-import { TEMPERAMENT } from './data/factions';
+import { TEMPERAMENT, factionHas } from './data/factions';
 import { ALL_RULES, applySetup, startCampaignState, type ChapterRules, type Objective, type SetupOp } from './campaign';
 import type { HeroData } from './heroes';
 
@@ -45,6 +45,10 @@ export interface NewGameOptions {
   plane?: PlaneId;
   /** Lean the starting world's land toward this terrain (an Empire province's own country). */
   biome?: TerrainId;
+  /** Flood this share of the Hollow Earth with the Lightless Sea (a little, as it falls out, if absent). */
+  lightlessSea?: number;
+  /** Seasons after Spring 1899 the game opens on. */
+  dateOffset?: number;
   width?: number;
   height?: number;
   difficulty?: 0 | 1 | 2;
@@ -152,7 +156,7 @@ function genSurface(grid: Grid, seed: number): TerrainId[] {
   return out;
 }
 
-function genHollowEarth(grid: Grid, seed: number): TerrainId[] {
+function genHollowEarth(grid: Grid, seed: number, sea?: number): TerrainId[] {
   const no = new Noise2D(seed + 21);
   const nr = new Noise2D(seed + 22);
   const nc = new Noise2D(seed + 23);
@@ -215,8 +219,46 @@ function genHollowEarth(grid: Grid, seed: number): TerrainId[] {
     else if (nf.fbm(p.x * 1.2 + 5, p.y * 1.2, 3) > 0.22) out[i] = 'fungal';
     else out[i] = 'cavern';
   }
-  floodLightlessSea(grid, out, seed);
+  if (sea) floodWideSea(grid, out, seed, sea);
+  else floodLightlessSea(grid, out, seed);
   return out;
+}
+
+/**
+ * A Lightless Sea of a given size (a share of the open Hollow Earth): the
+ * deepest halls flooded until it is reached. It may cut the land in two, as
+ * long as most of the land still joins up; the rest is reached by ship.
+ */
+function floodWideSea(grid: Grid, out: TerrainId[], seed: number, share: number) {
+  const nw = new Noise2D(seed + 27);
+  const depth = new Int16Array(grid.size).fill(-1);
+  const q: number[] = [];
+  for (let i = 0; i < grid.size; i++) if (out[i] === 'bedrock') {
+    depth[i] = 0;
+    q.push(i);
+  }
+  for (let h = 0; h < q.length; h++) for (const n of grid.neighbors(q[h])) if (depth[n] < 0) {
+    depth[n] = depth[q[h]] + 1;
+    q.push(n);
+  }
+  const open = out.filter((t) => t !== 'bedrock').length;
+  const cands: { i: number; v: number }[] = [];
+  for (let i = 0; i < grid.size; i++) {
+    if (out[i] === 'bedrock' || out[i] === 'magma' || depth[i] < 2) continue;
+    const p = noiseCoord(grid, i, 3);
+    cands.push({ i, v: nw.fbm(p.x * 0.8 + 11, p.y * 0.8, 3) + Math.min(depth[i], 6) * 0.03 });
+  }
+  cands.sort((a, b) => b.v - a.v);
+  for (let want = share; want > 0.04; want -= 0.03) {
+    const sea = new Uint8Array(grid.size);
+    for (const c of cands.slice(0, Math.round(open * want))) sea[c.i] = 1;
+    for (const comp of components(grid, (i) => sea[i] === 1)) if (comp.length < 8) for (const t of comp) sea[t] = 0;
+    const land = components(grid, (i) => out[i] !== 'bedrock' && !sea[i]);
+    const total = land.reduce((n, c) => n + c.length, 0);
+    if (!land.length || land[0].length < total * 0.55) continue;
+    for (let i = 0; i < grid.size; i++) if (sea[i]) out[i] = 'undersea';
+    return;
+  }
 }
 
 /**
@@ -317,6 +359,7 @@ function placeCapitals(state: GameState, rng: RngState, only?: PlaneId): Placeme
   for (const p of state.players) {
     const plane = only ?? RACES[p.race].plane;
     const terr = state.planes[plane].terrain;
+    const seaFolk = factionHas(p.race, 'sea_born') || factionHas(p.race, 'two_worlds_port');
     const comps = components(grid, (i) => walkable(terr[i]));
     const big = new Set<number>();
     for (const c of comps) if (c.length >= 25) for (const t of c) big.add(t);
@@ -343,7 +386,9 @@ function placeCapitals(state: GameState, rng: RngState, only?: PlaneId): Placeme
         const d = grid.distance(q.tile, t) + (q.plane === plane ? 0 : 6);
         minD = Math.min(minD, d);
       }
-      const score = food * 0.6 + walk * 1.2 + Math.min(minD, 30) * 3 + rand(rng);
+      // The sea-going nations build their capitals on the shore.
+      const shore = seaFolk && grid.neighbors(t).some((n) => TERRAIN[terr[n]].water) ? 14 : 0;
+      const score = food * 0.6 + walk * 1.2 + Math.min(minD, 30) * 3 + shore + rand(rng);
       if (score > best) {
         best = score;
         bestTile = t;
@@ -542,7 +587,7 @@ export function createGame(opts: NewGameOptions): GameState {
   const n = grid.size;
   const planes: PlaneState[] = [
     { id: 0, terrain: genSurface(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
-    { id: 1, terrain: genHollowEarth(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
+    { id: 1, terrain: genHollowEarth(grid, opts.seed, opts.lightlessSea), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
     { id: 2, terrain: genAether(grid, opts.seed), site: new Array(n).fill(-1), rail: new Array(n).fill(0) },
   ];
   const state: GameState = {
@@ -569,6 +614,7 @@ export function createGame(opts: NewGameOptions): GameState {
     proposals: [],
     settings: { mapWidth: width, mapHeight: height, difficulty: opts.difficulty ?? 1 },
   };
+  if (opts.dateOffset) state.dateOffset = opts.dateOffset;
 
   opts.players.forEach((ps, i) => {
     const threads = emptyThreads();

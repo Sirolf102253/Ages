@@ -364,7 +364,7 @@ export function mainMenu(host: HTMLElement, hooks: MenuHooks): () => void {
       : null,
   );
   const build = typeof __BUILD__ !== 'undefined' && __BUILD__.commit ? ` · build ${__BUILD__.commit} (${__BUILD__.date})` : '';
-  const screen = h('div', { class: 'menu-screen' }, box, h('div', { class: 'menu-foot' }, `A turn-based strategy game of empire, sorcery and the outer dark · 1899 · v0.2${build}`));
+  const screen = h('div', { class: 'menu-screen' }, box, h('div', { class: 'menu-foot' }, `A turn-based strategy game of empire, sorcery and the outer dark · 1899 · v0.4${build}`));
   host.appendChild(screen);
   return () => screen.remove();
 }

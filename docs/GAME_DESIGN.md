@@ -147,8 +147,8 @@ the Hollow Earth. Pointy-top hexes, offset rows. Default 44 × 30.
 
 ## 5. Factions
 
-Six factions, two per world. Each has a home world, an architecture, and a
-seven-unit roster. Factions are pure data.
+Nine factions, three per world (twelve planned). Each has a home world, an
+architecture and a unit roster. Factions are pure data.
 
 | Faction | World | Identity | Signature units |
 |---|---|---|---|
@@ -158,6 +158,9 @@ seven-unit roster. Factions are pure data.
 | **The Vril-ya of Agartha** | Hollow Earth | An ancient lost race wielding vril; saurian beasts | Vril Guard, Vril-Staff Adepts, Saurian Riders, Crystal Oracle, Vril Colossus, **Thunder Lizard** |
 | **The Undying Court of Khem** | Aether | Necro-priests of a dynasty that never died | Mummified Legion, Sun-Archers, Scarab Chariots, Priest of the Ennead, Jackal Guard, **Living Sphinx** |
 | **The Starry Wisdom** | Aether | An eldritch cult and the things it serves | Deep One Hybrids, Acolytes of the Sign, Night-Gaunt Riders, Hierophant, Amorphous Horror, **Star-Spawn** |
+| **The Brine Court of Ys** | Surface | The drowned, come home when the Rending split the sea floor; they take the coasts back | Tidecallers, Drowned Sailors, Harpooners, Kelpie Riders, Siren, Coral Giant, Drowned Galleon, **Kraken** |
+| **The Stolen City of Undermere** | Hollow Earth | A port taken from Albion's coast in 1862 and set down on the Lightless Sea; lamps, devils' contracts and dear lamp-oil | Lamp-Lit Emigrants, Brass Constables, Rookery Pistoleers, Bat-Lancers, Lamplighter Adept, Kiln-Men, Lightless Packet, **Envoy of the Brass Embassy** |
+| **The Sidereal Company** | Aether | A chartered company running railways between the stars, on Company time | Company Surveyors, Company Guards, Star-Line Sharpshooters, Comet Harpooners, Company Timekeeper, Armoured Locomotive, **The Celestial Express** |
 
 **Faction traits** *(v1)*: three apiece, reaching into the economy, the map
 and the battlefield (`core/data/factions.ts`), plus an AI temperament
@@ -171,13 +174,26 @@ and the battlefield (`core/data/factions.ts`), plus an AI temperament
 | Agartha | Mastery of Vril (+25% aether, vril weapons +1 attack) · The Long Life (+3 healing a season) · Saurian Breeders (beasts −20% cost) |
 | Khem | Reassembly (fallen undead rise again after a victory, 50%) · Deathless Labour (undead half upkeep) · Solar Barques (+3 movement in the Aether) |
 | The Starry Wisdom | Whispers in the Dark (melee hits Shake) · Dreams of R'lyeh (+2 sight) · The Sign Ascendant (rituals −20% aether, +5 casting) |
+| The Brine Court | Sea-Born (ships and deep beasts −30%) · Terror of the Deep (its ships strike Terror) · Tithe of the Sea (+3 gold per coastal city) |
+| Undermere | City of Lamps (no darkness penalty below, +1 sight) · The Brass Embassy (buildings −20%) · Port of Two Worlds (+2 gold per coastal city, ships −15%) |
+| The Sidereal Company | Company Time (+2 movement) · Dividends (+10% gold) · Star-Coal (locomotives and airships +1 ranged attack, +2 HP) |
+
+The sea-going nations (the Brine Court and Undermere) found their capitals
+on the shore.
 
 **Faction relations** *(v1, simplified)*: a city of one faction ruled by
 another gains unrest according to a relation table (Albion and the Electorate
 are rivals; nobody trusts the Starry Wisdom).
 
-**Navies** *(v1)*: every faction can build **Ironclad Monitors** and
-**Dreadnoughts** at a Naval Yard in a coastal city (see §7.5).
+**Navies** *(v1)*: every faction can build **Ironclad Monitors**, **Torpedo
+Boats**, **Protected Cruisers** and **Dreadnoughts** at a Naval Yard in a
+coastal city (see §7.5).
+
+**The Lightless Sea** *(v1)*: still black water filling the deepest halls of
+the Hollow Earth, never against the cavern walls, so the land round it joins
+up. Usually a scatter of meres; a chapter may ask for a broad sea (a share of
+the open Hollow Earth), which may cut the land in two as long as most of it
+still joins.
 
 **Monsters** (werewolves, highwaymen, spectres, giant spiders, tyrant lizards,
 aether wisps, night-gaunts, shoggoth-things, an elder wyrm) guard sites.
@@ -447,9 +463,18 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   on and off (Arcana, Rifts, fleets, railways, diplomacy, companions,
   Keystones, highest unit tier), adjusts the opening and sets objectives
   (destroy, take a capital, hold N cities, take N of a Power's towns,
-  survive) with a deadline. *The Iron Century* opens the game chapter by
-  chapter; *Blood and Iron* crosses it from the other side.
-- **Empire** (`core/empire.ts`, `core/empireMap.ts`): a vast continent
+  survive) with a deadline, and opens on its own date. *The Iron Century*
+  opens the game chapter by chapter; *Blood and Iron* crosses it from the
+  other side; *The Lightless Sea* (Undermere, 1902–1907) is fought on the
+  shore of a broad Lightless Sea: against the Vril-Ya for the lower shore,
+  across the black water against the Tsardom for lamp-oil, against Agartha
+  again with the Brass Embassy's Arcana and a peace with the Tsardom, and at
+  last up through the Rifts against Albion and the Brine Court, which want
+  the city back. Its briefings come from the *Undermere Gazette*.
+- **Empire** (`core/empire.ts`, `core/empireMap.ts`, `core/empireScenario.ts`):
+  a grand campaign in one fixed world, **Hesperia**, baked once
+  (`tools/build_empire_world.cjs` writes `public/empire/world.json` and a
+  painted sheet per world) and loaded in play. It is a vast continent
   (1600 × 1000, some eighty provinces) from seeded elevation and moisture
   fields. It is not an island: the land runs off the map on the mainland side
   (chosen by the seed), with domain-warped peninsulas and gulfs, an inland
@@ -471,7 +496,19 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   aether-currents), each with its own provinces, monsters (fiercer than on
   the Surface) and lore. Seven Rifts join the worlds at the same spot in
   each; capitals stand in each nation's home world, and battles are fought in
-  the province's world (darkness below, aether-sickness above). The map is
+  the province's world (darkness below, aether-sickness above). **Scenarios**,
+  after Warlords Battlecry: an invasion (or the defence of the hero's
+  province) may be fought out as a whole game on a map of its own, sized to
+  the province, in its world, with its land leaning to the province's
+  country. The hero starts with the retinue alone, at a camp named for the
+  province they marched from; the foe holds the province's seat (walls if
+  fortified, more towns if rich), with its garrison and its ruler if present;
+  independents are led by a lord of the world's own people with the
+  province's monsters. Take the seat (or hold it for three years). The hero
+  comes home with the levels, skills and relics gained; the soldiers left
+  standing rejoin the retinue up to its size, and the rest garrison the
+  province. A scenario is saved every season, may be resumed from the Empire
+  or given up (a defeat), and the in-game menu offers a withdrawal. The map is
   drawn per world as a period atlas, a cave survey and a star chart
   (`ui/atlas.ts`), scrolled and zoomed, with tabs between the worlds. The hero's
   retinue invades one province a season (a tactical battle, staged by
@@ -488,5 +525,5 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
 
 ## 16. Planned
 Twelve factions · more and intersecting campaigns · dispatches (random
-events) · Empire provinces in the Hollow Earth and the Aether · AI seaborne
-invasions · hot-seat and online multiplayer · editor · mods.
+events) · AI seaborne invasions · hot-seat and online multiplayer · editor ·
+mods.

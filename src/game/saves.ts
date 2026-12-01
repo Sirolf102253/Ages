@@ -1,7 +1,7 @@
 /** Save games: browser storage slots plus JSON file export/import. */
 import { RACES } from '../core/data/races';
 import type { GameState } from '../core/types';
-import { turnDate } from '../core/calendar';
+import { gameDate } from '../core/calendar';
 import { MIN_STATE_VERSION, STATE_VERSION, migrateState } from '../core/migrate';
 
 const PREFIX = 'ages.save.';
@@ -49,7 +49,7 @@ export function listSaves(): SaveMeta[] {
 
 function metaFor(state: GameState, slot: string, name?: string): SaveMeta {
   const human = state.players.find((p) => !p.isAI) ?? state.players[0];
-  return { slot, name: name ?? `${human.name} — ${turnDate(state.turn)}`, date: Date.now(), turn: state.turn, player: human.name, race: RACES[human.race].name, version: SAVE_VERSION };
+  return { slot, name: name ?? `${human.name} — ${gameDate(state, state.turn)}`, date: Date.now(), turn: state.turn, player: human.name, race: RACES[human.race].name, version: SAVE_VERSION };
 }
 
 export function saveGame(state: GameState, slot: string, name?: string): string | null {

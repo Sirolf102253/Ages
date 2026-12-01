@@ -30,7 +30,7 @@ export interface ChapterDef {
   /** What this chapter adds to the game, in a line or two. */
   newRules: string[];
   rules: ChapterRules;
-  map: { seed: number; width: number; height: number; difficulty: 0 | 1 | 2 };
+  map: { seed: number; width: number; height: number; difficulty: 0 | 1 | 2; lightlessSea?: number };
   players: ChapterPlayer[];
   setup: SetupOp[];
   objectives: Objective[];
@@ -190,7 +190,7 @@ export const CAMPAIGNS: CampaignDef[] = [
       {
         id: 'great_work',
         title: 'The Great Work',
-        date: '1907',
+        date: 'Spring 1907',
         year: 1907,
         paper: 'The Aetheric Times',
         headline: 'ARCANUM KEYSTONES FOUND IN THREE WORLDS',
@@ -284,6 +284,123 @@ export const CAMPAIGNS: CampaignDef[] = [
         deadline: 80,
         victory: 'The Union flag comes down. The age of Albion is over.',
         defeat: 'The Royal Navy still rules the waves.',
+      },
+    ],
+  },
+  {
+    id: 'lightless_sea',
+    name: 'The Lightless Sea',
+    faction: 'undermere',
+    summary: 'Forty years after it was stolen from the coast of Albion and set down under the earth, the city of Undermere fights for its shore, its lamp-oil and its terms: against the Vril-Ya who were there first, the Tsardom across the black water, and at last the Powers of the world above that want it back.',
+    chapters: [
+      {
+        id: 'forty_years',
+        title: 'Forty Years Below',
+        date: 'Spring 1902',
+        year: 1902,
+        paper: 'The Undermere Gazette',
+        headline: 'VRIL-YA CLAIM THE LOWER SHORE: CITY ASKED TO REMAIN CALM',
+        briefing: [
+          'It is forty years this winter since Undermere was taken from the coast of Albion in a single night and set down, docks, gasworks, cathedral and all, on the shore of the Lightless Sea. The Gazette marks the anniversary in the customary manner: a minute’s silence, a minute’s darkness, and a modest rise in the price of lamp-oil.',
+          'The Vril-Ya of Agartha, who were here first and do not let us forget it, have planted their crystal markers along the lower shore and declared it theirs by right of having always been. The Lord Mayor has replied that Undermere is also here now, and is not going anywhere, there being nowhere to go.',
+          'You are to march on the nearest Agarthan towns and take two of them, to give the Archon something to think about. The Constabulary is at your disposal. So, regrettably, is the weather.',
+        ],
+        newRules: ['Armies, battles and towns in the dark of the Hollow Earth. Every soldier of Undermere carries a lamp, and fights as well below as above. Only the first rank of troops can be raised.'],
+        rules: BASIC,
+        map: { seed: 19021, width: 32, height: 22, difficulty: 0, lightlessSea: 0.22 },
+        players: [
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
+          { race: 'agartha', name: 'The Vril-Ya Archon', color: GREEN },
+        ],
+        setup: [{ op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 0, count: 1 }, { op: 'army', player: 0, units: ['tier1', 'tier1'] }],
+        objectives: [{ kind: 'take', player: 1, count: 2, text: 'Take two of Agartha’s towns' }],
+        deadline: 45,
+        victory: 'Two Agarthan towns fly the lamp-and-anchor of Undermere. The Archon sends a letter of protest, written in light; the Gazette prints it in the dark, where it cannot be read, as a courtesy.',
+        defeat: 'The crystal markers stay where they are. Undermere draws its curtains and waits, as it has always waited.',
+      },
+      {
+        id: 'lamp_oil',
+        title: 'The Lamp-Oil Wars',
+        date: 'Autumn 1903',
+        year: 1903,
+        paper: 'The Lantern Ledger',
+        headline: 'OIL AT NINE SHILLINGS THE PINT: TSARDOM BLAMED',
+        briefing: [
+          'Lamp-oil is the blood of Undermere, and the Tsardom has its hand on the vein. The Grand Duchess’s mammoth-hunters have taken the oil-wells on the far shore of the Lightless Sea, and the price at the Spindle Wharf exchange has reached nine shillings the pint. Three lamplighters have been found asleep at their posts, in the dark, and one of them did not wake up.',
+          'The Blackwater Docks are open again. Build packets and troopships, carry the war across the black water, and take three of the Tsardom’s towns. Whatever lives under the water has been asked to keep out of it. Whether it listens is another matter.',
+          'The Underground Railway is running again, at the usual fares.',
+        ],
+        newRules: ['Fleets on the Lightless Sea: the Blackwater Docks build Lightless Packets, warships and troopships, and carry regiments across the water.', 'Railways, and the second rank of troops.'],
+        rules: { ...BASIC, navy: true, rails: true, maxTier: 2 },
+        map: { seed: 19034, width: 38, height: 26, difficulty: 1, lightlessSea: 0.36 },
+        players: [
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: RED },
+        ],
+        setup: [{ op: 'cities', player: 0, count: 1 }, { op: 'cities', player: 1, count: 3 }, { op: 'gold', player: 0, amount: 200 }],
+        objectives: [{ kind: 'take', player: 1, count: 3, text: 'Take three of the Tsardom’s towns' }],
+        deadline: 70,
+        victory: 'The oil-wells of the far shore are Undermere’s, and the lamps of the city burn a little brighter. The Grand Duchess has gone back to her cold halls, taking her mammoths and her opinion of us.',
+        defeat: 'Lamp-oil reaches eleven shillings the pint. The city goes to bed early, and some of it does not get up.',
+      },
+      {
+        id: 'terms',
+        title: 'Terms and Conditions',
+        date: 'Spring 1904',
+        year: 1904,
+        paper: 'The Undermere Gazette',
+        headline: 'THE BRASS EMBASSY OFFERS ASSISTANCE: SMALL PRINT TO FOLLOW',
+        briefing: [
+          'The Brass Embassy, which has kept a house on Mirrorgate since the city arrived and has never once been seen to open its curtains, has written to the Lord Mayor. It offers the Arcana, the services of its clerks, and its good offices with our neighbours, at a price to be agreed later.',
+          'The Lord Mayor has signed. The Gazette has seen the contract and is not permitted to say what is in it, but notes that the ink was warm.',
+          'With the Embassy’s blessing Undermere may treat with the Tsardom, which is tired of losing, and turn on the Vril-Ya, who are not. Take Shamballa, the Agarthan capital, and the lower shore is ours for good.',
+        ],
+        newRules: ['The Arcana: research rituals and cast them, on the map and in battle.', 'Diplomacy: peace, treaties and tribute through the Foreign Office. You begin at peace with the Tsardom.', 'The third rank of troops.'],
+        rules: { ...BASIC, navy: true, rails: true, spells: true, diplomacy: true, maxTier: 3 },
+        map: { seed: 19041, width: 42, height: 28, difficulty: 1, lightlessSea: 0.28 },
+        players: [
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
+          { race: 'agartha', name: 'The Vril-Ya Archon', color: GREEN },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: RED },
+        ],
+        setup: [
+          { op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 3 }, { op: 'cities', player: 2, count: 2 },
+          { op: 'buildings', player: 1, add: ['walls'], capitalOnly: true }, { op: 'peace', a: 0, b: 2 }, { op: 'gold', player: 0, amount: 200 },
+        ],
+        objectives: [{ kind: 'capital', player: 1, text: 'Take Shamballa, the Agarthan capital' }],
+        deadline: 90,
+        victory: 'Shamballa is lit by gas tonight. The Embassy sends its congratulations, and an invoice.',
+        defeat: 'The Vril-Ya hold Shamballa. The Embassy sends its condolences, and an invoice.',
+      },
+      {
+        id: 'way_home',
+        title: 'The Way Home',
+        date: 'Summer 1907',
+        year: 1907,
+        paper: 'The Undermere Gazette, Late Edition',
+        headline: 'RIFTS OPEN OVER THE CITY: ALBION ASKS FOR ITS PORT BACK',
+        briefing: [
+          'Forty-five years ago Albion lost a city and did not look very hard for it. Now the Rifts have opened over the Lightless Sea, the sky can be seen through them (it is smaller than we remembered), and the Lord Protector has written to say that Undermere is the property of the Crown and is to be returned, with interest.',
+          'The Brine Court of Ys, which drowned the old harbour Undermere left behind, says the same, more wetly.',
+          'The Lord Mayor’s reply is that Undermere will come home when it chooses, on its own terms, and may bring the terms with it. Go up through the Rifts. Take Albion’s capital, hold ten towns in any world, and let them see what forty years in the dark has made of us.',
+        ],
+        newRules: ['Rifts to the Surface and the Aether: armies cross between the worlds, and so do the enemy’s.', 'Companions, and the fourth rank of troops.'],
+        rules: { ...ALL_RULES, greatWork: false },
+        map: { seed: 19075, width: 46, height: 30, difficulty: 1, lightlessSea: 0.28 },
+        players: [
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
+          { race: 'albion', name: 'Lord Protector', color: BLUE },
+          { race: 'brine', name: 'Queen Dahut', color: VIOLET },
+          { race: 'agartha', name: 'The Vril-Ya Archon', color: GREEN },
+        ],
+        setup: [
+          { op: 'cities', player: 0, count: 3 }, { op: 'cities', player: 1, count: 3 }, { op: 'cities', player: 2, count: 2 }, { op: 'cities', player: 3, count: 1 },
+          { op: 'buildings', player: 1, add: ['walls'], capitalOnly: true }, { op: 'gold', player: 0, amount: 300 },
+        ],
+        objectives: [{ kind: 'capital', player: 1, text: 'Take Albion’s capital' }, { kind: 'cities', count: 10, text: 'Hold ten towns in any world' }],
+        deadline: 130,
+        victory: 'The lamp-and-anchor flies over the capital of Albion. Undermere has come home, and found it smaller than it remembered; it has decided to stay below after all, and keep the capital as a souvenir.',
+        defeat: 'Undermere stays where it was put. The Rifts close one by one, and the sky goes back to being a rumour.',
       },
     ],
   },

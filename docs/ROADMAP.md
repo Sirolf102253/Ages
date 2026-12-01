@@ -69,6 +69,15 @@ Milestones are vertical: each ends with something playable.
 - [x] Faction traits (three each) and AI temperaments
 - [x] Period music (public-domain recordings, fetched locally), full screen, interface scaling for 1080p and up
 
+## M11 — The grand campaign ✅
+- [x] Empire mode in one fixed world (Hesperia, the Hollow Earth and the Aether), baked once with painted sheets
+- [x] Empire scenarios: every invasion and defence can be fought out as a whole game on a map of its own; the hero, relics and veterans come home
+- [x] Naval battles: seascapes with islets, shoals and fog; broadsides, torpedoes, rams, smoke and searchlights; holed ships; the naval AI
+- [x] The Lightless Sea under the earth, darkness and lanterns
+- [x] Three more factions (nine of twelve): the Brine Court of Ys, the Stolen City of Undermere, the Sidereal Company
+- [x] *The Lightless Sea* campaign (Undermere, four chapters); chapters open on their own dates
+- [x] A picture for every item
+
 ## M7 — Shipping shape (in progress)
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater
@@ -79,9 +88,8 @@ Milestones are vertical: each ends with something playable.
 - [ ] Move AI turns and world generation into a Web Worker to keep the UI responsive on large maps
 
 ## Next
-- **Twelve factions** — at least six more, each with a roster, architecture, traits and AI temperament
-- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Hollow Earth war), and more chapters for *Blood and Iron*
-- **Empire mode below and above** — provinces in the Hollow Earth and the Aether, reached through Rifts
+- **Twelve factions** — three more, each with a roster, architecture, traits and AI temperament
+- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company), and more chapters for *Blood and Iron*
 - **Dispatches** — random newspaper events with choices
 - **The puzzle system** from Warlords Battlecry (to be specified)
 - **AI seaborne invasions** — teach the AI to build troopships and land armies across water

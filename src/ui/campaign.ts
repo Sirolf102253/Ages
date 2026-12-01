@@ -2,6 +2,7 @@
 import { CAMPAIGNS, campaignDef, crossings, type CampaignDef, type ChapterDef } from '../core/data/campaigns';
 import { RACES } from '../core/data/races';
 import { unitDef } from '../core/data/units';
+import { seasonsTo, turnDate } from '../core/calendar';
 import { chapterGame, chapterUnlocked, progressOf, saveProgress } from '../game/campaigns';
 import { getHero } from '../game/hall';
 import { clear, h } from './dom';
@@ -80,7 +81,7 @@ export function briefingModal(hooks: MenuHooks, c: CampaignDef, ch: ChapterDef, 
     h('div', { class: 'columns' }, ch.briefing.map((p) => h('p', null, p))),
     h('div', { class: 'paper-box' },
       h('div', { class: 'paper-box-title' }, 'Your orders'),
-      h('ul', null, ch.objectives.map((o) => h('li', null, o.text)), ch.deadline ? h('li', null, `By the ${ordinal(ch.deadline)} season`) : null),
+      h('ul', null, ch.objectives.map((o) => h('li', null, o.text)), ch.deadline ? h('li', null, `By ${turnDate(ch.deadline + seasonsTo(ch.date))} (${ch.deadline} seasons)`) : null),
       h('div', { class: 'paper-box-title' }, 'New in this chapter'),
       h('ul', null, ch.newRules.map((r) => h('li', null, r))),
       rec && pr.retinue?.length ? h('div', { class: 'paper-box-title' }, `Marching with ${rec.hero.name}`) : null,
@@ -103,8 +104,3 @@ function veteranRank(xp: number): string {
   return xp >= 60 ? ' (Elite)' : xp >= 30 ? ' (Veteran)' : xp >= 12 ? ' (Seasoned)' : '';
 }
 
-function ordinal(n: number): string {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}

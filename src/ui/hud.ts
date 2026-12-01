@@ -5,7 +5,7 @@ import { playerIncome, TAX_RATES } from '../core/economy';
 import { armiesOf, citiesOf, gridOf } from '../core/state';
 import type { GameEvent } from '../core/types';
 import { TIDE_INTERVAL } from '../core/types';
-import { turnDate } from '../core/calendar';
+import { gameDate } from '../core/calendar';
 import { greatWorkPct, keystonesHeld } from '../core/greatwork';
 import type { Controller } from '../game/controller';
 import { h, hex, icon, signed, tip, clear } from './dom';
@@ -110,8 +110,8 @@ export class Hud {
     );
     tip(research, () => (r ? `<div class="tt-title">${r.name}</div>${r.desc}<br><br>${Math.floor(p.research)} / ${r.research} lore` : 'No research selected — lore is banked.'));
     const turnsToTide = c.state.nextTide - c.state.turn;
-    const turn = h('div', { class: 'res' }, icon(I.turn), h('b', null, turnDate(c.state.turn)));
-    tip(turn, `<div class="tt-title">${turnDate(c.state.turn)}</div>Turn ${c.state.turn}. Each turn is one season.`);
+    const turn = h('div', { class: 'res' }, icon(I.turn), h('b', null, gameDate(c.state, c.state.turn)));
+    tip(turn, `<div class="tt-title">${gameDate(c.state, c.state.turn)}</div>Turn ${c.state.turn}. Each turn is one season.`);
     const tide = h('div', { class: 'res' }, icon(I.seam, 'ic mana'), h('span', { class: turnsToTide <= 2 ? 'warn' : 'muted' }, `Conjunction in ${turnsToTide}`));
     tip(tide, `<div class="tt-title">Aetheric Conjunction</div>Every ${TIDE_INTERVAL} seasons the heavens align: wandering Rifts close and new ones tear open elsewhere. Closing Rifts burn red.`);
     const rl = rules(c.state);
@@ -165,7 +165,7 @@ export class Hud {
       'button',
       { class: `turn-btn ${c.myTurn ? '' : 'waiting'}`, onclick: () => void c.endTurn(), title: 'End turn (Enter)' },
       h('span', { class: 't1' }, c.myTurn ? 'End Turn' : 'Waiting'),
-      h('span', { class: 't2' }, turnDate(c.state.turn)),
+      h('span', { class: 't2' }, gameDate(c.state, c.state.turn)),
     );
     this.end.appendChild(btn);
   }
@@ -260,8 +260,8 @@ export class Hud {
           ? 'magic'
           : '';
     const n = ev.item
-      ? h('div', { class: `note panel ${cls} with-item` }, itemIcon(ev.item, 44), h('div', null, h('div', { class: 'when' }, turnDate(ev.turn)), ev.text))
-      : h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, turnDate(ev.turn)), ev.text);
+      ? h('div', { class: `note panel ${cls} with-item` }, itemIcon(ev.item, 44), h('div', null, h('div', { class: 'when' }, gameDate(this.c.state, ev.turn)), ev.text))
+      : h('div', { class: `note panel ${cls}` }, h('div', { class: 'when' }, gameDate(this.c.state, ev.turn)), ev.text);
     if (ev.item) tip(n, itemTip(ev.item));
     n.addEventListener('click', () => {
       if (ev.plane != null && ev.tile != null) {

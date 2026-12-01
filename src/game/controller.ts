@@ -18,7 +18,7 @@ import { armiesOf, armyAt, armyMoves, armyOfUnit, atPeace, cityAt, gridOf, seamA
 import type { DiploResult } from '../core/diplomacy';
 import { beginPlayerTurn, endTurn } from '../core/turn';
 import { updateAllVision } from '../core/vision';
-import { turnDate } from '../core/calendar';
+import { gameDate } from '../core/calendar';
 import type { GameEvent, GameState } from '../core/types';
 import type { Engine } from '../render/engine';
 import { MapView } from '../render/mapView';
@@ -505,7 +505,7 @@ export class Controller {
       this.changed();
       return;
     }
-    this.prompter.banner(turnDate(this.state.turn));
+    this.prompter.banner(gameDate(this.state, this.state.turn));
     this.onTurn?.();
     // Continue multi-turn moves for the human.
     await this.continueOrders();

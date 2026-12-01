@@ -14,18 +14,23 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
 > stars. You are a **Luminary**, one of the extraordinary few touched by the
 > Rending. The game opens in Spring 1899.
 
-## Ways to play (v0.3)
+## Ways to play (v0.4)
 
 - **Campaign** — *The Iron Century*: Albion against the Iron Electorate,
   1899–1907. It begins as a plain war between two Powers with first-rank
   troops in one world, and each chapter opens more of the game: railways and
   settling, fleets and troopships, the Arcana and the Hollow Earth, diplomacy
   and companions with more Powers, and finally the Great Work. *Blood and
-  Iron* fights the opening chapters from the German side; the timeline shows
-  where the campaigns cross. Briefings arrive as the morning paper, objectives
+  Iron* fights the opening chapters from the German side, and *The Lightless
+  Sea* follows the stolen city of Undermere, 1902–1907, from its shore on the
+  black water under the earth to the Rifts and the world above that wants it
+  back; the timeline shows where the campaigns cross. Briefings arrive as the
+  morning paper (or the *Undermere Gazette*), each chapter opens on its own
+  date, objectives
   sit on the map, and your hero carries everything they gain from chapter to
   chapter, with the most seasoned soldiers of their retinue.
-- **Empire** — a Warlords Battlecry-style conquest across three worlds. The
+- **Empire** — a Warlords Battlecry-style grand campaign across one fixed
+  world in three: **Hesperia**, the same map every time. The
   Surface is a vast quasi-European continent that runs on off the edge of the
   map, with gulfs, inland seas, peninsulas and islands reached by packet boat;
   below it lies the Hollow Earth, cavern-halls and galleries round the hot
@@ -36,8 +41,14 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   manner (an atlas, a cave survey, a star chart) that you can scroll and
   zoom; borders follow the great rivers and the crests, and every province
   has its gazetteer entry. Your hero leads a retinue (larger as they rise in level
-  and Charisma) from province to province; every invasion is a tactical
-  battle (behind walls where the province is fortified). Ruins hold relics
+  and Charisma) from province to province. **Every invasion, and every
+  defence, can be fought out as a whole scenario on a map of its own**: the
+  province's world and country, its seat to take (or hold), its garrison and
+  ruler as the foe, and your hero arriving with the retinue alone to found
+  towns, raise regiments and fight it out. Your hero keeps everything they
+  learn and find, and the soldiers left standing come home with them; the
+  rest garrison the province. A single tactical battle or auto-resolve are
+  there for the quick fights. Ruins hold relics
   and artifacts behind their guardians, shrines and academies train the hero,
   free companies sell mercenaries, and patrons offer commissions. The rival
   rulers take the field in person, grow in level, and leave something behind
@@ -68,6 +79,8 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Field Marshal, Curate to Bishop Militant). Heroes live in the **Hall of
   Heroes** between games and come back with what they gained.
 - **Items**: over seventy relics in eight equipment slots and four rarities,
+  each with a picture of its own (an engraved plate framed in the colour of
+  its rarity),
   with six three-piece sets (the Iron Duke's Panoply, the Regalia of the Royal
   Aetheric Society, the Relics of the Starry Wisdom…), and ten **artifacts**,
   one of each in the world (the Koh-i-Noor, the Holy Lance, Tesla's
@@ -86,18 +99,28 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Suppressed, Shaken, Inspired, Entangled) and activated abilities with
   cooldowns (Volley Fire, Aimed Shot, Suppressing Fire, Barrage, Bayonet
   Charge, Overrun, Rally, Dreadful Visage, Web, Breath of Fire), hero auras.
-- **Six factions**, each with a home world, architecture, seven-unit roster,
+- **Nine factions**, each with a home world, architecture, unit roster,
   **three faction traits** (Albion's Thin Red Line, the Electorate's Krupp
-  steel and Kriegsschule, the Tsardom's General Winter, Khem's Reassembly…)
-  and an AI temperament of its own:
+  steel and Kriegsschule, the Tsardom's General Winter, Khem's Reassembly,
+  Undermere's City of Lamps…) and an AI temperament of its own:
   the **Empire of Albion**, the **Iron Electorate**, the **Boreal Tsardom**, the
-  **Vril-ya of Agartha**, the **Undying Court of Khem** and the **Starry
-  Wisdom** — plus monsters (werewolves, tyrant lizards, night-gaunts, an elder
-  wyrm) and summoned things.
-- **Navies**: Naval Yards build Ironclad Monitors and Dreadnoughts that fight
-  fleets at sea and bombard the shore (but never capture it — send troops),
-  and **Troopships** that carry four regiments across the water for landings
-  and amphibious assaults. Lose the ship and you lose the troops aboard.
+  **Vril-ya of Agartha**, the **Undying Court of Khem**, the **Starry
+  Wisdom**, the **Brine Court of Ys** (the drowned, come home with the tide:
+  harpooners, sirens, coral giants, kelpies and the kraken), the **Stolen City
+  of Undermere** (a port taken from Albion's coast in 1862 and set down on the
+  Lightless Sea, where devils keep the accounts) and the **Sidereal Company**
+  (a chartered company running railways between the stars) — plus monsters
+  (werewolves, tyrant lizards, night-gaunts, an elder wyrm) and summoned
+  things.
+- **Navies**: Naval Yards build Ironclad Monitors, Torpedo Boats, Protected
+  Cruisers and Dreadnoughts that fight fleets at sea and bombard the shore
+  (but never capture it — send troops), and **Troopships** that carry four
+  regiments across the water for landings and amphibious assaults. Lose the
+  ship and you lose the troops aboard. **Sea battles** are fought on
+  seascapes of islets, rocks, shoals and fog banks, with broadsides,
+  torpedoes, rams, smoke screens and searchlights; holed ships take on water
+  every round. Below, the **Lightless Sea** fills the deepest halls of the
+  Hollow Earth, black and lantern-lit.
 - **Railways**: Railway Stations lay track between nearby cities; rail hexes
   cost a single move.
 - **Companions**: hire extraordinary heroes such as the Consulting Detective,

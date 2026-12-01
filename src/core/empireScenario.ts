@@ -179,7 +179,7 @@ export function scenarioFor(es: EmpireState, provId: number, kind: 'invade' | 'd
     if (townsOf(p)) setup.push({ op: 'cities', player: 0, count: townsOf(p) });
     setup.push({ op: 'gold', player: 1, amount: 120 });
     const until = 13;
-    objectives = [{ kind: 'survive', turn: until, text: `Hold ${p.name} until ${turnDate(until)}` }];
+    objectives = [{ kind: 'survive', turn: until, text: `Hold ${p.name} until ${turnDate(until + es.turn - 1)}` }];
   }
   const link: ScenarioLink = { kind, prov: provId, from, turn: es.turn, foe: foeId, ruler, seed };
   const opts: NewGameOptions = {
@@ -187,6 +187,7 @@ export function scenarioFor(es: EmpireState, provId: number, kind: 'invade' | 'd
     ...mapSize(es, p),
     plane: p.plane,
     biome: p.terrain,
+    dateOffset: es.turn - 1,
     players: [human, foe],
     chapter: { campaign: EMPIRE_CAMPAIGN, chapter: `${kind}:${provId}`, title: kind === 'invade' ? `The Campaign for ${p.name}` : `The Defence of ${p.name}`, rules: { ...rules }, setup, objectives },
   };

@@ -3,7 +3,7 @@
  * ending game sessions, input bindings and the in-game menu.
  */
 import { createGame, PLAYER_COLORS, type NewGameOptions } from '../core/mapgen';
-import { turnDate } from '../core/calendar';
+import { gameDate } from '../core/calendar';
 import { PLANES, type PlaneId } from '../core/data/terrain';
 import type { GameState } from '../core/types';
 import { armyOfUnit } from '../core/state';
@@ -449,7 +449,7 @@ export class App {
     const body = h('div', { class: 'col', style: { gap: '10px' } },
       h('div', { class: 'title', style: { fontSize: '28px', color: won ? 'var(--good)' : 'var(--bad)' } }, title),
       h('div', null, text),
-      h('div', { class: 'muted' }, turnDate(state.turn)),
+      h('div', { class: 'muted' }, gameDate(state, state.turn)),
     );
     openModal(won ? 'Victory' : 'Defeat', body, [
       { label: 'Main menu', primary: true, onClick: () => this.showMenu() },

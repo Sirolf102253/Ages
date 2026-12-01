@@ -11,6 +11,7 @@ import { citiesOf } from '../src/core/state';
 import { endTurn } from '../src/core/turn';
 import { runAITurn } from '../src/core/ai/strategic';
 import { newHero } from '../src/core/heroes';
+import { gameDate } from '../src/core/calendar';
 
 describe('campaigns', () => {
   for (const camp of CAMPAIGNS) {
@@ -21,6 +22,7 @@ describe('campaigns', () => {
         const human = s.players.findIndex((p) => !p.isAI);
         expect(human).toBe(ch.players.findIndex((p) => p.human));
         expect(s.campaign?.chapter).toBe(ch.id);
+        expect(gameDate(s, 1)).toBe(ch.date);
         const r = rules(s);
         if (!r.otherWorlds) expect(s.seams).toHaveLength(0);
         if (!r.greatWork) expect(Object.values(s.sites).some((x) => x.kind === 'keystone')).toBe(false);
@@ -65,6 +67,37 @@ describe('campaigns', () => {
     checkObjectives(s2, 0);
     expect(s2.winner).toBe(1);
   });
+
+  it('the Lightless Sea is fought on the shore of a broad black sea, with Undermere’s capital on it', () => {
+    const camp = CAMPAIGNS.find((c) => c.id === 'lightless_sea')!;
+    expect(camp.chapters).toHaveLength(4);
+    for (const ch of camp.chapters) {
+      const s = createGame(chapterGame(camp.id, ch, null));
+      const t = s.planes[1].terrain;
+      const sea = t.filter((x) => x === 'undersea').length / t.filter((x) => x !== 'bedrock').length;
+      expect(sea, ch.id).toBeGreaterThan(0.12);
+      const cap = s.cities[s.players[0].capitalId!];
+      expect(cap.race).toBe('undermere');
+      expect(cap.plane).toBe(1);
+      expect(cap.coastal, ch.id).toBe(true);
+    }
+  });
+
+  it('the naval chapter on the Lightless Sea plays out under the AI', () => {
+    const ch = CAMPAIGNS.find((c) => c.id === 'lightless_sea')!.chapters[1];
+    const s = createGame(chapterGame('lightless_sea', ch, null));
+    for (const p of s.players) p.isAI = true;
+    for (const p of s.players) p.ai ??= { roles: {}, targets: {}, aggression: 0.8 };
+    let errs: string[] = [];
+    while (s.turn <= 40 && s.winner == null) {
+      runAITurn(s, s.currentPlayer);
+      const e = validateState(s);
+      if (e.length && !errs.length) errs = e.slice(0, 4);
+      endTurn(s);
+    }
+    expect(errs).toEqual([]);
+    expect(citiesOf(s, 0).length).toBeGreaterThan(0);
+  }, 90000);
 
   it('a chapter plays out under the AI without breaking', () => {
     const ch = CAMPAIGNS[0].chapters[1];

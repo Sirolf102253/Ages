@@ -206,6 +206,8 @@ export interface GameState {
   victory?: 'conquest' | 'greatwork' | 'chapter';
   /** A campaign chapter: its rules, objectives and progress. */
   campaign?: CampaignState;
+  /** Seasons after Spring 1899 that this game opens on (for the date shown). */
+  dateOffset?: number;
   /** Companions already taken into anyone's service (each is unique). */
   companionsHired: string[];
   /** Relations between each pair of players, keyed "a|b" with a < b. */
