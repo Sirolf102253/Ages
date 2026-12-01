@@ -318,6 +318,7 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .portrait-grid img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border: 2px solid transparent; border-radius: 3px; cursor: pointer; opacity: 0.8; }
 .portrait-grid img:hover { opacity: 1; }
 .portrait-grid img.sel { border-color: var(--gold-2); opacity: 1; }
+.portrait-grid .portrait-sect { grid-column: 1 / -1; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 4px 0 1px; }
 .creator-mid { gap: 6px; }
 .class-card { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.2); cursor: pointer; }
 .class-card:hover { border-color: var(--line-strong); }

@@ -459,6 +459,16 @@ with them when one is to hand. Landed troops march on as usual.
 ## 12. Heroes *(v1)*
 
 The Luminary and every Companion are characters (`core/heroes.ts`):
+- **Portraits and names**: every portrait is tagged with the nations it
+  suits (`core/data/portraitList.ts`): the painter's or sitter's own country
+  for the nations of this world (Albion, the Republic, the Electorate, the
+  Tsardom, the Dragon Throne, Khem's Fayum portraits), and a look and a
+  toning for the stranger ones (Ys sea-green, Agartha vril-teal, Mars red,
+  Undermere lamplit, the Morlocks pale). AI Luminaries and rival rulers take
+  a face of their own nation and of the sex their title implies, and a name
+  from their nation's list (`core/data/luminaryNames.ts`); a New Game
+  Luminary takes the nation's name until the player types one. A few
+  ethnographic pictures from the first set are kept only for older saves.
 - **Attributes**: Strength (HP, melee strikes), Dexterity (attack, ranged
   attack, defence), Intellect (casting skill, resistance), Charisma (command
   auras at 14 and 18, attitude of other Powers). Base 10; eight points to

@@ -75,8 +75,12 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   −1 attack and range); the open aether between floating islands that only
   flying or aetheric units can cross.
 - **Heroes you design**, in the manner of Warlords Battlecry and Age of
-  Wonders: choose one of 72 painted portraits (public-domain paintings,
-  drawings and early photographs), a name, one of eight origins (Old Blood,
+  Wonders: choose a portrait from some 150 public-domain paintings, drawings
+  and early photographs, each nation's own faces first (Fayum mummy portraits
+  for the Undying Court of Khem, Qing photographs and court portraits for the
+  Dragon Throne, Kramskoi, Repin and Serov for the Tsardom, Lenbach and Leibl
+  for the Electorate, Breton faces in sea-green for the drowned of Ys, marble
+  heads in vril-light for Agartha…), a name, one of eight origins (Old Blood,
   Up Through the Ranks, Touched by the Rending…), one of ten callings
   (Officer, Duellist, Occultist, Engineer, Alienist, Big-Game Hunter,
   Chaplain, Aeronaut, Spiritualist, Anarchist) and spend points on Strength,
@@ -285,9 +289,10 @@ python tools/blender/build_figures.py            # or add --preview for a Cycles
 
 - Ground and building textures: CC0 from ambientCG (`tools/fetch_textures.py`,
   credits in `public/textures/CREDITS.md`).
-- Hero portraits: public-domain works from the Art Institute of Chicago's
-  open-access collection, cropped and toned by `tools/fetch_portraits.py`
-  (needs Pillow; OpenCV for face-centred crops). Credits in
+- Hero portraits: public-domain and CC0 works from the Art Institute of
+  Chicago's open-access collection and Wikimedia Commons, cropped and toned by
+  `tools/fetch_portraits.py` (needs Pillow; OpenCV 4 for face-centred crops),
+  each tagged with the nations it suits. Credits in
   `public/portraits/CREDITS.md`.
 - Music: public-domain and CC0 recordings from Wikimedia Commons, fetched
   locally by `tools/fetch_music.py` into `public/music/` (not committed),

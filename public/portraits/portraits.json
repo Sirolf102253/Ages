@@ -3,10 +3,15 @@
   "id": "aic11",
   "sex": "m",
   "tags": [],
+  "nations": [
+   "albion",
+   "sidereal"
+  ],
   "title": "Self-Portrait",
   "artist": "Walter Shirlaw",
   "date": "1878",
-  "source": "https://www.artic.edu/artworks/11"
+  "source": "https://www.artic.edu/artworks/11",
+  "license": "CC0"
  },
  {
   "id": "aic14650",
@@ -14,10 +19,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Alfred Sisley",
   "artist": "Pierre-Auguste Renoir",
   "date": "1876",
-  "source": "https://www.artic.edu/artworks/14650"
+  "source": "https://www.artic.edu/artworks/14650",
+  "license": "CC0"
  },
  {
   "id": "aic95183",
@@ -26,10 +35,14 @@
    "old",
    "rough"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Beggar with a Duffle Coat (Philosopher)",
   "artist": "Édouard Manet",
   "date": "1865–67",
-  "source": "https://www.artic.edu/artworks/95183"
+  "source": "https://www.artic.edu/artworks/95183",
+  "license": "CC0"
  },
  {
   "id": "aic31816",
@@ -37,10 +50,12 @@
   "tags": [
    "rough"
   ],
+  "nations": [],
   "title": "After the Bullfight",
   "artist": "Mary Cassatt",
   "date": "1873",
-  "source": "https://www.artic.edu/artworks/31816"
+  "source": "https://www.artic.edu/artworks/31816",
+  "license": "CC0"
  },
  {
   "id": "aic13745",
@@ -48,10 +63,14 @@
   "tags": [
    "old"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Himself",
   "artist": "Robert Henri",
   "date": "1913",
-  "source": "https://www.artic.edu/artworks/13745"
+  "source": "https://www.artic.edu/artworks/13745",
+  "license": "CC0"
  },
  {
   "id": "aic16558",
@@ -59,10 +78,15 @@
   "tags": [
    "mystic"
   ],
+  "nations": [
+   "electorate",
+   "wisdom"
+  ],
   "title": "A Lamplight Study: Herr Joachim",
   "artist": "George Frederick Watts",
   "date": "1868",
-  "source": "https://www.artic.edu/artworks/16558"
+  "source": "https://www.artic.edu/artworks/16558",
+  "license": "CC0"
  },
  {
   "id": "aic120170",
@@ -70,10 +94,14 @@
   "tags": [
    "dark"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Self-Portrait",
   "artist": "Eastman Johnson",
   "date": "1863",
-  "source": "https://www.artic.edu/artworks/120170"
+  "source": "https://www.artic.edu/artworks/120170",
+  "license": "CC0"
  },
  {
   "id": "aic136190",
@@ -81,10 +109,15 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "sidereal",
+   "albion"
+  ],
   "title": "Self-Portrait",
   "artist": "George Peter Alexander Healy",
   "date": "1873",
-  "source": "https://www.artic.edu/artworks/136190"
+  "source": "https://www.artic.edu/artworks/136190",
+  "license": "CC0"
  },
  {
   "id": "aic72951",
@@ -93,10 +126,15 @@
    "rough",
    "dark"
   ],
+  "nations": [
+   "electorate",
+   "sidereal"
+  ],
   "title": "J. Frank Currier (1843–1909)",
   "artist": "Frank Duveneck",
   "date": "1876",
-  "source": "https://www.artic.edu/artworks/72951"
+  "source": "https://www.artic.edu/artworks/72951",
+  "license": "CC0"
  },
  {
   "id": "aic40647",
@@ -105,10 +143,14 @@
    "old",
    "noble"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Self-Portrait",
   "artist": "Eastman Johnson",
   "date": "1889",
-  "source": "https://www.artic.edu/artworks/40647"
+  "source": "https://www.artic.edu/artworks/40647",
+  "license": "CC0"
  },
  {
   "id": "aic7403",
@@ -117,10 +159,14 @@
    "young",
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of a Young Man",
   "artist": "Andrew Robertson",
   "date": "19th century",
-  "source": "https://www.artic.edu/artworks/7403"
+  "source": "https://www.artic.edu/artworks/7403",
+  "license": "CC0"
  },
  {
   "id": "aic7410",
@@ -128,19 +174,27 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of a Young Man",
   "artist": "Daniel Saint",
   "date": "First half 19th century",
-  "source": "https://www.artic.edu/artworks/7410"
+  "source": "https://www.artic.edu/artworks/7410",
+  "license": "CC0"
  },
  {
   "id": "aic7175",
   "sex": "m",
   "tags": [],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of a Gentleman",
   "artist": "William Mineard Bennett",
   "date": "1800/50",
-  "source": "https://www.artic.edu/artworks/7175"
+  "source": "https://www.artic.edu/artworks/7175",
+  "license": "CC0"
  },
  {
   "id": "aic7458",
@@ -149,10 +203,14 @@
    "old",
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of a Man",
   "artist": "John Thomas Barber Beaumont",
   "date": "c. 1800/40",
-  "source": "https://www.artic.edu/artworks/7458"
+  "source": "https://www.artic.edu/artworks/7458",
+  "license": "CC0"
  },
  {
   "id": "aic84876",
@@ -160,10 +218,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of Mr. A. Rutledge",
   "artist": "Louis Walther",
   "date": "end of 18th/begining of 19th century",
-  "source": "https://www.artic.edu/artworks/84876"
+  "source": "https://www.artic.edu/artworks/84876",
+  "license": "CC0"
  },
  {
   "id": "aic20822",
@@ -172,10 +234,14 @@
    "young",
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of William, Duke of Bedford",
   "artist": "Henry Pierce Bone",
   "date": "1849",
-  "source": "https://www.artic.edu/artworks/20822"
+  "source": "https://www.artic.edu/artworks/20822",
+  "license": "CC0"
  },
  {
   "id": "aic257842",
@@ -183,10 +249,12 @@
   "tags": [
    "rough"
   ],
+  "nations": [],
   "title": "A Shepherd (Study for “Il Voto”) (recto); Woman Holding a Baby (Study for “Il Voto”) (verso)",
   "artist": "Francesco Paolo Michetti",
   "date": "c. 1883",
-  "source": "https://www.artic.edu/artworks/257842"
+  "source": "https://www.artic.edu/artworks/257842",
+  "license": "CC0"
  },
  {
   "id": "aic185846",
@@ -195,28 +263,41 @@
    "mystic",
    "rough"
   ],
+  "nations": [
+   "wisdom",
+   "republic"
+  ],
   "title": "Bearded Man",
   "artist": "Honoré-Victorin Daumier",
   "date": "n.d.",
-  "source": "https://www.artic.edu/artworks/185846"
+  "source": "https://www.artic.edu/artworks/185846",
+  "license": "CC0"
  },
  {
   "id": "aic192269",
   "sex": "m",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of François Claudius Ravachol",
   "artist": "Charles Maurin",
   "date": "c. 1892–94",
-  "source": "https://www.artic.edu/artworks/192269"
+  "source": "https://www.artic.edu/artworks/192269",
+  "license": "CC0"
  },
  {
   "id": "aic66504",
   "sex": "m",
   "tags": [],
+  "nations": [
+   "albion"
+  ],
   "title": "Self-Portrait",
   "artist": "George Cruikshank",
   "date": "n.d.",
-  "source": "https://www.artic.edu/artworks/66504"
+  "source": "https://www.artic.edu/artworks/66504",
+  "license": "CC0"
  },
  {
   "id": "aic82669",
@@ -224,10 +305,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Self-Portrait",
   "artist": "Imitator of Sir William Beechey",
   "date": "n.d.",
-  "source": "https://www.artic.edu/artworks/82669"
+  "source": "https://www.artic.edu/artworks/82669",
+  "license": "CC0"
  },
  {
   "id": "aic4545",
@@ -236,10 +321,14 @@
    "old",
    "mystic"
   ],
+  "nations": [
+   "wisdom"
+  ],
   "title": "Head of a Man",
   "artist": "Alphonse Legros",
   "date": "1877",
-  "source": "https://www.artic.edu/artworks/4545"
+  "source": "https://www.artic.edu/artworks/4545",
+  "license": "CC0"
  },
  {
   "id": "aic147150",
@@ -247,10 +336,14 @@
   "tags": [
    "military"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of a French Military Officer",
   "artist": "Unknown",
   "date": "c. 1855",
-  "source": "https://www.artic.edu/artworks/147150"
+  "source": "https://www.artic.edu/artworks/147150",
+  "license": "CC0"
  },
  {
   "id": "aic234481",
@@ -258,10 +351,14 @@
   "tags": [
    "military"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of a French Military Officer",
   "artist": "Unknown",
   "date": "c. 1855",
-  "source": "https://www.artic.edu/artworks/234481"
+  "source": "https://www.artic.edu/artworks/234481",
+  "license": "CC0"
  },
  {
   "id": "aic126353",
@@ -269,10 +366,14 @@
   "tags": [
    "military"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Archibald Gordon (1812-1886), Principal Medical Officer at the Crimea; Taken at the Crimea",
   "artist": "Roger Fenton",
   "date": "1855",
-  "source": "https://www.artic.edu/artworks/126353"
+  "source": "https://www.artic.edu/artworks/126353",
+  "license": "CC0"
  },
  {
   "id": "aic104032",
@@ -280,10 +381,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of La Fontaine",
   "artist": "Nadar (Gaspard Félix Tournachon)",
   "date": "c. 1854–1860",
-  "source": "https://www.artic.edu/artworks/104032"
+  "source": "https://www.artic.edu/artworks/104032",
+  "license": "CC0"
  },
  {
   "id": "aic66244",
@@ -291,19 +396,27 @@
   "tags": [
    "mystic"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Portrait of James Nasmyth",
   "artist": "David Octavius Hill",
   "date": "c. 1844, printed 1890/1900",
-  "source": "https://www.artic.edu/artworks/66244"
+  "source": "https://www.artic.edu/artworks/66244",
+  "license": "CC0"
  },
  {
   "id": "aic150111",
   "sex": "m",
   "tags": [],
+  "nations": [
+   "albion"
+  ],
   "title": "Unknown Man",
   "artist": "Julia Margaret Cameron",
   "date": "1868/74",
-  "source": "https://www.artic.edu/artworks/150111"
+  "source": "https://www.artic.edu/artworks/150111",
+  "license": "CC0"
  },
  {
   "id": "aic92144",
@@ -311,19 +424,27 @@
   "tags": [
    "old"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Untitled (Man in Chair, Profile)",
   "artist": "Antoine Samuel Adam-Salomon",
   "date": "1855/1869",
-  "source": "https://www.artic.edu/artworks/92144"
+  "source": "https://www.artic.edu/artworks/92144",
+  "license": "CC0"
  },
  {
   "id": "aic127483",
   "sex": "m",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Untitled (Man Standing, en Face)",
   "artist": "Antoine Samuel Adam-Salomon",
   "date": "1855/1869",
-  "source": "https://www.artic.edu/artworks/127483"
+  "source": "https://www.artic.edu/artworks/127483",
+  "license": "CC0"
  },
  {
   "id": "aic150088",
@@ -332,10 +453,14 @@
    "old",
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Unknown Man",
   "artist": "Julia Margaret Cameron",
   "date": "1864/66",
-  "source": "https://www.artic.edu/artworks/150088"
+  "source": "https://www.artic.edu/artworks/150088",
+  "license": "CC0"
  },
  {
   "id": "aic145420",
@@ -343,10 +468,14 @@
   "tags": [
    "rough"
   ],
+  "nations": [
+   "hidden"
+  ],
   "title": "Kurumba Man",
   "artist": "Breeks, James Wilkinson",
   "date": "1873",
-  "source": "https://www.artic.edu/artworks/145420"
+  "source": "https://www.artic.edu/artworks/145420",
+  "license": "CC0"
  },
  {
   "id": "aic14328",
@@ -354,10 +483,15 @@
   "tags": [
    "mystic"
   ],
+  "nations": [
+   "albion",
+   "wisdom"
+  ],
   "title": "Portrait of The Hon. Frank Charteris",
   "artist": "Julia Margaret Cameron",
   "date": "1867",
-  "source": "https://www.artic.edu/artworks/14328"
+  "source": "https://www.artic.edu/artworks/14328",
+  "license": "CC0"
  },
  {
   "id": "aic145847",
@@ -366,19 +500,27 @@
    "old",
    "mystic"
   ],
+  "nations": [
+   "hidden"
+  ],
   "title": "Study of an Arab Head",
   "artist": "Hubert von Herkomer",
   "date": "1895",
-  "source": "https://www.artic.edu/artworks/145847"
+  "source": "https://www.artic.edu/artworks/145847",
+  "license": "CC0"
  },
  {
   "id": "aic111478",
   "sex": "m",
   "tags": [],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Portrait of Dr. William McNeill Whistler",
   "artist": "James McNeill Whistler",
   "date": "1871–73",
-  "source": "https://www.artic.edu/artworks/111478"
+  "source": "https://www.artic.edu/artworks/111478",
+  "license": "CC0"
  },
  {
   "id": "aic65790",
@@ -386,19 +528,27 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Untitled (Young Man with Hat)",
   "artist": "Unknown",
   "date": "1839/60",
-  "source": "https://www.artic.edu/artworks/65790"
+  "source": "https://www.artic.edu/artworks/65790",
+  "license": "CC0"
  },
  {
   "id": "aic81512",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Interrupted Reading",
   "artist": "Jean Baptiste Camille Corot",
   "date": "c. 1870",
-  "source": "https://www.artic.edu/artworks/81512"
+  "source": "https://www.artic.edu/artworks/81512",
+  "license": "CC0"
  },
  {
   "id": "aic31285",
@@ -406,10 +556,14 @@
   "tags": [
    "old"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Portrait of Mary Adeline Williams",
   "artist": "Thomas Eakins",
   "date": "1899",
-  "source": "https://www.artic.edu/artworks/31285"
+  "source": "https://www.artic.edu/artworks/31285",
+  "license": "CC0"
  },
  {
   "id": "aic4428",
@@ -417,10 +571,14 @@
   "tags": [
    "old"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Mère Grégoire",
   "artist": "Gustave Courbet",
   "date": "1855, reworked 1857–59",
-  "source": "https://www.artic.edu/artworks/4428"
+  "source": "https://www.artic.edu/artworks/4428",
+  "license": "CC0"
  },
  {
   "id": "aic16622",
@@ -428,10 +586,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Madame Léon Clapisson",
   "artist": "Pierre-Auguste Renoir",
   "date": "1883",
-  "source": "https://www.artic.edu/artworks/16622"
+  "source": "https://www.artic.edu/artworks/16622",
+  "license": "CC0"
  },
  {
   "id": "aic4749",
@@ -439,10 +601,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Mrs. George Swinton (Elizabeth Ebsworth)",
   "artist": "John Singer Sargent",
   "date": "1897",
-  "source": "https://www.artic.edu/artworks/4749"
+  "source": "https://www.artic.edu/artworks/4749",
+  "license": "CC0"
  },
  {
   "id": "aic42949",
@@ -450,10 +616,14 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of Jeanne Wenz",
   "artist": "Henri de Toulouse-Lautrec",
   "date": "1886",
-  "source": "https://www.artic.edu/artworks/42949"
+  "source": "https://www.artic.edu/artworks/42949",
+  "license": "CC0"
  },
  {
   "id": "aic13742",
@@ -462,19 +632,27 @@
    "old",
    "rough"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Herself",
   "artist": "Robert Henri",
   "date": "1913",
-  "source": "https://www.artic.edu/artworks/13742"
+  "source": "https://www.artic.edu/artworks/13742",
+  "license": "CC0"
  },
  {
   "id": "aic36678",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Girl with Cherries",
   "artist": "Eva Gonzalès",
   "date": "c. 1870",
-  "source": "https://www.artic.edu/artworks/36678"
+  "source": "https://www.artic.edu/artworks/36678",
+  "license": "CC0"
  },
  {
   "id": "aic110879",
@@ -482,19 +660,27 @@
   "tags": [
    "dark"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Mrs. Charles Gifford Dyer (Mary Anthony)",
   "artist": "John Singer Sargent",
   "date": "1880",
-  "source": "https://www.artic.edu/artworks/110879"
+  "source": "https://www.artic.edu/artworks/110879",
+  "license": "CC0"
  },
  {
   "id": "aic14594",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of a Woman with a Black Fichu",
   "artist": "Édouard Manet",
   "date": "c. 1878",
-  "source": "https://www.artic.edu/artworks/14594"
+  "source": "https://www.artic.edu/artworks/14594",
+  "license": "CC0"
  },
  {
   "id": "aic69287",
@@ -503,10 +689,15 @@
    "mystic",
    "dark"
   ],
+  "nations": [
+   "republic",
+   "wisdom"
+  ],
   "title": "The Traveler",
   "artist": "Jacques Emile Blanche",
   "date": "c. 1890",
-  "source": "https://www.artic.edu/artworks/69287"
+  "source": "https://www.artic.edu/artworks/69287",
+  "license": "CC0"
  },
  {
   "id": "aic159722",
@@ -515,28 +706,40 @@
    "young",
    "noble"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Mrs. Charles Deering (Marion Denison Whipple)",
   "artist": "John Singer Sargent",
   "date": "1888",
-  "source": "https://www.artic.edu/artworks/159722"
+  "source": "https://www.artic.edu/artworks/159722",
+  "license": "CC0"
  },
  {
   "id": "aic222002",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "A Woman at the Élysée Montmartre (Femme à l’Élysée Montmartre)",
   "artist": "Louis Anquetin",
   "date": "1888",
-  "source": "https://www.artic.edu/artworks/222002"
+  "source": "https://www.artic.edu/artworks/222002",
+  "license": "CC0"
  },
  {
   "id": "aic81562",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Woman from Brittany",
   "artist": "Pascal-Adolphe-Jean Dagnan-Bouveret",
   "date": "1886",
-  "source": "https://www.artic.edu/artworks/81562"
+  "source": "https://www.artic.edu/artworks/81562",
+  "license": "CC0"
  },
  {
   "id": "aic80463",
@@ -544,10 +747,14 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of a Young Woman",
   "artist": "Henri Regnault",
   "date": "1863",
-  "source": "https://www.artic.edu/artworks/80463"
+  "source": "https://www.artic.edu/artworks/80463",
+  "license": "CC0"
  },
  {
   "id": "aic121403",
@@ -555,10 +762,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "The Grey Bodice",
   "artist": "Julian Alden Weir",
   "date": "1898",
-  "source": "https://www.artic.edu/artworks/121403"
+  "source": "https://www.artic.edu/artworks/121403",
+  "license": "CC0"
  },
  {
   "id": "aic80450",
@@ -566,10 +777,14 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of a Woman",
   "artist": "Charles Cottet",
   "date": "c. 1900",
-  "source": "https://www.artic.edu/artworks/80450"
+  "source": "https://www.artic.edu/artworks/80450",
+  "license": "CC0"
  },
  {
   "id": "aic113101",
@@ -577,10 +792,15 @@
   "tags": [
    "mystic"
   ],
+  "nations": [
+   "republic",
+   "wisdom"
+  ],
   "title": "Mme Lili Grenier (recto); Landscape with Church (verso)",
   "artist": "Henri de Toulouse-Lautrec",
   "date": "1885/88",
-  "source": "https://www.artic.edu/artworks/113101"
+  "source": "https://www.artic.edu/artworks/113101",
+  "license": "CC0"
  },
  {
   "id": "aic39652",
@@ -589,10 +809,14 @@
    "old",
    "dark"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Maria Sheldon Scammon",
   "artist": "Anders Zorn",
   "date": "1895",
-  "source": "https://www.artic.edu/artworks/39652"
+  "source": "https://www.artic.edu/artworks/39652",
+  "license": "CC0"
  },
  {
   "id": "aic79025",
@@ -600,10 +824,14 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Mrs. Daniel Embury (Emma Catherine Manley)",
   "artist": "Artist unknown",
   "date": "1837–63",
-  "source": "https://www.artic.edu/artworks/79025"
+  "source": "https://www.artic.edu/artworks/79025",
+  "license": "CC0"
  },
  {
   "id": "aic95204",
@@ -611,10 +839,14 @@
   "tags": [
    "military"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Mrs. Benjamin Franklin Ferguson",
   "artist": "Ernest L. Ipsen",
   "date": "c. 1899",
-  "source": "https://www.artic.edu/artworks/95204"
+  "source": "https://www.artic.edu/artworks/95204",
+  "license": "CC0"
  },
  {
   "id": "aic263516",
@@ -622,19 +854,27 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "electorate"
+  ],
   "title": "Untitled (Lady with a Parakeet)",
   "artist": "August (Ágost)  Canzi",
   "date": "1856",
-  "source": "https://www.artic.edu/artworks/263516"
+  "source": "https://www.artic.edu/artworks/263516",
+  "license": "CC0"
  },
  {
   "id": "aic7279",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of Mrs. Marryat",
   "artist": "John Cox Dillman Engleheart",
   "date": "1800/62",
-  "source": "https://www.artic.edu/artworks/7279"
+  "source": "https://www.artic.edu/artworks/7279",
+  "license": "CC0"
  },
  {
   "id": "aic7424",
@@ -643,19 +883,27 @@
    "young",
    "noble"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of Charlotte Long",
   "artist": "John Cox Dillman Engleheart",
   "date": "c. 1823/62",
-  "source": "https://www.artic.edu/artworks/7424"
+  "source": "https://www.artic.edu/artworks/7424",
+  "license": "CC0"
  },
  {
   "id": "aic5320",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "albion"
+  ],
   "title": "Portrait of a Woman",
   "artist": "John Cox Dillman Engleheart",
   "date": "19th century",
-  "source": "https://www.artic.edu/artworks/5320"
+  "source": "https://www.artic.edu/artworks/5320",
+  "license": "CC0"
  },
  {
   "id": "aic54173",
@@ -663,10 +911,14 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of a Young Woman",
   "artist": "French",
   "date": "c. 1875/80",
-  "source": "https://www.artic.edu/artworks/54173"
+  "source": "https://www.artic.edu/artworks/54173",
+  "license": "CC0"
  },
  {
   "id": "aic190666",
@@ -674,10 +926,14 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "hidden"
+  ],
   "title": "Portrait of Tehamana",
   "artist": "Paul Gauguin",
   "date": "1891/93",
-  "source": "https://www.artic.edu/artworks/190666"
+  "source": "https://www.artic.edu/artworks/190666",
+  "license": "CC0"
  },
  {
   "id": "aic186429",
@@ -685,10 +941,14 @@
   "tags": [
    "old"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Portrait of Mrs. Jeremiah Chandler",
   "artist": "Eastman Johnson",
   "date": "1847",
-  "source": "https://www.artic.edu/artworks/186429"
+  "source": "https://www.artic.edu/artworks/186429",
+  "license": "CC0"
  },
  {
   "id": "aic192711",
@@ -696,10 +956,15 @@
   "tags": [
    "mystic"
   ],
+  "nations": [
+   "wisdom",
+   "albion"
+  ],
   "title": "Head",
   "artist": "Simeon Solomon",
   "date": "c. 1880",
-  "source": "https://www.artic.edu/artworks/192711"
+  "source": "https://www.artic.edu/artworks/192711",
+  "license": "CC0"
  },
  {
   "id": "aic220046",
@@ -707,19 +972,27 @@
   "tags": [
    "mystic"
   ],
+  "nations": [
+   "hidden"
+  ],
   "title": "Head of a Tahitian Woman",
   "artist": "Paul Gauguin",
   "date": "1891/93, with later additions 1894/95",
-  "source": "https://www.artic.edu/artworks/220046"
+  "source": "https://www.artic.edu/artworks/220046",
+  "license": "CC0"
  },
  {
   "id": "aic209692",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Portrait of Anna Boch",
   "artist": "Georges Lemmen",
   "date": "1894",
-  "source": "https://www.artic.edu/artworks/209692"
+  "source": "https://www.artic.edu/artworks/209692",
+  "license": "CC0"
  },
  {
   "id": "aic66778",
@@ -727,10 +1000,14 @@
   "tags": [
    "old"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Portrait of Mrs. Julia Ward Howe",
   "artist": "Sarah Choate Sears",
   "date": "c. 1900",
-  "source": "https://www.artic.edu/artworks/66778"
+  "source": "https://www.artic.edu/artworks/66778",
+  "license": "CC0"
  },
  {
   "id": "aic66768",
@@ -738,19 +1015,27 @@
   "tags": [
    "noble"
   ],
+  "nations": [
+   "sidereal"
+  ],
   "title": "Girl with Muff",
   "artist": "Clarence H. White",
   "date": "1906",
-  "source": "https://www.artic.edu/artworks/66768"
+  "source": "https://www.artic.edu/artworks/66768",
+  "license": "CC0"
  },
  {
   "id": "aic150122",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "hidden"
+  ],
   "title": "Sinhalese Woman",
   "artist": "Julia Margaret Cameron",
   "date": "1875/78",
-  "source": "https://www.artic.edu/artworks/150122"
+  "source": "https://www.artic.edu/artworks/150122",
+  "license": "CC0"
  },
  {
   "id": "aic14317",
@@ -758,18 +1043,1200 @@
   "tags": [
    "young"
   ],
+  "nations": [
+   "albion"
+  ],
   "title": "Study of a Girl's Head and Shoulders",
   "artist": "James McNeill Whistler",
   "date": "1896–97",
-  "source": "https://www.artic.edu/artworks/14317"
+  "source": "https://www.artic.edu/artworks/14317",
+  "license": "CC0"
  },
  {
   "id": "aic22194",
   "sex": "f",
   "tags": [],
+  "nations": [
+   "republic"
+  ],
   "title": "Hermine David",
   "artist": "Jules Pascin",
   "date": "1907",
-  "source": "https://www.artic.edu/artworks/22194"
+  "source": "https://www.artic.edu/artworks/22194",
+  "license": "CC0"
+ },
+ {
+  "id": "aic15708",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "albion"
+  ],
+  "title": "Portrait of a Man with Gray Hair",
+  "artist": "Sir Henry Raeburn",
+  "date": "1810–20",
+  "source": "https://www.artic.edu/artworks/15708",
+  "license": "CC0"
+ },
+ {
+  "id": "aic29230",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "albion"
+  ],
+  "title": "Julia Jackson",
+  "artist": "Julia Margaret Cameron",
+  "date": "1867",
+  "source": "https://www.artic.edu/artworks/29230",
+  "license": "CC0"
+ },
+ {
+  "id": "aic87467",
+  "sex": "m",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "republic"
+  ],
+  "title": "Édouard Manet",
+  "artist": "Henri Fantin-Latour",
+  "date": "1867",
+  "source": "https://www.artic.edu/artworks/87467",
+  "license": "CC0"
+ },
+ {
+  "id": "aic4942",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "republic"
+  ],
+  "title": "Portrait of Ellen Andrée",
+  "artist": "Hilaire Germain Edgar Degas",
+  "date": "c. 1876",
+  "source": "https://www.artic.edu/artworks/4942",
+  "license": "CC0"
+ },
+ {
+  "id": "aic241750",
+  "sex": "m",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Portrait of an Official",
+  "artist": "Gu Jianlong",
+  "date": "Qing dynasty (1644-1911), 17th century",
+  "source": "https://www.artic.edu/artworks/241750",
+  "license": "CC0"
+ },
+ {
+  "id": "aic262-vril",
+  "sex": "m",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "agartha"
+  ],
+  "title": "Portrait Head of a Youth",
+  "artist": "Ancient Roman",
+  "date": "14-68, reworked by the late 4th-early 5th century",
+  "source": "https://www.artic.edu/artworks/262",
+  "license": "CC0"
+ },
+ {
+  "id": "aic7749-vril",
+  "sex": "m",
+  "tags": [
+   "old",
+   "mystic"
+  ],
+  "nations": [
+   "agartha"
+  ],
+  "title": "Portrait Head of a Philosopher",
+  "artist": "Ancient Roman",
+  "date": "Second half of the 2nd century",
+  "source": "https://www.artic.edu/artworks/7749",
+  "license": "CC0"
+ },
+ {
+  "id": "aic11611-vril",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "agartha"
+  ],
+  "title": "Portrait Head of a Young Woman",
+  "artist": "Ancient Roman",
+  "date": "130-40",
+  "source": "https://www.artic.edu/artworks/11611",
+  "license": "CC0"
+ },
+ {
+  "id": "aic144965-vril",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "agartha"
+  ],
+  "title": "Bust of Anne-Marie-Louise Thomas de Domangeville de Sérilly, Comtesse de Pange",
+  "artist": "Jean Antoine Houdon",
+  "date": "1780",
+  "source": "https://www.artic.edu/artworks/144965",
+  "license": "CC0"
+ },
+ {
+  "id": "aic102074-mars",
+  "sex": "m",
+  "tags": [
+   "military"
+  ],
+  "nations": [
+   "mars"
+  ],
+  "title": "Head of Mars",
+  "artist": "Ancient Roman",
+  "date": "2nd century",
+  "source": "https://www.artic.edu/artworks/102074",
+  "license": "CC0"
+ },
+ {
+  "id": "aic4545-mars",
+  "sex": "m",
+  "tags": [
+   "old",
+   "mystic"
+  ],
+  "nations": [
+   "mars"
+  ],
+  "title": "Head of a Man",
+  "artist": "Alphonse Legros",
+  "date": "1877",
+  "source": "https://www.artic.edu/artworks/4545",
+  "license": "CC0"
+ },
+ {
+  "id": "aic16558-mars",
+  "sex": "m",
+  "tags": [
+   "mystic"
+  ],
+  "nations": [
+   "mars"
+  ],
+  "title": "A Lamplight Study: Herr Joachim",
+  "artist": "George Frederick Watts",
+  "date": "1868",
+  "source": "https://www.artic.edu/artworks/16558",
+  "license": "CC0"
+ },
+ {
+  "id": "aic192711-mars",
+  "sex": "f",
+  "tags": [
+   "mystic"
+  ],
+  "nations": [
+   "mars"
+  ],
+  "title": "Head",
+  "artist": "Simeon Solomon",
+  "date": "c. 1880",
+  "source": "https://www.artic.edu/artworks/192711",
+  "license": "CC0"
+ },
+ {
+  "id": "aic69287-mars",
+  "sex": "f",
+  "tags": [
+   "mystic",
+   "dark"
+  ],
+  "nations": [
+   "mars"
+  ],
+  "title": "The Traveler",
+  "artist": "Jacques Emile Blanche",
+  "date": "c. 1890",
+  "source": "https://www.artic.edu/artworks/69287",
+  "license": "CC0"
+ },
+ {
+  "id": "aic113101-mars",
+  "sex": "f",
+  "tags": [
+   "mystic"
+  ],
+  "nations": [
+   "mars"
+  ],
+  "title": "Mme Lili Grenier (recto); Landscape with Church (verso)",
+  "artist": "Henri de Toulouse-Lautrec",
+  "date": "1885/88",
+  "source": "https://www.artic.edu/artworks/113101",
+  "license": "CC0"
+ },
+ {
+  "id": "aic81562-sea",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "brine"
+  ],
+  "title": "Woman from Brittany",
+  "artist": "Pascal-Adolphe-Jean Dagnan-Bouveret",
+  "date": "1886",
+  "source": "https://www.artic.edu/artworks/81562",
+  "license": "CC0"
+ },
+ {
+  "id": "aic80450-sea",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "brine"
+  ],
+  "title": "Portrait of a Woman",
+  "artist": "Charles Cottet",
+  "date": "c. 1900",
+  "source": "https://www.artic.edu/artworks/80450",
+  "license": "CC0"
+ },
+ {
+  "id": "aic257842-sea",
+  "sex": "m",
+  "tags": [
+   "rough"
+  ],
+  "nations": [
+   "brine"
+  ],
+  "title": "A Shepherd (Study for “Il Voto”) (recto); Woman Holding a Baby (Study for “Il Voto”) (verso)",
+  "artist": "Francesco Paolo Michetti",
+  "date": "c. 1883",
+  "source": "https://www.artic.edu/artworks/257842",
+  "license": "CC0"
+ },
+ {
+  "id": "aic66504-lamp",
+  "sex": "m",
+  "tags": [],
+  "nations": [
+   "undermere"
+  ],
+  "title": "Self-Portrait",
+  "artist": "George Cruikshank",
+  "date": "n.d.",
+  "source": "https://www.artic.edu/artworks/66504",
+  "license": "CC0"
+ },
+ {
+  "id": "aic150111-lamp",
+  "sex": "m",
+  "tags": [],
+  "nations": [
+   "undermere"
+  ],
+  "title": "Unknown Man",
+  "artist": "Julia Margaret Cameron",
+  "date": "1868/74",
+  "source": "https://www.artic.edu/artworks/150111",
+  "license": "CC0"
+ },
+ {
+  "id": "aic7458-lamp",
+  "sex": "m",
+  "tags": [
+   "old",
+   "noble"
+  ],
+  "nations": [
+   "undermere"
+  ],
+  "title": "Portrait of a Man",
+  "artist": "John Thomas Barber Beaumont",
+  "date": "c. 1800/40",
+  "source": "https://www.artic.edu/artworks/7458",
+  "license": "CC0"
+ },
+ {
+  "id": "aic16558-lamp",
+  "sex": "m",
+  "tags": [
+   "mystic"
+  ],
+  "nations": [
+   "undermere"
+  ],
+  "title": "A Lamplight Study: Herr Joachim",
+  "artist": "George Frederick Watts",
+  "date": "1868",
+  "source": "https://www.artic.edu/artworks/16558",
+  "license": "CC0"
+ },
+ {
+  "id": "aic5320-lamp",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "undermere"
+  ],
+  "title": "Portrait of a Woman",
+  "artist": "John Cox Dillman Engleheart",
+  "date": "19th century",
+  "source": "https://www.artic.edu/artworks/5320",
+  "license": "CC0"
+ },
+ {
+  "id": "aic110879-lamp",
+  "sex": "f",
+  "tags": [
+   "dark"
+  ],
+  "nations": [
+   "undermere"
+  ],
+  "title": "Mrs. Charles Gifford Dyer (Mary Anthony)",
+  "artist": "John Singer Sargent",
+  "date": "1880",
+  "source": "https://www.artic.edu/artworks/110879",
+  "license": "CC0"
+ },
+ {
+  "id": "aic7279-lamp",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "undermere"
+  ],
+  "title": "Portrait of Mrs. Marryat",
+  "artist": "John Cox Dillman Engleheart",
+  "date": "1800/62",
+  "source": "https://www.artic.edu/artworks/7279",
+  "license": "CC0"
+ },
+ {
+  "id": "aic66244-pale",
+  "sex": "m",
+  "tags": [
+   "mystic"
+  ],
+  "nations": [
+   "morlock"
+  ],
+  "title": "Portrait of James Nasmyth",
+  "artist": "David Octavius Hill",
+  "date": "c. 1844, printed 1890/1900",
+  "source": "https://www.artic.edu/artworks/66244",
+  "license": "CC0"
+ },
+ {
+  "id": "aic72951-pale",
+  "sex": "m",
+  "tags": [
+   "rough",
+   "dark"
+  ],
+  "nations": [
+   "morlock"
+  ],
+  "title": "J. Frank Currier (1843–1909)",
+  "artist": "Frank Duveneck",
+  "date": "1876",
+  "source": "https://www.artic.edu/artworks/72951",
+  "license": "CC0"
+ },
+ {
+  "id": "aic95183-pale",
+  "sex": "m",
+  "tags": [
+   "old",
+   "rough"
+  ],
+  "nations": [
+   "morlock"
+  ],
+  "title": "Beggar with a Duffle Coat (Philosopher)",
+  "artist": "Édouard Manet",
+  "date": "1865–67",
+  "source": "https://www.artic.edu/artworks/95183",
+  "license": "CC0"
+ },
+ {
+  "id": "aic192269-pale",
+  "sex": "m",
+  "tags": [],
+  "nations": [
+   "morlock"
+  ],
+  "title": "Portrait of François Claudius Ravachol",
+  "artist": "Charles Maurin",
+  "date": "c. 1892–94",
+  "source": "https://www.artic.edu/artworks/192269",
+  "license": "CC0"
+ },
+ {
+  "id": "aic13742-pale",
+  "sex": "f",
+  "tags": [
+   "old",
+   "rough"
+  ],
+  "nations": [
+   "morlock"
+  ],
+  "title": "Herself",
+  "artist": "Robert Henri",
+  "date": "1913",
+  "source": "https://www.artic.edu/artworks/13742",
+  "license": "CC0"
+ },
+ {
+  "id": "aic4428-pale",
+  "sex": "f",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "morlock"
+  ],
+  "title": "Mère Grégoire",
+  "artist": "Gustave Courbet",
+  "date": "1855, reworked 1857–59",
+  "source": "https://www.artic.edu/artworks/4428",
+  "license": "CC0"
+ },
+ {
+  "id": "wm397e6f05",
+  "sex": "m",
+  "tags": [],
+  "nations": [
+   "khem"
+  ],
+  "title": "Fayum mummy portrait (79-120 AD) - British museum, EA74707",
+  "artist": "AnonymousUnknown author",
+  "date": "70-120",
+  "source": "https://commons.wikimedia.org/wiki/File:Fayum_mummy_portrait_%2879-120_AD%29_-_British_museum%2C_EA74707.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm6c87da44",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "khem"
+  ],
+  "title": "Fayum mummy portrait (c.140-180 AD) - British museum, EA6713",
+  "artist": "AnonymousUnknown author",
+  "date": "between 140 and 180",
+  "source": "https://commons.wikimedia.org/wiki/File:Fayum_mummy_portrait_%28c.140-180_AD%29_-_British_museum%2C_EA6713.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm040c172e",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "khem"
+  ],
+  "title": "Egyptian - Mummy Portrait of a Man - Walters 323",
+  "artist": "Unknown authorUnknown author",
+  "date": "late 1st century ADdate QS:P571,+050-00-",
+  "source": "https://commons.wikimedia.org/wiki/File:Egyptian_-_Mummy_Portrait_of_a_Man_-_Walters_323.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmbfd557ca",
+  "sex": "m",
+  "tags": [],
+  "nations": [
+   "khem"
+  ],
+  "title": "Fayum mummy portrait (c. 250) - Harvard Art Museums 1923.59",
+  "artist": "AnonymousUnknown author",
+  "date": "c. 250 CE",
+  "source": "https://commons.wikimedia.org/wiki/File:Fayum_mummy_portrait_%28c._250%29_-_Harvard_Art_Museums_1923.59.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wme3338a6a",
+  "sex": "m",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "khem"
+  ],
+  "title": "Roman Mummy Portrait of a bearded young man, c. 150 AD; found in Fayum, Egypt (28629682292)",
+  "artist": "Gary Todd from Xinzheng, China",
+  "date": "2016-08-02 22:46",
+  "source": "https://commons.wikimedia.org/wiki/File:Roman_Mummy_Portrait_of_a_bearded_young_man%2C_c._150_AD%3B_found_in_Fayum%2C_Egypt_%2828629682292%29.jpg",
+  "license": "CC0"
+ },
+ {
+  "id": "wma5b6f51b",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "khem"
+  ],
+  "title": "Fayum mummy portrait (120-140 AD) - British museum, EA74705",
+  "artist": "AnonymousUnknown author",
+  "date": "between 120 and 140",
+  "source": "https://commons.wikimedia.org/wiki/File:Fayum_mummy_portrait_%28120-140_AD%29_-_British_museum%2C_EA74705.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmeaa98331",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "khem"
+  ],
+  "title": "Fayum mummy portrait (c. 130-140) - Harvard Art Museums 1923.60",
+  "artist": "AnonymousUnknown author",
+  "date": "c. 130-140 CE",
+  "source": "https://commons.wikimedia.org/wiki/File:Fayum_mummy_portrait_%28c._130-140%29_-_Harvard_Art_Museums_1923.60.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm53968f5d",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "khem"
+  ],
+  "title": "Egyptian - Mummy Portrait of a Woman from Fayum, Egypt - Walters 324",
+  "artist": "Anonymous (Egypt)Unknown author",
+  "date": "between circa 130 and circa 300 (Roman I",
+  "source": "https://commons.wikimedia.org/wiki/File:Egyptian_-_Mummy_Portrait_of_a_Woman_from_Fayum%2C_Egypt_-_Walters_324.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm173e80f7",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "khem"
+  ],
+  "title": "Fayum Portrait of Woman British Museum",
+  "artist": "Ketone16",
+  "date": "6 July 2007",
+  "source": "https://commons.wikimedia.org/wiki/File:Fayum_Portrait_of_Woman_British_Museum.JPG",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmc83574d7",
+  "sex": "m",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Li Hung-Chang, 1871",
+  "artist": "Messrs. Thomson",
+  "date": "1871date QS:P571,+1871-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Li_Hung-Chang%2C_1871.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm11380a16",
+  "sex": "m",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Weijian He 1871 何维键",
+  "artist": "John Thomson",
+  "date": "1871",
+  "source": "https://commons.wikimedia.org/wiki/File:Weijian_He_1871_%E4%BD%95%E7%BB%B4%E9%94%AE.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm539cdd67",
+  "sex": "m",
+  "tags": [
+   "military"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Chinese Military Officer, in Official Uniform and Summer Straw Hat. China, 1874-75 WDL1905",
+  "artist": "Adolf Nikolay Boyarsky",
+  "date": "between 1874 and 1875date QS:P571,+1874-",
+  "source": "https://commons.wikimedia.org/wiki/File:Chinese_Military_Officer%2C_in_Official_Uniform_and_Summer_Straw_Hat._China%2C_1874-75_WDL1905.png",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmfe6596b9",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Loewentheil LaiAfong13",
+  "artist": "Lai Afong",
+  "date": "1870sdate QS:P,+1870-00-00T00:00:00Z/8",
+  "source": "https://commons.wikimedia.org/wiki/File:Loewentheil_LaiAfong13.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmd09f1235",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Manchu Tartar Lady",
+  "artist": "John Thomson",
+  "date": "between 1871 and 1872date QS:P,+1871-00-",
+  "source": "https://commons.wikimedia.org/wiki/File:Manchu_Tartar_Lady.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm7848e97e",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Manchu or Tatar lady, circa 1868 (Vintage.es) 01",
+  "artist": "Uncredited photographer.",
+  "date": "The 19th century.",
+  "source": "https://commons.wikimedia.org/wiki/File:Manchu_or_Tatar_lady%2C_circa_1868_%28Vintage.es%29_01.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmef4431b9",
+  "sex": "f",
+  "tags": [
+   "young",
+   "noble"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Unknown artist, China - Birthday Portrait of a Young Manchu Lady - 2005.54.3 - Minneapolis Institute of Art",
+  "artist": "anonymous",
+  "date": "between circa 1800 and circa 1850date QS",
+  "source": "https://commons.wikimedia.org/wiki/File:Unknown_artist%2C_China_-_Birthday_Portrait_of_a_Young_Manchu_Lady_-_2005.54.3_-_Minneapolis_Institute_of_Art.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm73f89256",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "dragon"
+  ],
+  "title": "Consort Rong dressed in Manchu Clothes",
+  "artist": "Unidentified painter",
+  "date": "mid 18th centurydate QS:P571,+1750-00-00",
+  "source": "https://commons.wikimedia.org/wiki/File:Consort_Rong_dressed_in_Manchu_Clothes.JPG",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm277bc103",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ivan Nikolayevich Kramskoi - Portrait of Leo Tolstoy, 1873",
+  "artist": "Ivan Kramskoi",
+  "date": "1873date QS:P571,+1873-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Ivan_Nikolayevich_Kramskoi_-_Portrait_of_Leo_Tolstoy%2C_1873.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm4ebb3d07",
+  "sex": "m",
+  "tags": [
+   "old",
+   "noble"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ivan Nikolayevich Kramskoi - Portrait of Count Piotr Valuyev, 1880",
+  "artist": "Ivan Kramskoi",
+  "date": "1880",
+  "source": "https://commons.wikimedia.org/wiki/File:Ivan_Nikolayevich_Kramskoi_-_Portrait_of_Count_Piotr_Valuyev%2C_1880.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm7b500e13",
+  "sex": "m",
+  "tags": [
+   "rough"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ivan Nikolayevich Kramskoi - Portrait of Ivan Ivanovich Shishkin, 1880",
+  "artist": "Ivan Kramskoi",
+  "date": "1880",
+  "source": "https://commons.wikimedia.org/wiki/File:Ivan_Nikolayevich_Kramskoi_-_Portrait_of_Ivan_Ivanovich_Shishkin%2C_1880.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm54306db8",
+  "sex": "m",
+  "tags": [
+   "old",
+   "rough"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Kramskoi Farmer",
+  "artist": "Ivan Kramskoi.",
+  "date": "19th centurydate QS:P,+1850-00-00T00:00:",
+  "source": "https://commons.wikimedia.org/wiki/File:Kramskoi_Farmer.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmefcf32e7",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ilya Repin Portrait of the Surgeon Nikolay Pirogov 1881",
+  "artist": "Ilya Repin",
+  "date": "1881date QS:P571,+1881-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Ilya_Repin_Portrait_of_the_Surgeon_Nikolay_Pirogov_1881.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm3d07d176",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ilja Jefimowitsch Repin - Portrait of Vladimir Stasov",
+  "artist": "Ilya Repin",
+  "date": "1883",
+  "source": "https://commons.wikimedia.org/wiki/File:Ilja_Jefimowitsch_Repin_-_Portrait_of_Vladimir_Stasov.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm48325a30",
+  "sex": "m",
+  "tags": [
+   "mystic",
+   "dark"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ilya Repin - Portrait of G.G. Ge as Mephistopheles",
+  "artist": "Ilya Repin",
+  "date": "Unknown date",
+  "source": "https://commons.wikimedia.org/wiki/File:Ilya_Repin_-_Portrait_of_G.G._Ge_as_Mephistopheles.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmcb09ba9a",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Portrait of the Wive (Kramskoi)",
+  "artist": "Ivan Kramskoi",
+  "date": "1863",
+  "source": "https://commons.wikimedia.org/wiki/File:Portrait_of_the_Wive_%28Kramskoi%29.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm48928e7f",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ilya Repin. The blonde woman (portrait of Tevashova)",
+  "artist": "Ilya Repin",
+  "date": "1898date QS:P571,+1898-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Ilya_Repin._The_blonde_woman_%28portrait_of_Tevashova%29.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmecb2e3d4",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Portrait of Emilia Vasilievna Borisova (by Ilya Efimovich Repin)",
+  "artist": "Ilya Repin",
+  "date": "1881",
+  "source": "https://commons.wikimedia.org/wiki/File:Portrait_of_Emilia_Vasilievna_Borisova_%28by_Ilya_Efimovich_Repin%29.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm38e22485",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Ilya Repin - Portrait of Jelizaveta Zvantseva - Google Art Project",
+  "artist": "Ilya Repin",
+  "date": "1889date QS:P571,+1889-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Ilya_Repin_-_Portrait_of_Jelizaveta_Zvantseva_-_Google_Art_Project.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmf42507fd",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "tsardom"
+  ],
+  "title": "Serov — Portrait of Yevdokia Morozova",
+  "artist": "Valentin Serov",
+  "date": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Serov_%E2%80%94_Portrait_of_Yevdokia_Morozova.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmb3ed1991",
+  "sex": "m",
+  "tags": [
+   "old",
+   "military"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Franz von Lenbach - Generalfeldmarschall Graf von Moltke, 1873",
+  "artist": "Franz von Lenbach",
+  "date": "1873",
+  "source": "https://commons.wikimedia.org/wiki/File:Franz_von_Lenbach_-_Generalfeldmarschall_Graf_von_Moltke%2C_1873.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmd30035d0",
+  "sex": "m",
+  "tags": [
+   "old",
+   "military",
+   "noble"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Franz von Lenbach - Bildnis des Reichskanzlers Otto Fürst von Bismarck (ca.1900)",
+  "artist": "Franz von Lenbach",
+  "date": "circa 1900date QS:P571,+1900-00-00T00:00",
+  "source": "https://commons.wikimedia.org/wiki/File:Franz_von_Lenbach_-_Bildnis_des_Reichskanzlers_Otto_F%C3%BCrst_von_Bismarck_%28ca.1900%29.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm3cd0e9a8",
+  "sex": "m",
+  "tags": [
+   "rough"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Lenbach Portrait of a peasant",
+  "artist": "Franz von Lenbach",
+  "date": "1861date QS:P571,+1861-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Lenbach_Portrait_of_a_peasant.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm674c4e7b",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Lenbach Portrait of professor Syboldt",
+  "artist": "Franz von Lenbach",
+  "date": "second half of 19th centurydate QS:P571,",
+  "source": "https://commons.wikimedia.org/wiki/File:Lenbach_Portrait_of_professor_Syboldt.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm3772a8d1",
+  "sex": "m",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Franz von Lenbach - Portrait of a Gentleman",
+  "artist": "Franz von Lenbach",
+  "date": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Franz_von_Lenbach_-_Portrait_of_a_Gentleman.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm1b1dd72a",
+  "sex": "m",
+  "tags": [],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Wilhelm Busch, Portrait by Franz von Lenbach",
+  "artist": "Franz von Lenbach",
+  "date": "circa 1877date QS:P571,+1877-00-00T00:00",
+  "source": "https://commons.wikimedia.org/wiki/File:Wilhelm_Busch%2C_Portrait_by_Franz_von_Lenbach.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm64f38401",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Wilhelm Leibl - Portrait of the Chemist J Jais",
+  "artist": "Wilhelm Leibl",
+  "date": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Wilhelm_Leibl_-_Portrait_of_the_Chemist_J_Jais.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm5b1d1017",
+  "sex": "m",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Wilhelm Leibl - Max Freiherr von Perfall - 8090 - Bavarian State Painting Collections",
+  "artist": "Wilhelm Leibl",
+  "date": "between 1877 and 1878date QS:P,+1877-00-",
+  "source": "https://commons.wikimedia.org/wiki/File:Wilhelm_Leibl_-_Max_Freiherr_von_Perfall_-_8090_-_Bavarian_State_Painting_Collections.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm420610c6",
+  "sex": "f",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Franz von Lenbach - Portrait of a Lady",
+  "artist": "Franz von Lenbach",
+  "date": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Franz_von_Lenbach_-_Portrait_of_a_Lady.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm5bed2d9e",
+  "sex": "f",
+  "tags": [],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Franz Seraph von Lenbach - Portrait of a Woman - 1899-H - Museum of Fine Arts Ghent (MSK)",
+  "artist": "Franz von Lenbach",
+  "date": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Franz_Seraph_von_Lenbach_-_Portrait_of_a_Woman_-_1899-H_-_Museum_of_Fine_Arts_Ghent_%28MSK%29.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm7fb8c24f",
+  "sex": "f",
+  "tags": [
+   "young"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Wilhelm Leibl - Bildnis Lina Kirchdorffer (1871)",
+  "artist": "Wilhelm Leibl",
+  "date": "1871date QS:P571,+1871-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Wilhelm_Leibl_-_Bildnis_Lina_Kirchdorffer_%281871%29.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm738a9bb6",
+  "sex": "f",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Wilhelm Leibl - Portrait of an Old Woman, c1860",
+  "artist": "Wilhelm Leibl",
+  "date": "circa 1860date QS:P571,+1860-00-00T00:00",
+  "source": "https://commons.wikimedia.org/wiki/File:Wilhelm_Leibl_-_Portrait_of_an_Old_Woman%2C_c1860.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm11fb3e2f",
+  "sex": "f",
+  "tags": [
+   "young",
+   "rough"
+  ],
+  "nations": [
+   "electorate"
+  ],
+  "title": "Wilhelm Maria Hubertus Leibl - Bauernmädchen mit weißem Kopftuch",
+  "artist": "Wilhelm Leibl",
+  "date": "circa 1876date QS:P571,+1876-00-00T00:00",
+  "source": "https://commons.wikimedia.org/wiki/File:Wilhelm_Maria_Hubertus_Leibl_-_Bauernm%C3%A4dchen_mit_wei%C3%9Fem_Kopftuch.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm247b1a9d-sea",
+  "sex": "f",
+  "tags": [
+   "rough"
+  ],
+  "nations": [
+   "brine"
+  ],
+  "title": "Olga Boznańska 1890 Bretonka",
+  "artist": "Olga Boznańska",
+  "date": "1890date QS:P571,+1890-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Olga_Bozna%C5%84ska_1890_Bretonka.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmc964760f-sea",
+  "sex": "m",
+  "tags": [
+   "old",
+   "rough"
+  ],
+  "nations": [
+   "brine"
+  ],
+  "title": "Franz Seraph von Lenbach - Portrait of a peasant in a hat – Fisherman - M.Ob.461 - National Museum in Warsaw",
+  "artist": "Franz von Lenbach",
+  "date": "1861",
+  "source": "https://commons.wikimedia.org/wiki/File:Franz_Seraph_von_Lenbach_-_Portrait_of_a_peasant_in_a_hat_%E2%80%93_Fisherman_-_M.Ob.461_-_National_Museum_in_Warsaw.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm97e3ea9a",
+  "sex": "m",
+  "tags": [
+   "noble"
+  ],
+  "nations": [
+   "sidereal"
+  ],
+  "title": "Robert Howlett - Isambard Kingdom Brunel and the launching chains of the Great Eastern - Google Art Project",
+  "artist": "Robert Howlett (1830 - 1858) – photographer Details on Google Art Project",
+  "date": "(1857 (made) - 1857)",
+  "source": "https://commons.wikimedia.org/wiki/File:Robert_Howlett_-_Isambard_Kingdom_Brunel_and_the_launching_chains_of_the_Great_Eastern_-_Google_Art_Project.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wmda891966",
+  "sex": "m",
+  "tags": [
+   "old"
+  ],
+  "nations": [
+   "sidereal"
+  ],
+  "title": "Joseph Locke Engineer",
+  "artist": "Unknown authorUnknown author",
+  "date": "circa 1855date QS:P,+1855-00-00T00:00:00",
+  "source": "https://commons.wikimedia.org/wiki/File:Joseph_Locke_Engineer.jpg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm1545c9d7",
+  "sex": "f",
+  "tags": [
+   "mystic"
+  ],
+  "nations": [
+   "wisdom"
+  ],
+  "title": "Fernand Khnopff Étude de femme",
+  "artist": "Fernand Khnopff",
+  "date": "",
+  "source": "https://commons.wikimedia.org/wiki/File:Fernand_Khnopff_%C3%89tude_de_femme.jpeg",
+  "license": "Public domain"
+ },
+ {
+  "id": "wm4457f08e",
+  "sex": "f",
+  "tags": [
+   "mystic",
+   "noble"
+  ],
+  "nations": [
+   "wisdom"
+  ],
+  "title": "Fernand Khnopff - Portret van Marguerite - Portrait de Marguerite - Erfgoedfonds Koning Boudewijnstichting - Fonds du Patrimoine Fondation Roi Baudouin",
+  "artist": "Fernand Khnopff",
+  "date": "1887date QS:P571,+1887-00-00T00:00:00Z/9",
+  "source": "https://commons.wikimedia.org/wiki/File:Fernand_Khnopff_-_Portret_van_Marguerite_-_Portrait_de_Marguerite_-_Erfgoedfonds_Koning_Boudewijnstichting_-_Fonds_du_Patrimoine_Fondation_Roi_Baudouin.jpg",
+  "license": "Public domain"
  }
 ]

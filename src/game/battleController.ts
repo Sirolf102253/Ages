@@ -179,6 +179,8 @@ class BattleSession {
    */
   private async aiSideTurn(active: 0 | 1, person: boolean) {
     const b = this.b;
+    // Auto switched on in the middle of the player's own action: let it finish first.
+    while (this.acting) await new Promise((r) => setTimeout(r, 40));
     const key = `${b.round}:${active}`;
     const fast = person;
     if (this.aiTurn !== key) {

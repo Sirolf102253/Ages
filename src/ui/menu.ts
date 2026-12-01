@@ -20,6 +20,7 @@ import { FACTION_TRAITS } from '../core/data/factions';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 import { KEY_ACTIONS, clashes, keyFor, keyLabel, resetKeys, setKey } from './keymap';
 import { COLOR_NAMES, HOUSE_COLORS, colorAllowed } from '../core/colors';
+import { LUMINARY_NAMES, sexOfName } from '../core/data/luminaryNames';
 import { BATTLE_PACES, BattleView, setBattlePace } from '../render/battleView';
 
 export interface MenuHooks {
@@ -181,6 +182,8 @@ export function newGameScreen(hooks: MenuHooks) {
   };
   const body = h('div', { class: 'setup' });
   let m: ModalHandle | null = null;
+  /** Has the player named their Luminary (rather than taking the nation's default)? */
+  let named = false;
   /** The banner a nation flies: its own colour if it has one, else the one chosen (if allowed). */
   const bannerFor = (r: RaceId) => {
     const own = HOUSE_COLORS[r];
@@ -194,17 +197,28 @@ export function newGameScreen(hooks: MenuHooks) {
     clear(body);
     const left = h('div', { class: 'col', style: { gap: '12px' } });
     const inp = h('input', { type: 'text', value: cfg.hero.name, maxlength: '28', disabled: !!cfg.hero.recordId }) as HTMLInputElement;
-    inp.addEventListener('input', () => (cfg.hero.name = cfg.name = inp.value));
+    inp.addEventListener('input', () => {
+      cfg.hero.name = cfg.name = inp.value;
+      named = true;
+    });
     left.appendChild(h('div', { class: 'field' }, h('label', null, 'Your Luminary'),
       h('div', { class: 'hero-pick' }, heroPortrait(cfg.hero, 72),
         h('div', { class: 'col', style: { flex: '1', gap: '5px' } }, inp,
           h('span', { class: 'muted', style: { fontSize: '12px' } }, cfg.hero.recordId ? `${heroSummary(cfg.hero)} \u00b7 from the Hall of Heroes` : `${heroSummary(cfg.hero)} \u00b7 a stranger to the Hall`),
           h('div', { class: 'row', style: { gap: '6px' } },
-            h('button', { class: 'btn small', onclick: () => heroCreator({ race: cfg.race, hero: cfg.hero.recordId ? undefined : cfg.hero, onDone: (hr) => { cfg.hero = hr; cfg.name = hr.name; render(); } }) }, 'Design a hero\u2026'),
-            h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (rec) => { cfg.hero = structuredClone(rec.hero); cfg.name = rec.hero.name; render(); } }) }, 'From the Hall\u2026'))))));
+            h('button', { class: 'btn small', onclick: () => heroCreator({ race: cfg.race, hero: cfg.hero.recordId ? undefined : cfg.hero, onDone: (hr) => { cfg.hero = hr; cfg.name = hr.name; named = true; render(); } }) }, 'Design a hero\u2026'),
+            h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (rec) => { cfg.hero = structuredClone(rec.hero); cfg.name = rec.hero.name; named = true; render(); } }) }, 'From the Hall\u2026'))))));
     const cards = h('div', { class: 'racecards' });
     for (const r of RACE_IDS) {
-      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', bannerFor(r), r) }), h('div', null, RACES[r].short)));
+      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => {
+        cfg.race = r;
+        if (!cfg.hero.recordId) {
+          // Until a name is typed, the Luminary is one of the nation's own (and looks it).
+          if (!named) cfg.name = LUMINARY_NAMES[r][sexOfName(cfg.hero.name) ?? 'f'][0];
+          cfg.hero = defaultHero(named ? cfg.hero.name : cfg.name, r);
+        }
+        render();
+      } }, h('img', { src: portrait('ascendant', bannerFor(r), r) }), h('div', null, RACES[r].short)));
     }
     left.appendChild(h('div', { class: 'field' }, h('label', null, 'Faction'), cards));
     const race = RACES[cfg.race];
@@ -270,13 +284,21 @@ export function newGameScreen(hooks: MenuHooks) {
     };
     const others = RACE_IDS.filter((x) => x !== cfg.race);
     const pool = [...others].sort(() => rng() - 0.5);
-    const names = [...AI_NAMES].sort(() => rng() - 0.5);
+    // Each rival is a Luminary of their own nation, lady or gentleman.
+    const taken = new Set([cfg.hero.name.trim()]);
+    const rivalName = (race: RaceId) => {
+      const set = LUMINARY_NAMES[race];
+      const all = rng() < 0.5 ? [...set.f, ...set.m] : [...set.m, ...set.f];
+      const n = all.find((x) => !taken.has(x)) ?? AI_NAMES.find((x) => !taken.has(x)) ?? RACES[race].name;
+      taken.add(n);
+      return n;
+    };
     const mine = bannerFor(cfg.race);
     // Rivals settle their own colours in the game (the house nations keep theirs).
     const colors = PLAYER_COLORS.filter((c) => c !== mine);
     const name = cfg.hero.name.trim() || 'The Luminary';
     const players: NewGameOptions['players'] = [{ name, race: cfg.race, isAI: false, color: mine, threads: cfg.threads as Partial<Record<Thread, number>>, hero: { ...cfg.hero, name } }];
-    for (let i = 0; i < cfg.rivals; i++) players.push({ name: names[i], race: pool[i % pool.length], isAI: i + 1 >= Math.min(cfg.people, cfg.rivals + 1), color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
+    for (let i = 0; i < cfg.rivals; i++) players.push({ name: rivalName(pool[i % pool.length]), race: pool[i % pool.length], isAI: i + 1 >= Math.min(cfg.people, cfg.rivals + 1), color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
     const size = MAP_SIZES[cfg.size];
     m?.close();
     const forms = Object.keys(LANDFORMS) as Landform[];

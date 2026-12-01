@@ -8,7 +8,7 @@ import { itemIcon, itemIconHtml } from './itemArt';
 import { ACTIVE_INFO } from '../core/data/abilities';
 import { ABILITY_INFO, unitDef } from '../core/data/units';
 import { PORTRAITS } from '../core/data/portraitList';
-import type { RaceId } from '../core/data/races';
+import { RACES, type RaceId } from '../core/data/races';
 import {
   aiDevelopHero, equipItem, heroStats, learnSkill, newHero, raiseAttr, skillProblem, unequipItem, xpToNext, type HeroData,
 } from '../core/heroes';
@@ -113,7 +113,7 @@ export function heroCreator(opts: CreatorOptions): void {
   const base = opts.hero;
   const cfg = {
     name: base?.name ?? '',
-    portrait: base?.portrait ?? PORTRAITS[0]?.id ?? '',
+    portrait: base?.portrait ?? (PORTRAITS.find((p) => !p.hidden && p.nations.includes(opts.race)) ?? PORTRAITS[0])?.id ?? '',
     cls: (base?.cls ?? 'officer') as HeroClassId,
     origin: (base?.origin ?? 'aristocrat') as OriginId,
     spent: { str: 0, dex: 0, int: 0, cha: 0 } as Record<Attr, number>,
@@ -137,11 +137,19 @@ export function heroCreator(opts: CreatorOptions): void {
     left.append(heroPortrait({ portrait: cfg.portrait, name: cfg.name }, 200, 'big'), h('div', { class: 'field' }, h('label', null, 'Name'), nameInp));
     const filt = h('div', { class: 'seg' }, (['all', 'f', 'm'] as const).map((sx) => h('button', { class: `btn small ${cfg.sex === sx ? 'active' : ''}`, onclick: () => { cfg.sex = sx; render(); } }, sx === 'all' ? 'All' : sx === 'f' ? 'Women' : 'Men')));
     const grid = h('div', { class: 'portrait-grid scroll' });
-    for (const p of PORTRAITS) {
-      if (cfg.sex !== 'all' && p.sex !== cfg.sex) continue;
-      const img = h('img', { src: portraitUrl(p.id), class: cfg.portrait === p.id ? 'sel' : '', loading: 'lazy', onclick: () => { cfg.portrait = p.id; render(); } });
-      grid.appendChild(img);
+    // The nation's own faces first, then everyone else's.
+    const shown = PORTRAITS.filter((p) => !p.hidden && (cfg.sex === 'all' || p.sex === cfg.sex));
+    const own = shown.filter((p) => p.nations.includes(opts.race));
+    const rest = shown.filter((p) => !p.nations.includes(opts.race));
+    const add = (list: typeof PORTRAITS) => {
+      for (const p of list) grid.appendChild(h('img', { src: portraitUrl(p.id), class: cfg.portrait === p.id ? 'sel' : '', loading: 'lazy', onclick: () => { cfg.portrait = p.id; render(); } }));
+    };
+    if (own.length) {
+      grid.appendChild(h('div', { class: 'portrait-sect' }, `Of ${RACES[opts.race].name}`));
+      add(own);
+      grid.appendChild(h('div', { class: 'portrait-sect' }, 'From elsewhere'));
     }
+    add(rest);
     left.append(h('div', { class: 'field' }, h('label', null, 'Likeness'), filt), grid);
 
     // Origin and calling.

@@ -5,7 +5,8 @@
  */
 import type { HeroClassId } from './data/heroes';
 import type { RaceId } from './data/races';
-import { PORTRAITS } from './data/portraitList';
+import { PORTRAITS, type PortraitInfo } from './data/portraitList';
+import { sexOfName } from './data/luminaryNames';
 import { newHero, randomHero, type HeroData } from './heroes';
 import { pick, type RngState } from './rng';
 import { unitDef } from './data/units';
@@ -28,7 +29,7 @@ export const FACTION_CLASSES: Record<RaceId, HeroClassId[]> = {
   dragon: ['officer', 'occultist', 'duellist', 'engineer', 'chaplain'],
 };
 
-/** Portrait tags that suit a faction's Luminary. */
+/** Portrait tags that suit a faction's Luminary (when it has too few faces of its own). */
 const FACTION_LOOK: Record<RaceId, string[]> = {
   albion: ['noble', 'military', ''],
   electorate: ['military', 'noble', ''],
@@ -56,11 +57,21 @@ export const COMPANION_HEROES: Record<string, { cls: HeroClassId; portrait: stri
   comp_adventurer: { cls: 'officer', portrait: 'aic72951', level: 3 },
 };
 
-function portraitsFor(race: RaceId | undefined) {
-  if (!race) return PORTRAITS;
+/**
+ * Faces for a nation's heroes: its own people first (Fayum portraits for
+ * Khem, Qing photographs for the Dragon Throne, Kramskoi and Repin for the
+ * Tsardom…), by sex when the name says. Only a nation with too few faces of
+ * its own borrows by look.
+ */
+export function portraitsFor(race: RaceId | undefined, sex: 'm' | 'f' | null = null): PortraitInfo[] {
+  const open = PORTRAITS.filter((p) => !p.hidden && (!sex || p.sex === sex));
+  if (!race) return open;
+  const own = open.filter((p) => p.nations.includes(race));
+  if (own.length >= 2) return own;
   const looks = FACTION_LOOK[race];
-  const fit = PORTRAITS.filter((p) => looks.some((t) => (t ? p.tags.includes(t) : p.tags.length === 0)));
-  return fit.length ? fit : PORTRAITS;
+  const fit = open.filter((p) => !own.includes(p) && looks.some((t) => (t ? p.tags.includes(t) : p.tags.length === 0)));
+  const pool = [...own, ...fit];
+  return pool.length ? pool : open;
 }
 
 /** A character for a hero unit of this kind that lacks one. */
@@ -73,7 +84,8 @@ export function heroForUnit(state: GameState, defId: string, owner: number, name
   }
   const p = state.players[owner];
   const cls = p ? pick(state.rng, FACTION_CLASSES[p.race]) : undefined;
-  const h = randomHero(state.rng, portraitsFor(p?.race), name ?? p?.name, cls, 1);
+  const who = name ?? p?.name;
+  const h = randomHero(state.rng, portraitsFor(p?.race, who ? sexOfName(who) : null), who, cls, 1);
   if (p) h.name = name ?? p.name;
   return h;
 }
@@ -81,16 +93,16 @@ export function heroForUnit(state: GameState, defId: string, owner: number, name
 /** A starter hero for the new-game screen when the player hasn't designed one. */
 export function defaultHero(name: string, race: RaceId): HeroData {
   const cls = FACTION_CLASSES[race][0];
-  // A lady's portrait for a lady.
-  const sex = /^(lady|mrs|miss|madame|mme|countess|baroness|princess|duchess|grand duchess|dame|frau|fr\u00e4ulein)\b/i.test(name.trim()) ? 'f' : 'm';
-  const pool = portraitsFor(race);
-  const portrait = (pool.find((p) => p.sex === sex) ?? PORTRAITS.find((p) => p.sex === sex) ?? pool[0])?.id ?? '';
+  // A lady's portrait for a lady, of her own people.
+  const sex = sexOfName(name) ?? 'm';
+  const pool = portraitsFor(race, sex);
+  const portrait = (pool[0] ?? portraitsFor(race)[0] ?? PORTRAITS[0])?.id ?? '';
   return newHero(name, portrait, cls, { str: 2, dex: 2, int: 2, cha: 2 });
 }
 
 /** The ruler of a rival empire in Empire mode, who leads its armies in person. */
 export function rivalHero(rng: RngState, race: RaceId, name: string, level = 1): HeroData {
-  const h = randomHero(rng, portraitsFor(race), name, pick(rng, FACTION_CLASSES[race]), level);
+  const h = randomHero(rng, portraitsFor(race, sexOfName(name)), name, pick(rng, FACTION_CLASSES[race]), level);
   h.name = name;
   return h;
 }
