@@ -108,7 +108,7 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Suppressed, Shaken, Inspired, Entangled) and activated abilities with
   cooldowns (Volley Fire, Aimed Shot, Suppressing Fire, Barrage, Bayonet
   Charge, Overrun, Rally, Dreadful Visage, Web, Breath of Fire), hero auras.
-- **Nine factions**, each with a home world, architecture, unit roster,
+- **Twelve factions**, four in each world, each with a home world, architecture, unit roster,
   **three faction traits** (Albion's Thin Red Line, the Electorate's Krupp
   steel and Kriegsschule, the Tsardom's General Winter, Khem's Reassembly,
   Undermere's City of Lamps…) and an AI temperament of its own:
@@ -117,8 +117,16 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Wisdom**, the **Brine Court of Ys** (the drowned, come home with the tide:
   harpooners, sirens, coral giants, kelpies and the kraken), the **Stolen City
   of Undermere** (a port taken from Albion's coast in 1862 and set down on the
-  Lightless Sea, where devils keep the accounts) and the **Sidereal Company**
-  (a chartered company running railways between the stars) — plus monsters
+  Lightless Sea, where devils keep the accounts), the **Sidereal Company**
+  (a chartered company running railways between the stars), the **Republic of
+  Lights** (the Third Republic electrified: Zouaves, Chasseurs Alpins,
+  Cuirassiers, Spiritist Mediums, balloonists, the 75 and *La Dame de Fer*, a
+  walking lattice tower), the **Morlocks of the Deep Engine** (pale,
+  light-blind engine-tenders from below the mines, with ghoul-hounds,
+  furnace-priests, a tunnelling dredger and a Walking Engine) and the
+  **Vanguard of Mars** (the cylinders fell short, into the Aether:
+  handling-machines, heat-ray tripods, flying-machines, the Black Smoke and the
+  great fighting-machines) — plus monsters
   (werewolves, tyrant lizards, night-gaunts, an elder wyrm) and summoned
   things.
 - **Navies**: Naval Yards build Ironclad Monitors, Torpedo Boats, Protected

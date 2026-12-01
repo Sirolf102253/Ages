@@ -7,7 +7,9 @@ import { cityYields } from '../src/core/economy';
 import { armyAt, armyMaxMoves, cityAt, citiesOf, createArmy, createUnit, gridOf, unitMaxHp } from '../src/core/state';
 import { TERRAIN } from '../src/core/data/terrain';
 import { makeEngagement } from '../src/core/engagement';
-import { battleGrid, battleOutcome, createBattle, effDefense, getUnit } from '../src/core/combat/battle';
+import { battleGrid, battleOutcome, createBattle, effAttack, effDefense, effRangedAttack, getUnit } from '../src/core/combat/battle';
+import { cityUnrest } from '../src/core/economy';
+import { unitTerrainCost } from '../src/core/movement';
 import { beginPlayerTurn } from '../src/core/turn';
 import type { GameState } from '../src/core/types';
 
@@ -109,5 +111,65 @@ describe('faction traits', () => {
     const k = createArmy(s, 0, 2, t, [createUnit(s, 'khem_mummies', 0).id]);
     const o = createArmy(s, 1, 2, t, [createUnit(s, 'khem_mummies', 1).id]);
     expect(armyMaxMoves(s, k)).toBe(armyMaxMoves(s, o) + 3);
+  });
+
+  it('the Republic: liberty quiets its cities, its lights earn and see further, and its charges go in harder', () => {
+    const s = testGame(4, ['albion', 'electorate', 'tsardom', 'khem']);
+    const city = citiesOf(s, 2)[0];
+    const base = cityYields(s, city);
+    s.players[2].race = 'republic';
+    expect(cityYields(s, city).gold).toBeCloseTo(base.gold * 1.1, 5);
+    expect(cityUnrest(s, city).parts).toContainEqual(['Liberty, Equality, Fraternity', -10]);
+    const [a, d] = pair(s);
+    s.players[0].race = 'republic';
+    const att = createArmy(s, 0, 0, a, [createUnit(s, 'republic_cuirassiers', 0).id]);
+    createArmy(s, 1, 0, d, [createUnit(s, 'electorate_grenadiers', 1).id]);
+    const b = createBattle(s, makeEngagement(s, att, 0, d));
+    const cav = getUnit(b, att.units[0])!;
+    expect(effAttack(b, cav, true)).toBe(effAttack(b, cav) + 3);
+  });
+
+  it('the Morlocks: tunnellers in the hills, stronger in the dark, dazzled in daylight, and the Engines turn', () => {
+    const s = testGame(4, ['morlock', 'albion', 'tsardom', 'khem']);
+    expect(unitTerrainCost(UNITS.morlock_tenders, TERRAIN.mountain)).toBe(3);
+    expect(unitTerrainCost(UNITS.albion_fusiliers, TERRAIN.mountain)).toBe(TERRAIN.mountain.move);
+    const city = citiesOf(s, 2)[0];
+    const base = cityYields(s, city);
+    s.players[2].race = 'morlock';
+    expect(cityYields(s, city).prod).toBeGreaterThan(base.prod + 1.5);
+    for (const plane of [1, 0] as const) {
+      const [a, d] = pair(s, plane);
+      const att = createArmy(s, 0, plane, a, [createUnit(s, 'morlock_tenders', 0).id]);
+      createArmy(s, 1, plane, d, [createUnit(s, 'albion_fusiliers', 1).id]);
+      const b = createBattle(s, makeEngagement(s, att, plane, d));
+      const u = getUnit(b, att.units[0])!;
+      expect(effAttack(b, u) - u.attack).toBe(plane === 1 ? 1 : -1);
+    }
+  });
+
+  it('the Martians: the red weed grows, the heat-ray burns deeper, and their minds outthink ours', () => {
+    const s = testGame(4, ['mars', 'albion', 'tsardom', 'khem']);
+    const city = citiesOf(s, 2)[0];
+    city.pop = 2;
+    const base = cityYields(s, city);
+    s.players[2].race = 'mars';
+    const y = cityYields(s, city);
+    expect(y.lore).toBeCloseTo(base.lore * 1.2, 5);
+    if (base.growth > 0) expect(y.growth).toBeGreaterThan(base.growth);
+    const terr = s.planes[2].terrain;
+    const free = terr.map((_t, i) => i).filter((i) => TERRAIN[terr[i]].settle && !armyAt(s, 2, i) && !cityAt(s, 2, i));
+    const g = gridOf(s);
+    const a = free.find((t) => g.neighbors(t).some((n) => free.includes(n)))!;
+    const d = g.neighbors(a).find((n) => free.includes(n))!;
+    const att = createArmy(s, 0, 2, a, [createUnit(s, 'mars_tripod', 0).id]);
+    createArmy(s, 1, 2, d, [createUnit(s, 'albion_fusiliers', 1).id]);
+    const b = createBattle(s, makeEngagement(s, att, 2, d));
+    const t = getUnit(b, att.units[0])!;
+    const foe = b.units.find((u) => u.side === 1)!;
+    expect(t.ranged!.damage).toBe(UNITS.mars_tripod.ranged!.damage + 1);
+    s.players[0].race = 'albion';
+    const b2 = createBattle(s, makeEngagement(s, att, 2, d));
+    const t2 = getUnit(b2, att.units[0])!;
+    expect(effRangedAttack(b, t, foe)).toBe(effRangedAttack(b2, t2, b2.units.find((u) => u.side === 1)!) + 1);
   });
 });

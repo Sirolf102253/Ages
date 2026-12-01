@@ -395,6 +395,8 @@ export function createBattle(state: GameState, e: Engagement, humanControlled: n
   for (const uid of defUnits) b.units.push(toBUnit(state, uid, 1));
   // Terror of the Deep: the Brine Court's ships.
   for (const u of b.units) if (has(u, 'naval') && !has(u, 'fear') && factionHas(b.sides[u.side].race, 'deep_terror')) u.abilities.push('fear');
+  // The Heat-Ray: Martian fire weapons burn deeper.
+  for (const u of b.units) if (u.ranged?.kind === 'fire' && factionHas(b.sides[u.side].race, 'heat_ray')) u.ranged = { ...u.ranged, damage: u.ranged.damage + 1 };
   deploy(b, 0);
   deploy(b, 1);
   // Esprit de corps: troops near such a hero go in Inspired.
@@ -439,6 +441,11 @@ export function adjacentEnemies(b: Battle, u: BUnit, pos = u.pos): BUnit[] {
 
 /** Planar battlefield conditions. */
 function planePenalty(b: Battle, u: BUnit): { attack: number; defense: number; range: number } {
+  // Light-Blind: the Morlocks are at home in the dark and dazzled under the sky.
+  if (factionHas(b.sides[u.side].race, 'light_blind') && unitDef(u.def).race === 'morlock') {
+    if (b.plane === EMBERDEEP) return { attack: 1, defense: 1, range: 0 };
+    if (b.plane === 0) return { attack: -1, defense: 0, range: 0 };
+  }
   if (b.plane === EMBERDEEP && !has(u, 'darksight') && !u.status.lit && !lanternNear(b, u) && !factionHas(b.sides[u.side].race, 'lamplight')) return { attack: -1, defense: 0, range: -1 };
   if (b.plane === SKEIN && !has(u, 'astral') && !has(u, 'flying')) return { attack: 0, defense: -1, range: 0 };
   return { attack: 0, defense: 0, range: 0 };
@@ -487,6 +494,7 @@ export function effRangedAttack(b: Battle, a: BUnit, d: BUnit, from = a.pos): nu
   const ad = unitDef(a.def);
   if (isElectoralMachine(ad)) atk += 1;
   if (a.ranged.kind === 'vril' && factionHas(b.sides[a.side].race, 'vril_mastery')) atk += 1;
+  if (a.ranged.kind === 'fire' && factionHas(b.sides[a.side].race, 'heat_ray')) atk += 1;
   if (bgrid.distance(from, d.pos) > Math.ceil(effRange(b, a) / 2) && !has(a, 'marksman')) atk -= 2;
   if (has(d, 'elusive')) atk -= 3;
   // Weather and smoke at sea.
@@ -497,7 +505,7 @@ export function effRangedAttack(b: Battle, a: BUnit, d: BUnit, from = a.pos): nu
 
 export function effAttack(b: Battle, u: BUnit, charging = false): number {
   let a = u.attack + u.buffs.attack + planePenalty(b, u).attack + leaderBonus(b, u) + statusMods(u.status).attack;
-  if (charging && has(u, 'charge')) a += 2;
+  if (charging && has(u, 'charge')) a += 2 + (factionHas(b.sides[u.side].race, 'elan') ? 1 : 0);
   for (const e of adjacentEnemies(b, u)) if (has(e, 'fear')) {
     a -= 1;
     break;
@@ -546,7 +554,7 @@ function tileCost(b: Battle, u: BUnit, pos: number): number | null {
   if (t.kind === 'water') return null;
   if (t.kind === 'block') return null;
   if (t.kind === 'hazard') return has(u, 'fireImmune') ? 1 : null;
-  if (t.kind === 'rough') return has(u, 'forester') || has(u, 'mountaineer') ? 1 : 2;
+  if (t.kind === 'rough') return has(u, 'forester') || has(u, 'mountaineer') || (unitDef(u.def).race === 'morlock' && factionHas('morlock', 'tunnellers')) ? 1 : 2;
   return 1;
 }
 

@@ -68,6 +68,9 @@ export const PAPERS: Record<RaceId, string> = {
   brine: 'The Tidings of Ys',
   undermere: 'The Undermere Gazette',
   sidereal: 'The Company Circular',
+  republic: 'Le Petit Journal',
+  morlock: 'The Shift Bulletin',
+  mars: 'The Martian Communiqué',
 };
 
 const D = (d: DispatchDef) => d;

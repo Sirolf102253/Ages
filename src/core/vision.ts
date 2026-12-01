@@ -23,7 +23,7 @@ export function armyVisionRadius(state: GameState, armyId: number): number {
     if (h) extra = Math.max(extra, heroStats(h).vision);
   }
   if (factionHas(state.players[a.owner]?.race, 'dreams_of_rlyeh')) r += 2;
-  if (factionHas(state.players[a.owner]?.race, 'lamplight')) r += 1;
+  if (factionHas(state.players[a.owner]?.race, 'lamplight') || factionHas(state.players[a.owner]?.race, 'ville_lumiere')) r += 1;
   return r + extra;
 }
 

@@ -22,6 +22,9 @@ export const FACTION_CLASSES: Record<RaceId, HeroClassId[]> = {
   brine: ['duellist', 'spiritualist', 'occultist', 'hunter'],
   undermere: ['duellist', 'alienist', 'anarchist', 'engineer', 'spiritualist'],
   sidereal: ['aeronaut', 'engineer', 'officer'],
+  republic: ['officer', 'spiritualist', 'duellist', 'engineer', 'anarchist'],
+  morlock: ['engineer', 'alienist', 'anarchist'],
+  mars: ['alienist', 'spiritualist', 'occultist'],
 };
 
 /** Portrait tags that suit a faction's Luminary. */
@@ -35,6 +38,9 @@ const FACTION_LOOK: Record<RaceId, string[]> = {
   brine: ['dark', 'mystic', 'old'],
   undermere: ['', 'rough', 'noble'],
   sidereal: ['noble', 'military', ''],
+  republic: ['noble', 'military', 'young'],
+  morlock: ['rough', 'dark', 'old'],
+  mars: ['mystic', 'dark', 'old'],
 };
 
 /** The Companions, with the class and likeness that fit each. */

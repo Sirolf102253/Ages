@@ -32,6 +32,13 @@ describe('AI soak', () => {
     }, 120000);
   }
 
+  it('the last three nations hold together (the Republic, the Morlocks, the Martians)', () => {
+    const { s, stats, firstErr } = play(606, 90, ['republic', 'morlock', 'mars', 'electorate']);
+    console.log(`seed 606: turn ${s.turn}, winner ${s.winner}\n${stats.join('\n')}`);
+    expect(firstErr).toEqual([]);
+    for (const p of s.players.slice(0, 3)) expect(citiesOf(s, p.id).length + (p.alive ? 0 : 1)).toBeGreaterThan(0);
+  }, 240000);
+
   it('the sea-going nations hold together too (the Brine Court, Undermere, the Sidereal Company)', () => {
     const { s, stats, firstErr } = play(404, 90, ['brine', 'undermere', 'sidereal', 'agartha']);
     console.log(`seed 404: turn ${s.turn}, winner ${s.winner}\n${stats.join('\n')}`);

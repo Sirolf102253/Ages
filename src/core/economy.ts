@@ -66,6 +66,7 @@ export function cityUnrest(state: GameState, city: City): { value: number; parts
   const b = sumEffect(city, 'unrest');
   if (b) parts.push(['Buildings', b]);
   if (city.isCapital) parts.push(['Capital', -10]);
+  if (factionHas(p.race, 'liberte')) parts.push(['Liberty, Equality, Fraternity', -10]);
   for (const m of city.moods ?? []) if (m.until > state.turn && m.v) parts.push([m.why, m.v]);
   if (p.ascendantId != null) {
     const asc = state.units[p.ascendantId];
@@ -100,22 +101,22 @@ export function cityYields(state: GameState, city: City): CityYields {
 
   const baseProd = 2 + city.pop * 0.8 + tprod + sumEffect(city, 'prod');
   const ownerRace = city.owner === NEUTRAL ? undefined : state.players[city.owner]?.race;
-  const prod = baseProd * (1 + (sumEffect(city, 'prodPct') + heroCityProd(state, city) + (factionHas(ownerRace, 'foundries') ? 15 : 0)) / 100) * (1 - u * 0.6);
+  const prod = (baseProd + (factionHas(ownerRace, 'engines_turn') ? 2 : 0)) * (1 + (sumEffect(city, 'prodPct') + heroCityProd(state, city) + (factionHas(ownerRace, 'foundries') ? 15 : 0)) / 100) * (1 - u * 0.6);
 
   const taxRate = city.owner === NEUTRAL ? 1 : TAX_RATES[state.players[city.owner].taxRate].gold;
   const palace = city.isCapital ? 3 : 0;
   // Coastal trade for the sea-going nations.
   const tithe = city.coastal ? (factionHas(ownerRace, 'sea_tithe') ? 3 : 0) + (factionHas(ownerRace, 'two_worlds_port') ? 2 : 0) : 0;
-  const goldPct = (factionHas(ownerRace, 'lombard_street') ? 15 : 0) + (factionHas(ownerRace, 'dividends') ? 10 : 0);
+  const goldPct = (factionHas(ownerRace, 'lombard_street') ? 15 : 0) + (factionHas(ownerRace, 'dividends') ? 10 : 0) + (factionHas(ownerRace, 'ville_lumiere') ? 10 : 0);
   const gold = (city.pop * taxRate + tgold + palace + tithe + sumEffect(city, 'gold')) * (1 + (sumEffect(city, 'goldPct') + goldPct) / 100) * (1 - u * 0.5);
   const mana = sumEffect(city, 'mana') + tmana * 0.5;
-  const lore = 1 + sumEffect(city, 'lore') + (city.isCapital ? 2 : 0);
+  const lore = (1 + sumEffect(city, 'lore') + (city.isCapital ? 2 : 0)) * (factionHas(ownerRace, 'elder_brain') ? 1.2 : 1);
 
   let growth = 0;
   if (city.pop < maxPop) {
     const home = race.plane === city.plane ? 1.25 : 1;
     const fill = 1 - city.pop / maxPop;
-    growth = race.growth * home * (1 + sumEffect(city, 'growthPct') / 100) * (1 - u) * Math.min(1, fill * 2.5);
+    growth = race.growth * home * (1 + (sumEffect(city, 'growthPct') + (factionHas(ownerRace, 'red_weed') ? 25 : 0)) / 100) * (1 - u) * Math.min(1, fill * 2.5);
   } else if (city.pop > maxPop + 0.05) {
     growth = -0.1;
   }

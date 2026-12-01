@@ -10,6 +10,7 @@ import { TERRAIN } from './data/terrain';
 import { canCarry, hasAbility, isCargo, unitDef, type UnitDef } from './data/units';
 import { armyDefs, armyMoves, armyMaxMoves, atWar, gridOf, siteAt } from './state';
 import type { Army, GameState } from './types';
+import { factionHas } from './data/factions';
 import { MAX_STACK } from './types';
 
 export function unitTerrainCost(def: UnitDef, t: TerrainDef): number | null {
@@ -19,7 +20,7 @@ export function unitTerrainCost(def: UnitDef, t: TerrainDef): number | null {
   if (t.move == null) return null;
   let c = t.move;
   if (t.kind === 'wood' && hasAbility(def, 'forester')) c = 2;
-  if (t.kind === 'peak' && hasAbility(def, 'mountaineer')) c = Math.min(c, t.id === 'hills' ? 2 : 3);
+  if (t.kind === 'peak' && (hasAbility(def, 'mountaineer') || (def.race === 'morlock' && factionHas('morlock', 'tunnellers')))) c = Math.min(c, t.id === 'hills' ? 2 : 3);
   return c;
 }
 

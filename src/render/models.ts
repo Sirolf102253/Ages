@@ -692,6 +692,93 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       if (vehicle('drake')) break;
       quadruped(c, 1.1, 'drake', c.body, c.trim);
       break;
+    case 'tripod': {
+      // A Martian fighting-machine: a hood on three long jointed legs, with the heat-ray on an arm.
+      const shell = mat(spec.body, { metal: 0.75, rough: 0.28 });
+      const dark = mat(spec.trim, { metal: 0.5, rough: 0.5 });
+      const up = new THREE.Vector3(0, 1, 0);
+      const seg = (p: number[], q: number[], r: number, m: THREE.Material) => {
+        const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+        const len = d.length();
+        const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
+        b.add(G.cyl(r, r * 0.85, len, 6), m, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, e.x, e.y, e.z);
+      };
+      const H = 0.6;
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + Math.PI / 2;
+        const hip = [Math.cos(a) * 0.05, H - 0.06, Math.sin(a) * 0.05];
+        const knee = [Math.cos(a) * 0.19, H + 0.07, Math.sin(a) * 0.19];
+        const foot = [Math.cos(a) * 0.3, 0.012, Math.sin(a) * 0.3];
+        seg(hip, knee, 0.013, shell);
+        seg(knee, foot, 0.011, shell);
+        b.add(G.sph(0.02, 6, 4), dark, knee[0], knee[1], knee[2]);
+        b.add(G.cyl(0.026, 0.032, 0.014, 6), dark, foot[0], foot[1], foot[2]);
+      }
+      // The hood, tilted a little forward, with a band in the owner's colour.
+      b.add(G.sph(0.11, 12, 8), shell, 0, H + 0.02, 0, 0.18, 0, 0, 1, 0.58, 1.2);
+      b.add(G.cyl(0.1, 0.07, 0.06, 12), dark, 0, H - 0.04, 0);
+      b.add(G.tor(0.101, 0.009), c.ownerMat, 0, H - 0.015, 0, Math.PI / 2);
+      if (c.glow) b.add(G.sph(0.022, 6, 4), c.glow, 0, H + 0.02, 0.125);
+      // The heat-ray, on a jointed arm.
+      const sh = [0.06, H - 0.05, 0.07];
+      const el = [0.12, H - 0.13, 0.15];
+      const box = [0.14, H - 0.1, 0.22];
+      seg(sh, el, 0.008, dark);
+      seg(el, box, 0.008, dark);
+      b.add(G.box(0.035, 0.035, 0.07), shell, box[0], box[1], box[2] + 0.02);
+      if (c.glow) b.add(G.cyl(0.012, 0.012, 0.012, 6), c.glow, box[0], box[1], box[2] + 0.06, Math.PI / 2);
+      // Handling tentacles hanging beneath.
+      for (const x of [-0.04, 0, 0.04]) {
+        const t0 = [x, H - 0.07, -0.02];
+        const t1 = [x * 1.6, H - 0.2, 0.02];
+        const t2 = [x * 1.2, H - 0.3, 0.06];
+        seg(t0, t1, 0.005, dark);
+        seg(t1, t2, 0.004, dark);
+      }
+      break;
+    }
+    case 'tower': {
+      // An iron lattice tower on four splayed legs, walking, with an aether-mast at the top.
+      const iron = mat(spec.body, { metal: 0.6, rough: 0.45 });
+      const brace = mat(spec.trim, { metal: 0.5, rough: 0.5 });
+      const up = new THREE.Vector3(0, 1, 0);
+      const seg = (p: number[], q: number[], r: number, m: THREE.Material) => {
+        const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+        const len = d.length();
+        const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
+        b.add(G.cyl(r, r, len, 4), m, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, e.x, e.y, e.z);
+      };
+      // Width of the tower at a height: wide splayed feet, a waist at the first platform, a slender spire.
+      const half = (y: number) => (y < 0.22 ? 0.2 - y * 0.45 : y < 0.5 ? 0.1 - (y - 0.22) * 0.18 : Math.max(0.012, 0.05 - (y - 0.5) * 0.11));
+      const levels = [0, 0.08, 0.16, 0.22, 0.32, 0.42, 0.5, 0.62, 0.74, 0.86];
+      const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+      for (let i = 0; i < levels.length - 1; i++) {
+        const y0 = levels[i];
+        const y1 = levels[i + 1];
+        const w0 = half(y0);
+        const w1 = half(y1);
+        for (let k = 0; k < 4; k++) {
+          const [cx, cz] = corners[k];
+          const [nx, nz] = corners[(k + 1) % 4];
+          seg([cx * w0, y0, cz * w0], [cx * w1, y1, cz * w1], i < 3 ? 0.012 : 0.008, iron);
+          // Cross-bracing on each face.
+          seg([cx * w0, y0, cz * w0], [nx * w1, y1, nz * w1], 0.004, brace);
+          seg([nx * w0, y0, nz * w0], [cx * w1, y1, cz * w1], 0.004, brace);
+        }
+      }
+      // The great arches between the legs, and the platforms.
+      for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) b.add(G.tor(0.1, 0.008, Math.PI), brace, Math.sin(r) * 0.12, 0.08, Math.cos(r) * 0.12, 0, r + Math.PI / 2, 0);
+      for (const y of [0.22, 0.5]) b.add(G.box(half(y) * 2.3, 0.018, half(y) * 2.3), iron, 0, y, 0);
+      b.add(G.box(half(0.22) * 2.32, 0.012, half(0.22) * 2.32), c.ownerMat, 0, 0.235, 0);
+      // Feet planted wide, and the mast.
+      for (const [cx, cz] of corners) b.add(G.box(0.05, 0.02, 0.05), brace, cx * 0.2, 0.01, cz * 0.2);
+      b.add(G.cyl(0.004, 0.006, 0.12, 4), iron, 0, 0.92, 0);
+      if (c.glow) {
+        b.add(G.sph(0.022, 6, 4), c.glow, 0, 0.99, 0);
+        b.add(G.tor(0.03, 0.004), c.glow, 0, 0.9, 0, Math.PI / 2);
+      }
+      break;
+    }
     case 'spider': {
       if (vehicle('spider')) break;
       b.add(G.sph(0.09, 7, 5).scale(1, 0.8, 1.3), c.body, 0, 0.12, -0.06);

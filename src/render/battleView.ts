@@ -538,7 +538,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
     const bu = this.b.units.find((x) => x.uid === uid);
     const arch = bu ? unitDef(bu.def).model.arch : null;
     const at = o.root.position.clone().setY(o.root.position.y + 0.3);
-    const machine = !!arch && ['landship', 'airship', 'ship', 'submarine', 'artillery', 'gunteam'].includes(arch);
+    const machine = !!arch && ['landship', 'airship', 'ship', 'submarine', 'artillery', 'gunteam', 'tripod', 'tower'].includes(arch);
     if (machine) this.explode(at, arch !== 'gunteam');
     else this.dust(o.root.position, 6, 0x6a6058);
     audio.fall(this.pan(at), machine);

@@ -147,8 +147,8 @@ the Hollow Earth. Pointy-top hexes, offset rows. Default 44 × 30.
 
 ## 5. Factions
 
-Nine factions, three per world (twelve planned). Each has a home world, an
-architecture and a unit roster. Factions are pure data.
+Twelve factions, four per world. Each has a home world, an architecture and
+a unit roster. Factions are pure data.
 
 | Faction | World | Identity | Signature units |
 |---|---|---|---|
@@ -161,6 +161,9 @@ architecture and a unit roster. Factions are pure data.
 | **The Brine Court of Ys** | Surface | The drowned, come home when the Rending split the sea floor; they take the coasts back | Tidecallers, Drowned Sailors, Harpooners, Kelpie Riders, Siren, Coral Giant, Drowned Galleon, **Kraken** |
 | **The Stolen City of Undermere** | Hollow Earth | A port taken from Albion's coast in 1862 and set down on the Lightless Sea; lamps, devils' contracts and dear lamp-oil | Lamp-Lit Emigrants, Brass Constables, Rookery Pistoleers, Bat-Lancers, Lamplighter Adept, Kiln-Men, Lightless Packet, **Envoy of the Brass Embassy** |
 | **The Sidereal Company** | Aether | A chartered company running railways between the stars, on Company time | Company Surveyors, Company Guards, Star-Line Sharpshooters, Comet Harpooners, Company Timekeeper, Armoured Locomotive, **The Celestial Express** |
+| **The Republic of Lights** | Surface | The Third Republic electrified: élan, electric light and mediums in the ministries | Colonists, Zouaves, Chasseurs Alpins, Cuirassiers, Spiritist Medium, Aérostiers, Battery of Seventy-Fives, **La Dame de Fer** |
+| **The Morlocks of the Deep Engine** | Hollow Earth | Pale, light-blind tenders of the Engines below the mines, led by a surface engineer who went down and stayed | Diggers, Engine-Tenders, Spark-Throwers, Ghoul-Hound Pack, Furnace-Priest, Night-Stalkers, Tunnelling Dredger, **The Walking Engine** |
+| **The Vanguard of Mars** | Aether | The cylinders fell short, into the Aether; the Martians speak only through their human Voice | Seed Cylinder, Handling-Machine, Heat-Ray Scout, Martian Intelligence, Flying-Machine, Black Smoke Projector, Fighting-Machine, **The Ninth Machine** |
 
 **Faction traits** *(v1)*: three apiece, reaching into the economy, the map
 and the battlefield (`core/data/factions.ts`), plus an AI temperament
@@ -177,6 +180,9 @@ and the battlefield (`core/data/factions.ts`), plus an AI temperament
 | The Brine Court | Sea-Born (ships and deep beasts −30%) · Terror of the Deep (its ships strike Terror) · Tithe of the Sea (+3 gold per coastal city) |
 | Undermere | City of Lamps (no darkness penalty below, +1 sight) · The Brass Embassy (buildings −20%) · Port of Two Worlds (+2 gold per coastal city, ships −15%) |
 | The Sidereal Company | Company Time (+2 movement) · Dividends (+10% gold) · Star-Coal (locomotives and airships +1 ranged attack, +2 HP) |
+| The Republic | Liberty, Equality, Fraternity (−10% unrest) · Élan (charges +1 attack more) · Ville Lumière (+10% gold, +1 sight) |
+| The Morlocks | Tunnellers (as Mountaineers) · Light-Blind (+1 attack and defence in the Hollow Earth, −1 attack on the Surface) · The Engines Turn (+2 production per city) |
+| The Martians | The Red Weed (cities grow a quarter faster) · The Heat-Ray (fire weapons +1 ranged attack and damage) · Minds Vast and Cool (+20% research) |
 
 The sea-going nations (the Brine Court and Undermere) found their capitals
 on the shore.
@@ -539,6 +545,6 @@ map revealed; some add a gamble. The last answer always costs nothing, and is
 taken if the paper goes unread. The AI weighs the answers it can afford.
 
 ## 17. Planned
-Twelve factions · more and intersecting campaigns · dispatches (random
-events) · AI seaborne invasions · hot-seat and online multiplayer · editor ·
-mods.
+More and intersecting campaigns (the Republic, the Morlocks, the Martians) ·
+city architecture of their own for the newest nations · AI seaborne
+invasions · hot-seat and online multiplayer · editor · mods.

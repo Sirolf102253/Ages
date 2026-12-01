@@ -1,8 +1,8 @@
 import type { PlaneId } from './terrain';
 
 /** Faction ids. (The type keeps its historical name "race" throughout the code.) */
-export type RaceId = 'albion' | 'electorate' | 'tsardom' | 'agartha' | 'khem' | 'wisdom' | 'brine' | 'undermere' | 'sidereal';
-export const RACE_IDS: readonly RaceId[] = ['albion', 'electorate', 'brine', 'tsardom', 'agartha', 'undermere', 'khem', 'wisdom', 'sidereal'];
+export type RaceId = 'albion' | 'electorate' | 'tsardom' | 'agartha' | 'khem' | 'wisdom' | 'brine' | 'undermere' | 'sidereal' | 'republic' | 'morlock' | 'mars';
+export const RACE_IDS: readonly RaceId[] = ['albion', 'electorate', 'brine', 'republic', 'tsardom', 'agartha', 'undermere', 'morlock', 'khem', 'wisdom', 'sidereal', 'mars'];
 
 export interface RacePalette {
   skin: number;
@@ -174,10 +174,72 @@ export const RACES: Record<RaceId, RaceDef> = {
     cityNames: ['Meridian', 'Terminus', 'Greenwich Above', 'Halcyon Junction', 'Perihelion', 'Signal Gantry', 'Brass Hours', 'Starcoal Yards', 'Zodiac Halt', 'Apogee'],
     ascendantTitles: ['Chairman of the Board', 'Director-General of the Heavens', 'Keeper of Company Time'],
   },
+  republic: {
+    id: 'republic',
+    name: 'The Republic of Lights',
+    short: 'The Republic',
+    adjective: 'Republican',
+    plane: 0,
+    growth: 0.25,
+    description: 'Paris kept its head when the Veil tore, and lost it only a little afterwards. The Republic of Lights is the Third Republic electrified: the great iron tower on the Champ de Mars is an aether-mast, the Academy of Sciences sits in permanent session, mediums hold séances in the ministries, and the Zouaves still wear red. Liberty, Equality, Fraternity, and Electricity.',
+    palette: { skin: 0xe2c6aa, cloth: 0x2a3466, metal: 0xc8b070, accent: 0xb8282a, wall: 0xd6cdb8, roof: 0x4a5058 },
+    style: 'victorian',
+    luminaryHat: 'shako',
+    buildingNames: { wonder: 'The Tower of Lights', barracks: 'Caserne', stables: 'Haras National', archery: 'École de Tir', shrine: 'Salon of Mediums', temple: 'The Panthéon', academy: 'École Polytechnique', navalyard: 'Arsenal of Toulon', station: 'Gare', market: 'La Bourse', library: 'Académie des Sciences' },
+    cityNames: ['Lutèce', 'Lumière', 'Valmy', 'Saint-Ombre', 'Montmartre', 'Bellevue', 'Austerlitz', 'Marseillan', 'Carcassonne-la-Neuve', 'Port-Électrique'],
+    ascendantTitles: ['Citizen-Luminary', 'First Consul of the Lights', 'President of the Directory'],
+  },
+  morlock: {
+    id: 'morlock',
+    name: 'The Morlocks of the Deep Engine',
+    short: 'Morlocks',
+    adjective: 'Morlock',
+    plane: 1,
+    growth: 0.27,
+    description: 'Below the mines, below even the halls of the Hollow Earth, the great Engines have been turning since before the Flood, and the Morlocks have tended them for as long as anyone can tell. Pale, light-blind and patient, they come up the shafts at night with spanners and appetites. The Rending drove the Engines to full steam, and a surface engineer who went down the shaft to see why has stayed to lead them.',
+    palette: { skin: 0xdcdcd2, cloth: 0x3a3a34, metal: 0x8a7a5a, accent: 0xff7a2a, wall: 0x4a4440, roof: 0x2a2826 },
+    style: 'teutonic',
+    luminaryHat: 'goggles',
+    buildingNames: { wonder: 'The First Engine', barracks: 'Shift-Hall', stables: 'Hound Pens', archery: 'Spark Gallery', shrine: 'Engine Shrine', temple: 'Furnace Chapel', academy: 'The Deep Works', navalyard: 'Sump Docks', station: 'Shaft-Lift', market: 'Scrap Exchange', library: 'Hall of Blueprints' },
+    cityNames: ['Deep Engine', 'Gearwell', 'Sump', 'Cog Hollow', 'Clinkerdeep', 'Boilerhall', 'Pistonvault', 'Slagpit', 'Flywheel', 'Last Shaft'],
+    ascendantTitles: ['Chief Engineer of the Deep', 'the Foreman Below', 'Keeper of the First Engine'],
+  },
+  mars: {
+    id: 'mars',
+    name: 'The Vanguard of Mars',
+    short: 'Martians',
+    adjective: 'Martian',
+    plane: 2,
+    growth: 0.22,
+    description: 'The cylinders were aimed at the Earth and fell short, into the Aether, where they have been unscrewing themselves ever since. The Martians are great grey brains with hands of tentacles, who built their fighting-machines while they waited and grow the red weed wherever they settle. They are not, as yet, very interested in talking, except through the Voice: the one human being they have found worth keeping.',
+    palette: { skin: 0x8a8a7c, cloth: 0x4a4444, metal: 0xb4b4bc, accent: 0xff3a1a, wall: 0x8a3a2a, roof: 0x3a3a40 },
+    style: 'eldritch',
+    luminaryHat: 'hood',
+    buildingNames: { wonder: 'The Ninth Cylinder', barracks: 'Handling Pit', stables: 'Flying-Machine Sheds', archery: 'Ray Gallery', shrine: 'The Brain-Vats', temple: 'Cylinder of Rest', academy: 'The Machine Pit', navalyard: 'Canal Works', station: 'Pneumatic Tube', market: 'Requisition Hall', library: 'Archive of the Old Planet' },
+    cityNames: ['The First Cylinder', 'Horsell Pit', 'New Syrtis', 'Tharsis', 'Hellas Pit', 'Cydonia', 'Elysium', 'Arsia', 'Olympus Pit', 'Red Weed'],
+    ascendantTitles: ['the Voice of Mars', 'Herald of the Cylinders', 'Interpreter to the Elder Brain'],
+  },
 };
 
 /** Relation of A toward B, from -2 (hostile) to +2 (kin). Symmetric. */
 const REL: Record<string, number> = {
+  'republic|electorate': -2,
+  'republic|albion': 1,
+  'republic|tsardom': 1,
+  'republic|wisdom': -1,
+  'republic|undermere': 0,
+  'morlock|agartha': -2,
+  'morlock|undermere': -1,
+  'morlock|electorate': 1,
+  'morlock|tsardom': -1,
+  'mars|albion': -2,
+  'mars|republic': -2,
+  'mars|electorate': -2,
+  'mars|tsardom': -2,
+  'mars|sidereal': -2,
+  'mars|khem': -1,
+  'mars|wisdom': 1,
+  'mars|morlock': 0,
   'albion|brine': -2,
   'albion|undermere': -1,
   'albion|sidereal': 1,

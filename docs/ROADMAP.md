@@ -78,6 +78,7 @@ Milestones are vertical: each ends with something playable.
 - [x] *The Lightless Sea* campaign (Undermere, four chapters); chapters open on their own dates
 - [x] A picture for every item
 - [x] Dispatches: random news in each nation's paper, with answers that matter
+- [x] Twelve factions: the Republic of Lights, the Morlocks of the Deep Engine and the Vanguard of Mars complete the roster
 
 ## M7 — Shipping shape (in progress)
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
@@ -89,7 +90,7 @@ Milestones are vertical: each ends with something playable.
 - [ ] Move AI turns and world generation into a Web Worker to keep the UI responsive on large maps
 
 ## Next
-- **Twelve factions** — three more, each with a roster, architecture, traits and AI temperament
+- **Unique city architecture** for the newest nations (they borrow the existing styles), and Blender figures for the tripods and the lattice tower
 - **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company), and more chapters for *Blood and Iron*
 - **The puzzle system** from Warlords Battlecry (to be specified)
 - **AI seaborne invasions** — teach the AI to build troopships and land armies across water

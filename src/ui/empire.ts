@@ -830,7 +830,7 @@ export function empireSetup(opts: EmpireSetupOptions): void {
       primary: true,
       onClick: () => void loadWorld().then((bundle) => {
         const others = RACE_IDS.filter((r) => r !== cfg.race).sort(() => Math.random() - 0.5).slice(0, cfg.rivals);
-        const names: Record<RaceId, string> = { albion: 'Lord Ashcombe', electorate: 'Margrave von Ketteler', tsardom: 'Grand Duchess Irina', agartha: 'The Vril-Ya Archon', khem: 'Neferkara', wisdom: 'The Hierophant', brine: 'Queen Dahut', undermere: 'Lord Mayor Gaunt', sidereal: 'Chairman Ashdown' };
+        const names: Record<RaceId, string> = { albion: 'Lord Ashcombe', electorate: 'Margrave von Ketteler', tsardom: 'Grand Duchess Irina', agartha: 'The Vril-Ya Archon', khem: 'Neferkara', wisdom: 'The Hierophant', brine: 'Queen Dahut', undermere: 'Lord Mayor Gaunt', sidereal: 'Chairman Ashdown', republic: 'Citizen-Consul Vautrin', morlock: 'The Chief Engineer Below', mars: 'The Voice of Mars' };
         const veil = h('div', { class: 'emp-veil' }, h('div', { class: 'emp-survey' }, 'Surveying the continent\u2026'));
         document.body.appendChild(veil);
         requestAnimationFrame(() => setTimeout(() => {

@@ -16,7 +16,10 @@ export type TraitId =
   | 'whispers' | 'dreams_of_rlyeh' | 'sign_ascendant'
   | 'sea_born' | 'deep_terror' | 'sea_tithe'
   | 'lamplight' | 'brass_embassy' | 'two_worlds_port'
-  | 'company_time' | 'dividends' | 'star_coal';
+  | 'company_time' | 'dividends' | 'star_coal'
+  | 'liberte' | 'elan' | 'ville_lumiere'
+  | 'tunnellers' | 'light_blind' | 'engines_turn'
+  | 'red_weed' | 'heat_ray' | 'elder_brain';
 
 export interface FactionTrait {
   id: TraitId;
@@ -70,6 +73,21 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
     { id: 'dividends', name: 'Dividends', desc: '+10% gold in every city.' },
     { id: 'star_coal', name: 'Star-Coal', desc: 'Locomotives and airships of the Company: +1 ranged attack and +2 HP.' },
   ],
+  republic: [
+    { id: 'liberte', name: 'Liberty, Equality, Fraternity', desc: '−10% unrest in every city.' },
+    { id: 'elan', name: 'Élan', desc: 'Charging troops of the Republic strike at +1 attack more.' },
+    { id: 'ville_lumiere', name: 'Ville Lumière', desc: 'Electric light in every street: +10% gold, and +1 sight on the map.' },
+  ],
+  morlock: [
+    { id: 'tunnellers', name: 'Tunnellers', desc: 'Morlocks go through hills, mountains and broken ground as easily as Mountaineers.' },
+    { id: 'light_blind', name: 'Light-Blind', desc: 'In the dark of the Hollow Earth Morlocks fight at +1 attack and +1 defence; under the open sky, at −1 attack.' },
+    { id: 'engines_turn', name: 'The Engines Turn', desc: '+2 production in every city.' },
+  ],
+  mars: [
+    { id: 'red_weed', name: 'The Red Weed', desc: 'Martian cities grow a quarter faster.' },
+    { id: 'heat_ray', name: 'The Heat-Ray', desc: 'Fire weapons strike at +1 ranged attack and +1 damage.' },
+    { id: 'elder_brain', name: 'Minds Vast and Cool', desc: '+20% research.' },
+  ],
 };
 
 export function factionHas(race: RaceId | string | undefined, trait: TraitId): boolean {
@@ -114,6 +132,9 @@ export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
   wisdom: { aggression: 1.2, favour: ['spire', 'shrine', 'academy'], expansion: 1 },
   brine: { aggression: 1.1, favour: ['navalyard', 'barracks', 'temple'], expansion: 1 },
   undermere: { aggression: 0.85, favour: ['market', 'navalyard', 'library'], expansion: 1.1 },
+  republic: { aggression: 1, favour: ['library', 'market', 'stables'], expansion: 1.1 },
+  morlock: { aggression: 1.15, favour: ['workshop', 'barracks', 'academy'], expansion: 1.2 },
+  mars: { aggression: 1.3, favour: ['academy', 'archery', 'walls'], expansion: 0.9 },
   sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.25 },
 };
 
@@ -127,5 +148,8 @@ export const FACTION_THREADS: Record<RaceId, Partial<Record<Thread, number>>> = 
   wisdom: { mesmerism: 3, necromancy: 2 },
   brine: { necromancy: 2, druidry: 2, mesmerism: 1 },
   undermere: { alchemy: 2, mesmerism: 2, galvanism: 1 },
+  republic: { galvanism: 2, mesmerism: 2, alchemy: 1 },
+  morlock: { geomancy: 3, necromancy: 2 },
+  mars: { mesmerism: 3, galvanism: 2 },
   sidereal: { galvanism: 3, geomancy: 2 },
 };

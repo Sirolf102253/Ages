@@ -617,6 +617,7 @@ const line = (pts: [number, number][]) => 'M' + pts.map(([x, y]) => `${x},${y}`)
 const REALM: Record<string, string> = {
   albion: 'ALBION', electorate: 'THE ELECTORATE', tsardom: 'THE TSARDOM', agartha: 'AGARTHA', khem: 'KHEM', wisdom: 'THE STARRY WISDOM',
   brine: 'THE BRINE COURT', undermere: 'UNDERMERE', sidereal: 'THE SIDEREAL COMPANY',
+  republic: 'THE REPUBLIC', morlock: 'THE DEEP ENGINE', mars: 'THE MARTIAN VANGUARD',
 };
 
 const hexCol = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
