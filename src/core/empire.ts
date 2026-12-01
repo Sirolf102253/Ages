@@ -21,6 +21,7 @@ import { rivalHero } from './heroGen';
 import type { Unit } from './types';
 import { factionHas, unitCostFor } from './data/factions';
 import type { ScenarioLink } from './empireScenario';
+import { nationColors } from './colors';
 
 export type Resource = 'coal' | 'iron' | 'aether' | 'horses' | 'lore' | 'silver';
 export const RESOURCES: Record<Resource, { name: string; desc: string }> = {
@@ -635,6 +636,11 @@ export function buildWorld(seed: number, name = 'the Continent'): EmpireWorld {
 }
 
 /** A new game in the world (the fixed one, or one made from the seed): capitals, garrisons and the starting retinue. */
+/** Albion red, the Republic blue, the Electorate yellow, in the Empire as everywhere. */
+export function settleEmpireColors(powers: EmpirePower[]): void {
+  nationColors(powers).forEach((c, i) => (powers[i].color = c));
+}
+
 export function createEmpire(o: EmpireOptions): EmpireState {
   const world = o.world ?? buildWorld(o.seed);
   const rng = makeRng(o.gameSeed ?? o.seed);
@@ -645,6 +651,7 @@ export function createEmpire(o: EmpireOptions): EmpireState {
   // Powers: capitals in their homelands.
   const powers: EmpirePower[] = [{ id: 0, name: o.name, race: o.race, color: o.color, isAI: false, gold: 150, aether: 20, alive: true, capital: -1 }];
   o.rivals.forEach((r, i) => powers.push({ id: i + 1, name: r.name, race: r.race, color: r.color, isAI: true, gold: 150, aether: 20, alive: true, capital: -1 }));
+  settleEmpireColors(powers);
   const dist = (a: Province, b: Province) => Math.hypot(a.x - b.x, a.y - b.y);
   const caps: Province[] = [];
   const unfit = new Set<TerrainId>(['mountain', 'magma', 'shardspire']);

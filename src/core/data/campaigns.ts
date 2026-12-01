@@ -8,6 +8,7 @@
  */
 import { ALL_RULES, type ChapterRules, type Objective, type SetupOp } from '../campaign';
 import type { RaceId } from './races';
+import { GOLD, GREEN, RED, STEEL, TEAL, VIOLET } from '../colors';
 
 export interface ChapterPlayer {
   race: RaceId;
@@ -48,11 +49,6 @@ export interface CampaignDef {
   chapters: ChapterDef[];
 }
 
-const BLUE = 0x4a72a8;
-const RED = 0xa83a2a;
-const GOLD = 0xb89430;
-const GREEN = 0x4a8a52;
-const VIOLET = 0x84509a;
 
 const BASIC: ChapterRules = { spells: false, otherWorlds: false, navy: false, rails: false, diplomacy: false, companions: false, greatWork: false, maxTier: 1 };
 
@@ -79,8 +75,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: BASIC,
         map: { seed: 18991, width: 30, height: 22, difficulty: 0 },
         players: [
-          { race: 'albion', name: 'Lord Protector', human: true, color: BLUE },
-          { race: 'electorate', name: 'Margrave von Ketteler', color: RED },
+          { race: 'albion', name: 'Lord Protector', human: true, color: RED },
+          { race: 'electorate', name: 'Margrave von Ketteler', color: GOLD },
         ],
         setup: [{ op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 0, count: 1 }, { op: 'army', player: 0, units: ['tier1', 'tier1'] }],
         objectives: [{ kind: 'take', player: 1, count: 2, text: 'Take two of the Electorate’s towns' }],
@@ -103,8 +99,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...BASIC, rails: true, maxTier: 2 },
         map: { seed: 18992, width: 36, height: 24, difficulty: 1 },
         players: [
-          { race: 'albion', name: 'Lord Protector', human: true, color: BLUE },
-          { race: 'electorate', name: 'Margrave von Ketteler', color: RED },
+          { race: 'albion', name: 'Lord Protector', human: true, color: RED },
+          { race: 'electorate', name: 'Margrave von Ketteler', color: GOLD },
         ],
         setup: [{ op: 'cities', player: 0, count: 1 }, { op: 'cities', player: 1, count: 2 }, { op: 'gold', player: 0, amount: 150 }],
         objectives: [{ kind: 'cities', count: 7, text: 'Hold seven towns at once' }],
@@ -127,8 +123,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...BASIC, rails: true, navy: true, maxTier: 3 },
         map: { seed: 19013, width: 40, height: 26, difficulty: 1 },
         players: [
-          { race: 'albion', name: 'Lord Protector', human: true, color: BLUE },
-          { race: 'electorate', name: 'Margrave von Ketteler', color: RED },
+          { race: 'albion', name: 'Lord Protector', human: true, color: RED },
+          { race: 'electorate', name: 'Margrave von Ketteler', color: GOLD },
         ],
         setup: [{ op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 3 }, { op: 'buildings', player: 1, add: ['walls'], capitalOnly: true }, { op: 'gold', player: 0, amount: 250 }],
         objectives: [{ kind: 'capital', player: 1, text: 'Take the Electoral capital' }],
@@ -151,8 +147,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...BASIC, rails: true, navy: true, spells: true, otherWorlds: true, maxTier: 4 },
         map: { seed: 19024, width: 42, height: 28, difficulty: 1 },
         players: [
-          { race: 'albion', name: 'Lord Protector', human: true, color: BLUE },
-          { race: 'electorate', name: 'Margrave von Ketteler', color: RED },
+          { race: 'albion', name: 'Lord Protector', human: true, color: RED },
+          { race: 'electorate', name: 'Margrave von Ketteler', color: GOLD },
           { race: 'agartha', name: 'The Vril-Ya', color: GREEN },
         ],
         setup: [{ op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 3 }, { op: 'spells', player: 1, spells: ['aether_bolt'] }],
@@ -176,9 +172,9 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...ALL_RULES, greatWork: false },
         map: { seed: 19045, width: 44, height: 30, difficulty: 1 },
         players: [
-          { race: 'albion', name: 'Lord Protector', human: true, color: BLUE },
-          { race: 'electorate', name: 'Elector Friedrich IX', color: RED },
-          { race: 'tsardom', name: 'Grand Duchess Irina', color: GOLD },
+          { race: 'albion', name: 'Lord Protector', human: true, color: RED },
+          { race: 'electorate', name: 'Elector Friedrich IX', color: GOLD },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: STEEL },
           { race: 'khem', name: 'Neferkara', color: VIOLET },
         ],
         setup: [{ op: 'peace', a: 0, b: 2 }, { op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 3, count: 1 }],
@@ -202,9 +198,9 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: ALL_RULES,
         map: { seed: 19076, width: 48, height: 32, difficulty: 2 },
         players: [
-          { race: 'albion', name: 'Lord Protector', human: true, color: BLUE },
-          { race: 'electorate', name: 'Elector Friedrich IX', color: RED },
-          { race: 'tsardom', name: 'Grand Duchess Irina', color: GOLD },
+          { race: 'albion', name: 'Lord Protector', human: true, color: RED },
+          { race: 'electorate', name: 'Elector Friedrich IX', color: GOLD },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: STEEL },
           { race: 'wisdom', name: 'The Hierophant', color: VIOLET },
         ],
         setup: [{ op: 'peace', a: 0, b: 2 }],
@@ -234,8 +230,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: BASIC,
         map: { seed: 18991, width: 30, height: 22, difficulty: 0 },
         players: [
-          { race: 'albion', name: 'Lord Protector', color: BLUE },
-          { race: 'electorate', name: 'Margrave von Ketteler', human: true, color: RED },
+          { race: 'albion', name: 'Lord Protector', color: RED },
+          { race: 'electorate', name: 'Margrave von Ketteler', human: true, color: GOLD },
         ],
         setup: [{ op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 1 }, { op: 'army', player: 1, units: ['tier1', 'tier1'] }],
         objectives: [{ kind: 'take', player: 0, count: 2, text: 'Take two of Albion’s towns' }],
@@ -255,8 +251,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...BASIC, rails: true, maxTier: 2 },
         map: { seed: 18992, width: 36, height: 24, difficulty: 1 },
         players: [
-          { race: 'albion', name: 'Lord Protector', color: BLUE },
-          { race: 'electorate', name: 'Margrave von Ketteler', human: true, color: RED },
+          { race: 'albion', name: 'Lord Protector', color: RED },
+          { race: 'electorate', name: 'Margrave von Ketteler', human: true, color: GOLD },
         ],
         setup: [{ op: 'cities', player: 1, count: 1 }, { op: 'cities', player: 0, count: 2 }, { op: 'gold', player: 1, amount: 150 }],
         objectives: [{ kind: 'cities', count: 7, text: 'Hold seven towns at once' }],
@@ -276,8 +272,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...BASIC, rails: true, navy: true, maxTier: 3 },
         map: { seed: 19013, width: 40, height: 26, difficulty: 1 },
         players: [
-          { race: 'albion', name: 'Lord Protector', color: BLUE },
-          { race: 'electorate', name: 'Margrave von Ketteler', human: true, color: RED },
+          { race: 'albion', name: 'Lord Protector', color: RED },
+          { race: 'electorate', name: 'Margrave von Ketteler', human: true, color: GOLD },
         ],
         setup: [{ op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 0, count: 3 }, { op: 'buildings', player: 0, add: ['walls'], capitalOnly: true }, { op: 'gold', player: 1, amount: 250 }],
         objectives: [{ kind: 'capital', player: 0, text: 'Take Albion’s capital' }],
@@ -309,7 +305,7 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: BASIC,
         map: { seed: 19021, width: 32, height: 22, difficulty: 0, lightlessSea: 0.22 },
         players: [
-          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: TEAL },
           { race: 'agartha', name: 'The Vril-Ya Archon', color: GREEN },
         ],
         setup: [{ op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 0, count: 1 }, { op: 'army', player: 0, units: ['tier1', 'tier1'] }],
@@ -334,8 +330,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...BASIC, navy: true, rails: true, maxTier: 2 },
         map: { seed: 19034, width: 38, height: 26, difficulty: 1, lightlessSea: 0.36 },
         players: [
-          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
-          { race: 'tsardom', name: 'Grand Duchess Irina', color: RED },
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: TEAL },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: STEEL },
         ],
         setup: [{ op: 'cities', player: 0, count: 1 }, { op: 'cities', player: 1, count: 3 }, { op: 'gold', player: 0, amount: 200 }],
         objectives: [{ kind: 'take', player: 1, count: 3, text: 'Take three of the Tsardom’s towns' }],
@@ -359,9 +355,9 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...BASIC, navy: true, rails: true, spells: true, diplomacy: true, maxTier: 3 },
         map: { seed: 19041, width: 42, height: 28, difficulty: 1, lightlessSea: 0.28 },
         players: [
-          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: TEAL },
           { race: 'agartha', name: 'The Vril-Ya Archon', color: GREEN },
-          { race: 'tsardom', name: 'Grand Duchess Irina', color: RED },
+          { race: 'tsardom', name: 'Grand Duchess Irina', color: STEEL },
         ],
         setup: [
           { op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 3 }, { op: 'cities', player: 2, count: 2 },
@@ -388,8 +384,8 @@ export const CAMPAIGNS: CampaignDef[] = [
         rules: { ...ALL_RULES, greatWork: false },
         map: { seed: 19075, width: 46, height: 30, difficulty: 1, lightlessSea: 0.28 },
         players: [
-          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: GOLD },
-          { race: 'albion', name: 'Lord Protector', color: BLUE },
+          { race: 'undermere', name: 'The Lord Mayor Below', human: true, color: TEAL },
+          { race: 'albion', name: 'Lord Protector', color: RED },
           { race: 'brine', name: 'Queen Dahut', color: VIOLET },
           { race: 'agartha', name: 'The Vril-Ya Archon', color: GREEN },
         ],

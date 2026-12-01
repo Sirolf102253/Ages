@@ -114,7 +114,8 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Suppressed, Shaken, Inspired, Entangled) and activated abilities with
   cooldowns (Volley Fire, Aimed Shot, Suppressing Fire, Barrage, Bayonet
   Charge, Overrun, Rally, Dreadful Visage, Web, Breath of Fire), hero auras.
-- **Thirteen factions**, each with a home world, an architecture of its own, a unit roster,
+- **Thirteen factions**, each with a home world, an architecture of its own, a unit roster
+  (Albion always in red, the Republic in blue, the Electorate in yellow),
   **three faction traits** (Albion's Thin Red Line, the Electorate's Krupp
   steel and Kriegsschule, the Tsardom's General Winter, Khem's Reassembly,
   Undermere's City of Lamps…) and an AI temperament of its own:

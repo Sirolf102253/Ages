@@ -19,6 +19,7 @@ import { placeKeystones } from './greatwork';
 import { playerCastingSkill } from './economy';
 import { DEFAULT_REPUTATION, initDiplomacy } from './diplomacy';
 import { heroForUnit } from './heroGen';
+import { nationColors } from './colors';
 import { TEMPERAMENT, factionHas } from './data/factions';
 import { ALL_RULES, applySetup, startCampaignState, type ChapterRules, type Objective, type SetupOp } from './campaign';
 import type { HeroData } from './heroes';
@@ -67,8 +68,7 @@ export interface NewGameOptions {
   };
 }
 
-/** Regimental colours: steel blue, oxblood, tarnished brass, rifle green, mourning violet, verdigris. */
-export const PLAYER_COLORS = [0x4a72a8, 0xa83a2a, 0xb89430, 0x4a8a52, 0x84509a, 0x3a9a96];
+export { PLAYER_COLORS } from './colors';
 
 function smoothstep(a: number, b: number, x: number) {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -702,6 +702,8 @@ export function createGame(opts: NewGameOptions): GameState {
   if (opts.dateOffset) state.dateOffset = opts.dateOffset;
   if (opts.landform) state.landform = opts.landform;
 
+  // Albion red, the Republic blue, the Electorate yellow; no two Powers alike.
+  const colors = nationColors(opts.players);
   opts.players.forEach((ps, i) => {
     const threads = emptyThreads();
     for (const [k, v] of Object.entries(ps.threads)) threads[k as Thread] = v ?? 0;
@@ -710,7 +712,7 @@ export function createGame(opts: NewGameOptions): GameState {
       name: ps.name,
       title: pick(rng, RACES[ps.race].ascendantTitles),
       race: ps.race,
-      color: ps.color,
+      color: colors[i],
       isAI: ps.isAI,
       alive: true,
       gold: 120,

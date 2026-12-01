@@ -199,6 +199,11 @@ and the battlefield (`core/data/factions.ts`), plus an AI temperament
 The sea-going nations (the Brine Court and Undermere) found their capitals
 on the shore.
 
+**Colours** *(v1)*: Albion always flies red, the Republic blue and the
+Electorate yellow, in every mode (`core/colors.ts`). The other nations choose
+from the remaining five colours; a clash, or an old save, is settled when the
+game is made or loaded.
+
 **Architecture** *(v1)*: each nation builds in its own style
 (`CityStyle`, drawn by `house()` and `keep()` in `render/models.ts`): brick
 and slate (Albion), half-timber (the Electorate), onion domes (the

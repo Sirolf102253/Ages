@@ -26,9 +26,10 @@ import { hallModal, heroCreator, heroPortrait as heroPortraitBase, heroSummary, 
 import { itemIcon, itemIconHtml } from './itemArt';
 import { RACES, RACE_IDS, type RaceId } from '../core/data/races';
 import { PLAYER_COLORS } from '../core/mapgen';
+import { GREEN, HOUSE_COLORS } from '../core/colors';
 import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
-import { createEmpire } from '../core/empire';
+import { createEmpire, settleEmpireColors } from '../core/empire';
 import { traitList } from './menu';
 import { atlasBaked, atlasBase, atlasPainted, atlasPolitics, commissionSeal, riftMark, rulerPin, sheetOf, siteMark, townMark } from './atlas';
 import { loadWorld, primeWorld, sheetUrl, type WorldBundle } from './empireWorld';
@@ -60,7 +61,9 @@ export function loadEmpire(): EmpireState | null {
     const v = localStorage.getItem(SAVE_KEY);
     const es = v ? (JSON.parse(v) as EmpireState) : null;
     // Empires drawn before the atlas map had a different geography.
-    return es && es.version === 5 ? es : null;
+    if (!es || es.version !== 5) return null;
+    settleEmpireColors(es.powers);
+    return es;
   } catch {
     return null;
   }
@@ -821,7 +824,7 @@ export function empireSetup(opts: EmpireSetupOptions): void {
       h('button', { class: 'btn small', onclick: () => heroCreator({ race: cfg.race, onDone: (hr) => { cfg.hero = hr; render(); } }) }, 'Design\u2026'),
       h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (r) => { cfg.hero = structuredClone(r.hero); render(); } }) }, 'From the Hall\u2026'))));
     const cards = h('div', { class: 'racecards' });
-    for (const r of RACE_IDS) cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', PLAYER_COLORS[0], r) }), h('div', null, RACES[r].short)));
+    for (const r of RACE_IDS) cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', HOUSE_COLORS[r] ?? GREEN, r) }), h('div', null, RACES[r].short)));
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Empire'), cards));
     body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, RACES[cfg.race].description));
     body.appendChild(traitList(cfg.race));
@@ -839,7 +842,7 @@ export function empireSetup(opts: EmpireSetupOptions): void {
         document.body.appendChild(veil);
         requestAnimationFrame(() => setTimeout(() => {
           const es = createEmpire({
-            seed: bundle?.world.seed ?? cfg.seed, world: bundle?.world, gameSeed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: PLAYER_COLORS[0], hero: cfg.hero,
+            seed: bundle?.world.seed ?? cfg.seed, world: bundle?.world, gameSeed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: HOUSE_COLORS[cfg.race] ?? GREEN, hero: cfg.hero,
             rivals: others.map((r, i) => ({ race: r, name: names[r], color: PLAYER_COLORS[i + 1] })),
           });
           saveEmpire(es);

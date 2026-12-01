@@ -8,6 +8,7 @@ import { spawnGuards } from './mapgen';
 import { initDiplomacy } from './diplomacy';
 import { UNITS } from './data/units';
 import { heroForUnit } from './heroGen';
+import { nationColors } from './colors';
 
 export const STATE_VERSION = 5;
 /** Oldest save version we can still load. */
@@ -35,6 +36,8 @@ export function migrateState(s: GameState): GameState {
       if (!u.hero && d && (d.abilities.includes('ascendant') || d.abilities.includes('companion'))) u.hero = heroForUnit(s, u.def, u.owner, u.name);
     }
   }
+  // Older games may have Albion in blue: the house colours hold in every game.
+  nationColors(s.players).forEach((c, i) => (s.players[i].color = c));
   s.version = STATE_VERSION;
   return s;
 }

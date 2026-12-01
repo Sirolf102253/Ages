@@ -19,6 +19,7 @@ import { campaignsModal } from './campaign';
 import { FACTION_TRAITS } from '../core/data/factions';
 import { autoScale, isFullscreen, setFullscreen, setUiScale, uiScaleSetting, UI_SCALES } from './display';
 import { KEY_ACTIONS, clashes, keyFor, keyLabel, resetKeys, setKey } from './keymap';
+import { COLOR_NAMES, HOUSE_COLORS, colorAllowed } from '../core/colors';
 
 export interface MenuHooks {
   newGame(opts: NewGameOptions): void;
@@ -170,13 +171,22 @@ export function newGameScreen(hooks: MenuHooks) {
     difficulty: 1 as 0 | 1 | 2,
     size: 1,
     seed: Math.floor(Math.random() * 1e6),
-    color: 0,
+    color: 3,
     landform: 'continents' as Landform | 'random',
     /** People at the table (hot-seat): the first rivals are played by people too. */
     people: 1,
   };
   const body = h('div', { class: 'setup' });
   let m: ModalHandle | null = null;
+  /** The banner a nation flies: its own colour if it has one, else the one chosen (if allowed). */
+  const bannerFor = (r: RaceId) => {
+    const own = HOUSE_COLORS[r];
+    if (own != null) return own;
+    const picked = PLAYER_COLORS[cfg.color];
+    return colorAllowed(r, picked) ? picked : PLAYER_COLORS.find((c) => colorAllowed(r, c))!;
+  };
+  /** Whose colour this is, if it is a house colour. */
+  const houseOf = (col: number) => (Object.keys(HOUSE_COLORS) as RaceId[]).find((r) => HOUSE_COLORS[r] === col);
   const render = () => {
     clear(body);
     const left = h('div', { class: 'col', style: { gap: '12px' } });
@@ -191,7 +201,7 @@ export function newGameScreen(hooks: MenuHooks) {
             h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (rec) => { cfg.hero = structuredClone(rec.hero); cfg.name = rec.hero.name; render(); } }) }, 'From the Hall\u2026'))))));
     const cards = h('div', { class: 'racecards' });
     for (const r of RACE_IDS) {
-      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', PLAYER_COLORS[cfg.color], r) }), h('div', null, RACES[r].short)));
+      cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', bannerFor(r), r) }), h('div', null, RACES[r].short)));
     }
     left.appendChild(h('div', { class: 'field' }, h('label', null, 'Faction'), cards));
     const race = RACES[cfg.race];
@@ -218,7 +228,21 @@ export function newGameScreen(hooks: MenuHooks) {
     left.appendChild(h('div', { class: 'field' }, h('label', null, `Schools of the Arcana — ${THREAD_POINTS - used} points left`), threads, h('div', { class: 'muted', style: { fontSize: '11px' } }, 'Points in a school unlock its higher-tier rituals. Aetherics, the science of the Rending, is open to every Luminary.')));
 
     const right = h('div', { class: 'col', style: { gap: '12px' } });
-    right.appendChild(h('div', { class: 'field' }, h('label', null, 'Banner colour'), h('div', { class: 'row' }, PLAYER_COLORS.map((col, i) => h('button', { class: `btn icon ${cfg.color === i ? 'active' : ''}`, style: { background: hex(col) }, onclick: () => { cfg.color = i; render(); } })))));
+    const banner = bannerFor(cfg.race);
+    const own = HOUSE_COLORS[cfg.race];
+    right.appendChild(h('div', { class: 'field' }, h('label', null, 'Banner colour'),
+      h('div', { class: 'row' }, PLAYER_COLORS.map((col, i) => {
+        const ok = colorAllowed(cfg.race, col);
+        const owner = houseOf(col);
+        return h('button', {
+          class: `btn icon swatch ${banner === col ? 'active' : ''}`, style: { background: hex(col) }, disabled: !ok,
+          title: ok ? COLOR_NAMES[col] : owner ? `${RACES[owner].short}’s ${COLOR_NAMES[col]}` : '',
+          onclick: () => { cfg.color = i; render(); },
+        });
+      })),
+      h('div', { class: 'muted', style: { fontSize: '11px' } }, own != null
+        ? `${race.short} flies ${COLOR_NAMES[own]} in every game.`
+        : 'Red, blue and yellow belong to Albion, the Republic and the Electorate.')));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Rival Luminaries'), h('div', { class: 'seg' }, [1, 2, 3].map((n) => h('button', { class: `btn ${cfg.rivals === n ? 'active' : ''}`, onclick: () => { cfg.rivals = n; render(); } }, String(n))))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'People at the table'), h('div', { class: 'seg' }, [1, 2, 3, 4].filter((n) => n <= cfg.rivals + 1).map((n) => h('button', { class: `btn ${cfg.people === n ? 'active' : ''}`, title: n > 1 ? 'Hot-seat: take turns at this machine' : 'One player against the AI', onclick: () => { cfg.people = n; render(); } }, n === 1 ? 'Just me' : String(n))))));
     right.appendChild(h('div', { class: 'field' }, h('label', null, 'Difficulty'), h('div', { class: 'seg' }, DIFFICULTY.map((d, i) => h('button', { class: `btn ${cfg.difficulty === i ? 'active' : ''}`, onclick: () => { cfg.difficulty = i as 0 | 1 | 2; render(); } }, d)))));
@@ -244,9 +268,11 @@ export function newGameScreen(hooks: MenuHooks) {
     const others = RACE_IDS.filter((x) => x !== cfg.race);
     const pool = [...others].sort(() => rng() - 0.5);
     const names = [...AI_NAMES].sort(() => rng() - 0.5);
-    const colors = PLAYER_COLORS.filter((_, i) => i !== cfg.color);
+    const mine = bannerFor(cfg.race);
+    // Rivals settle their own colours in the game (the house nations keep theirs).
+    const colors = PLAYER_COLORS.filter((c) => c !== mine);
     const name = cfg.hero.name.trim() || 'The Luminary';
-    const players: NewGameOptions['players'] = [{ name, race: cfg.race, isAI: false, color: PLAYER_COLORS[cfg.color], threads: cfg.threads as Partial<Record<Thread, number>>, hero: { ...cfg.hero, name } }];
+    const players: NewGameOptions['players'] = [{ name, race: cfg.race, isAI: false, color: mine, threads: cfg.threads as Partial<Record<Thread, number>>, hero: { ...cfg.hero, name } }];
     for (let i = 0; i < cfg.rivals; i++) players.push({ name: names[i], race: pool[i % pool.length], isAI: i + 1 >= Math.min(cfg.people, cfg.rivals + 1), color: colors[i], threads: randomThreads(rng) as Partial<Record<Thread, number>> });
     const size = MAP_SIZES[cfg.size];
     m?.close();
