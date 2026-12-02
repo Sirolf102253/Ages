@@ -26,7 +26,11 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   Great Work. *The Republic of Lights* takes back the lost provinces, races
   Albion for a river at Fashoda, signs the Entente cordiale against Martian
   cylinders fallen into the Aether over France, and sets La Dame de Fer
-  walking. *The Lightless
+  walking. *General Winter* follows the Boreal Tsardom from the cold
+  galleries under the Taymyr to the oil of the Lightless Sea and up the
+  road under Manchuria into the Forbidden City. *The Undying Court* sails
+  Khem's solar barques against a star-cult, a railway company and the
+  Martians among the islands of the Aether. *The Lightless
   Sea* follows the stolen city of Undermere, 1902–1907, from its shore on the
   black water under the earth to the Rifts and the world above that wants it
   back. *The Mandate of Heaven* is the Dragon Throne's, 1900–1907: the

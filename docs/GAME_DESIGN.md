@@ -538,7 +538,14 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   lost provinces from the Electorate, races Albion for a river country at
   Fashoda (lakeland), makes the Entente cordiale and goes up through the
   Rifts against the Martians in the Aether, and ends in the race for the
-  Great Work; *The Lightless Sea* (Undermere, 1902–1907) is fought on the
+  Great Work; *General Winter* (the Tsardom, 1900–1907) fights the Vril-ya
+  below, crosses the Lightless Sea against Undermere for oil (the Lamp-Oil
+  Wars from the other shore), comes up through a Rift into the Dragon
+  Throne's capital under an entente with Albion, and ends in the race for
+  the Great Work; *The Undying Court* (Khem, 1899–1907) is fought in the
+  Aether against the Starry Wisdom, the Sidereal Company's railway and the
+  Martians (with the Electorate as ally), and ends in the Great Work;
+  *The Lightless Sea* (Undermere, 1902–1907) is fought on the
   shore of a broad Lightless Sea: against the Vril-Ya for the lower shore,
   across the black water against the Tsardom for lamp-oil, against Agartha
   again with the Brass Embassy's Arcana and a peace with the Tsardom, and at

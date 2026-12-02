@@ -99,6 +99,7 @@ Milestones are vertical: each ends with something playable.
 - [x] *The Republic of Lights*: the Republic's campaign, 1900–1907 (La Revanche, Fashoda, the Entente cordiale against the Martians, La Dame de Fer)
 - [x] Scenario editor: draw the ground, found and hand over towns, place armies, name the Powers and choose who plays them, set objectives and a deadline, write the briefing; save, share as files, and play (Scenarios on the main menu)
 - [x] Mods: JSON files that change units, buildings and nations and add new units (Settings → Mods; `docs/MODDING.md`)
+- [x] *General Winter* (the Tsardom) and *The Undying Court* (Khem): four chapters each, crossing the others in 1900–1907; a test that every chapter's objectives can be reached
 - [x] Balance pass: an AI sweep tool (`tools/balance`), a Surface world rule, and faction adjustments that bring the worlds from 0.17 / 0.32 / 0.28 of the towns to 0.23 / 0.27 / 0.26 (`docs/BALANCE.md`)
 
 ## M7 — Shipping shape ✅
@@ -111,5 +112,5 @@ Milestones are vertical: each ends with something playable.
 - [x] Keep the UI responsive on large maps. Measured first: world generation takes under 100 ms and the worst AI turn under 170 ms (a large map at war, late game), so a Web Worker would buy little. The stall was building all three worlds' scenes at once: worlds are now built when first shown (a third faster to start), and the AI thinks in ~12 ms slices with a frame drawn between them
 
 ## Next
-- **More campaigns** that cross the existing ones (the Tsardom's and Khem's stories, the Brine Court, the Sidereal Company, the Morlocks)
+- **More campaigns** that cross the existing ones (the Brine Court, the Sidereal Company, the Morlocks, Agartha, the Starry Wisdom, the Martians)
 - **Balance**: a second sweep pass (the Brine Court when it shares the Surface), and human playtests

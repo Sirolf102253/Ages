@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { canUnitStand } from '../src/core/movement';
+import { raceUnits } from '../src/core/data/units';
+import { TERRAIN } from '../src/core/data/terrain';
+import { gridOf } from '../src/core/state';
 import { relation } from '../src/core/diplomacy';
 import { CAMPAIGNS } from '../src/core/data/campaigns';
 import { createGame } from '../src/core/mapgen';
@@ -181,4 +185,47 @@ describe('campaigns', () => {
     expect(carried.map((u) => u.def).sort()).toEqual(vets.map((v) => v.def).sort());
     expect(validateState(next)).toEqual([]);
   });
+});
+
+describe('every chapter can be won', () => {
+  /**
+   * From the human's capital, on foot with first-rank troops (and by ship
+   * where the chapter has fleets, and through Rifts where it opens the other
+   * worlds), can the towns the objectives name be reached?
+   */
+  for (const camp of CAMPAIGNS) for (const ch of camp.chapters) {
+    const targets = ch.objectives.filter((o) => o.kind === 'capital' || o.kind === 'take' || o.kind === 'eliminate');
+    if (!targets.length) continue;
+    it(`${camp.name}: ${ch.title}`, () => {
+      const s = createGame(chapterGame(camp.id, ch, null));
+      const r = rules(s);
+      const human = s.players.findIndex((p) => !p.isAI);
+      const foot = raceUnits(s.players[human].race).find((d) => d.tier === 1 && !d.abilities.includes('settler'))!;
+      const g = gridOf(s);
+      const key = (pl: number, t: number) => pl * g.size + t;
+      const cap = s.cities[s.players[human].capitalId!];
+      const seen = new Set([key(cap.plane, cap.tile)]);
+      const q: [number, number][] = [[cap.plane, cap.tile]];
+      while (q.length) {
+        const [pl, t] = q.pop()!;
+        const next: [number, number][] = g.neighbors(t).map((n) => [pl, n]);
+        if (r.otherWorlds) for (const sm of s.seams) if (sm.tile === t && sm.planes.includes(pl as 0 | 1 | 2)) next.push([sm.planes[0] === pl ? sm.planes[1] : sm.planes[0], t]);
+        for (const [np, nt] of next) {
+          if (seen.has(key(np, nt))) continue;
+          const T = TERRAIN[s.planes[np].terrain[nt]];
+          if (!canUnitStand(foot, T) && !(r.navy && T.water)) continue;
+          seen.add(key(np, nt));
+          q.push([np, nt]);
+        }
+      }
+      for (const o of targets) {
+        const p = (o as { player: number }).player;
+        const theirs = (s.campaign!.startCities[p] ?? []).map((id) => s.cities[id]).filter(Boolean);
+        const reach = theirs.filter((c) => seen.has(key(c.plane, c.tile)));
+        const need = o.kind === 'take' ? o.count : o.kind === 'capital' ? 1 : theirs.length;
+        if (o.kind === 'capital') expect(reach.map((c) => c.id), o.text).toContain(s.players[p].capitalId);
+        else expect(reach.length, o.text).toBeGreaterThanOrEqual(need);
+      }
+    });
+  }
 });
