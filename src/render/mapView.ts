@@ -103,7 +103,9 @@ export class MapView {
   private scene(plane: PlaneId): PlaneScene {
     const have = this.planes[plane];
     if (have) return have;
+    this.engine.beginBusy();
     const ps = this.buildPlane(this.state, plane);
+    this.engine.endBusy();
     this.planes[plane] = ps;
     this.updateFog();
     this.sync();

@@ -3,6 +3,7 @@
  * scene is active (strategic plane or tactical battle).
  */
 import * as THREE from 'three';
+import { ResolutionGovernor } from './resolution';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -184,12 +185,32 @@ export class Engine {
   readonly gpu: { renderer: string; software: boolean };
   /** Smoothed frames per second (real time, not clamped). */
   fps = 60;
-  /** Fraction of the native resolution we render at (dynamic resolution). */
-  renderScale = 1;
   dynamicResolution = true;
   private fpsWindow: number[] = [];
-  private lastTune = 0;
-  private goodStreak = 0;
+  private governor?: ResolutionGovernor;
+
+  /** Fraction of the native resolution we render at (dynamic resolution). */
+  get renderScale(): number {
+    return this.governor?.scale ?? 1;
+  }
+
+  set renderScale(v: number) {
+    if (!this.governor) return;
+    if (v >= 1) this.governor.reset();
+    else this.governor.scale = v;
+  }
+
+  /**
+   * Main-thread work that is not drawing (an AI turn, building a world):
+   * frames during it are not held against the graphics card.
+   */
+  beginBusy(): void {
+    this.governor?.beginBusy();
+  }
+
+  endBusy(): void {
+    this.governor?.endBusy();
+  }
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality = 'medium') {
     this.quality = quality;
@@ -287,28 +308,16 @@ export class Engine {
     return { renderer, software: /swiftshader|llvmpipe|softpipe|software|basic render|lavapipe/i.test(renderer) };
   }
 
-  /** Track real frame times; adjust the render resolution to hold a playable rate. */
+  /** Track real frame times (for the F3 readout); let the governor adjust the render resolution. */
   private trackFrame(realDt: number) {
     if (realDt <= 0 || realDt > 1) return;
     this.fpsWindow.push(realDt);
     if (this.fpsWindow.length > 60) this.fpsWindow.shift();
     const avg = this.fpsWindow.reduce((a, b) => a + b, 0) / this.fpsWindow.length;
     this.fps = 1 / avg;
-    if (!this.dynamicResolution || this.elapsed - this.lastTune < 1.5 || this.fpsWindow.length < 30) return;
-    this.lastTune = this.elapsed;
-    if (this.fps < 34 && this.renderScale > 0.5) {
-      this.renderScale = Math.max(0.5, this.renderScale - (this.fps < 20 ? 0.25 : 0.12));
-      this.goodStreak = 0;
-      this.fpsWindow.length = 0;
-      this.resize();
-    } else if (this.fps > 56 && this.renderScale < 1) {
-      if (++this.goodStreak >= 3) {
-        this.renderScale = Math.min(1, this.renderScale + 0.1);
-        this.goodStreak = 0;
-        this.fpsWindow.length = 0;
-        this.resize();
-      }
-    } else this.goodStreak = 0;
+    if (!this.dynamicResolution || this.idle) return;
+    this.governor ??= new ResolutionGovernor(this.gpu.software ? 0.5 : 0.7);
+    if (this.governor.frame(realDt) != null) this.resize();
   }
 
   resize() {

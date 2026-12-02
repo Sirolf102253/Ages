@@ -34,7 +34,9 @@ export class BattleController implements BattleRunner {
 
   run(state: GameState, e: Engagement, humanSides: number[]): Promise<BattleOutcome> {
     const b = B.createBattle(state, e, humanSides);
+    this.engine.beginBusy();
     const session = new BattleSession(this.engine, this.uiHost, this.labels, state, b);
+    this.engine.endBusy();
     this.active = session;
     audio.setBattle(true);
     audio.setMusic('battle');

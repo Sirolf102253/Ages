@@ -303,11 +303,13 @@ export class App {
   withLoading(text: string, work: () => void) {
     const veil = h('div', { class: 'loading-veil' }, h('div', { class: 'title' }, text));
     this.ui.appendChild(veil);
+    this.engine.beginBusy();
     requestAnimationFrame(() => setTimeout(() => {
       try {
         work();
       } finally {
         veil.remove();
+        this.engine.endBusy();
       }
     }, 30));
   }

@@ -586,26 +586,37 @@ export class Controller {
   private async playAI(pid: number) {
     const gen = aiTurn(this.state, pid);
     // Think in slices of ~12 ms, letting a frame be drawn between them, so the screen never freezes.
-    let slice = performance.now();
-    for (let st = gen.next(); !st.done; st = gen.next()) {
-      if (performance.now() - slice > 12) {
-        await nextFrame();
+    // Frames that carry thinking are not the graphics card's fault: keep them from lowering the resolution.
+    const engine = this.engine;
+    engine.beginBusy();
+    try {
+      let slice = performance.now();
+      for (let st = gen.next(); !st.done; st = gen.next()) {
+        if (performance.now() - slice > 12) {
+          await nextFrame();
+          slice = performance.now();
+        }
+        if (st.value.type === 'move') {
+          engine.endBusy();
+          await this.showAIMove(st.value.armyId, st.value.plane, st.value.tiles);
+          engine.beginBusy();
+          continue;
+        }
+        const e = st.value.engagement;
+        const involvesHuman = e.attacker === this.human || e.defender === this.human;
+        if (involvesHuman) {
+          engine.endBusy();
+          this.changed();
+          this.view.centerOn(e.plane, e.tile);
+          await sleep(350);
+          await this.resolve(e);
+          this.changed();
+          engine.beginBusy();
+        } else await this.resolve(e);
         slice = performance.now();
       }
-      if (st.value.type === 'move') {
-        await this.showAIMove(st.value.armyId, st.value.plane, st.value.tiles);
-        continue;
-      }
-      const e = st.value.engagement;
-      const involvesHuman = e.attacker === this.human || e.defender === this.human;
-      if (involvesHuman) {
-        this.changed();
-        this.view.centerOn(e.plane, e.tile);
-        await sleep(350);
-      }
-      await this.resolve(e);
-      if (involvesHuman) this.changed();
-      slice = performance.now();
+    } finally {
+      engine.endBusy();
     }
     // Let the renderer breathe between AI players.
     await sleep(this.animateAI ? 120 : 0);
