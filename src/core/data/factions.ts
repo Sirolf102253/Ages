@@ -136,7 +136,7 @@ export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
   agartha: { aggression: 0.95, favour: ['stables', 'spire', 'library'], expansion: 1.25 },
   khem: { aggression: 1, favour: ['temple', 'shrine', 'stables'], expansion: 1.2 },
   wisdom: { aggression: 1.2, favour: ['spire', 'shrine', 'academy'], expansion: 1 },
-  brine: { aggression: 1.1, favour: ['stables', 'academy', 'archery'], expansion: 1.25 },
+  brine: { aggression: 1.3, favour: ['stables', 'academy', 'archery'], expansion: 1.45 },
   undermere: { aggression: 0.85, favour: ['market', 'navalyard', 'library'], expansion: 1.1 },
   republic: { aggression: 1, favour: ['library', 'market', 'stables'], expansion: 1.1 },
   morlock: { aggression: 1.05, favour: ['workshop', 'barracks', 'academy'], expansion: 1 },

@@ -75,3 +75,27 @@ thirteen towns by turn 70) and poorly when it shares the Surface; that, and
 human playtests, are for the next pass. The sweep measures the AI playing
 itself: it finds what the AI cannot use and what is plainly too strong, not
 what a person will find most fun.
+
+## Second pass: the Brine Court
+
+`SWEEP_WITH=brine` puts the Brine Court at every table, for a close look
+(60 games a run). It held a fair share with the Surface to itself (0.24)
+but fell to 0.12 with two other Surface nations beside it, and was wiped
+out in a fifth of games; it lost towns evenly to whoever was next door.
+
+| Tried | Brine share | Sharing the Surface with two |
+|---|---|---|
+| As after the first pass | 0.19 | 0.12 |
+| Its drowned strike Terror too | 0.15 | 0.12 |
+| A warier AI that builds walls | 0.13 | 0.12 |
+| **A bolder AI that expands harder** | **0.22** | **0.20** |
+
+The bolder AI (aggression 1.3, expansion 1.45) stays: the drowned come home
+with the tide to take the coasts back, and standing still on a crowded
+shore was what lost. In the random sweep afterwards (120 games) the worlds
+stood at 0.24 / 0.26 / 0.26 and the nations between 0.18 (Khem) and 0.32
+(Mars), the Brine Court at 0.24.
+
+Bolder AIs for Khem and Agartha were tried as well: they rose (to 0.22 and
+0.25) but took the difference from the Surface, which fell back to 0.21,
+so that was left out. The next pass is for human playtests.

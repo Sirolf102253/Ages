@@ -4,6 +4,7 @@
  *
  *   npx vitest run --config tools/balance/vitest.config.ts
  *   SWEEP_GAMES=120 SWEEP_TURNS=180 npx vitest run --config tools/balance/vitest.config.ts
+ *   SWEEP_WITH=brine SWEEP_GAMES=40 npx vitest run --config tools/balance/vitest.config.ts
  */
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
@@ -27,7 +28,10 @@ it('faction sweep', () => {
   const games: unknown[] = [];
   for (let g = 0; g < GAMES; g++) {
     // Each nation takes its turn at the table in rotation, so every one appears about as often.
-    const races = shuffle(rng, [...RACE_IDS]).slice(0, 4) as RaceId[];
+    let races = shuffle(rng, [...RACE_IDS]).slice(0, 4) as RaceId[];
+    // SWEEP_WITH=brine puts one nation at every table (for a close look at it).
+    const fixed = process.env.SWEEP_WITH as RaceId | undefined;
+    if (fixed && !races.includes(fixed)) races = [fixed, ...races.slice(0, 3)];
     const s = createGame({
       seed: SEED * 1000 + g, width: 44, height: 30,
       players: races.map((race, i) => ({ name: race, race, isAI: true, color: PLAYER_COLORS[i], threads: {} })),

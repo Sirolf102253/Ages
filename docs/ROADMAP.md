@@ -100,6 +100,7 @@ Milestones are vertical: each ends with something playable.
 - [x] Scenario editor: draw the ground, found and hand over towns, place armies, name the Powers and choose who plays them, set objectives and a deadline, write the briefing; save, share as files, and play (Scenarios on the main menu)
 - [x] Mods: JSON files that change units, buildings and nations and add new units (Settings → Mods; `docs/MODDING.md`)
 - [x] *General Winter* (the Tsardom) and *The Undying Court* (Khem): four chapters each, crossing the others in 1900–1907; a test that every chapter's objectives can be reached
+- [x] Second balance pass: the Brine Court, which lost when crowded on the Surface, now holds a fair share (0.24)
 - [x] Balance pass: an AI sweep tool (`tools/balance`), a Surface world rule, and faction adjustments that bring the worlds from 0.17 / 0.32 / 0.28 of the towns to 0.23 / 0.27 / 0.26 (`docs/BALANCE.md`)
 
 ## M7 — Shipping shape ✅
@@ -113,4 +114,4 @@ Milestones are vertical: each ends with something playable.
 
 ## Next
 - **More campaigns** that cross the existing ones (the Brine Court, the Sidereal Company, the Morlocks, Agartha, the Starry Wisdom, the Martians)
-- **Balance**: a second sweep pass (the Brine Court when it shares the Surface), and human playtests
+- **Balance**: human playtests (the AI sweeps are done: `docs/BALANCE.md`)
