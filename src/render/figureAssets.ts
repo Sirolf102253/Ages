@@ -38,32 +38,43 @@ export function figureAssetsReady(): boolean {
   return !!parts;
 }
 
+type FigureInfo = { parts: Record<string, { anchors: Record<string, number[]> }> };
+
+/** Use a parts library already in memory (tests read figures.glb from disk). */
+export async function loadFigureAssetsFrom(glb: ArrayBuffer, info: FigureInfo): Promise<void> {
+  parts = readParts(await new GLTFLoader().parseAsync(glb, ''), info);
+}
+
+function readParts(gltf: { scene: THREE.Object3D }, info: FigureInfo): Map<string, FigurePart> {
+  const out = new Map<string, FigurePart>();
+  gltf.scene.updateMatrixWorld(true);
+  for (const node of gltf.scene.children) {
+    const pieces: PartPiece[] = [];
+    node.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = m.material as THREE.MeshStandardMaterial;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', m.geometry.getAttribute('position').clone());
+      geo.setAttribute('normal', m.geometry.getAttribute('normal').clone());
+      if (m.geometry.index) geo.setIndex(m.geometry.index.clone());
+      geo.applyMatrix4(m.matrixWorld);
+      pieces.push({ geo, role: src.name, color: src.color.clone(), metalness: src.metalness, roughness: src.roughness });
+    });
+    out.set(node.name, { pieces, anchors: info.parts[node.name]?.anchors ?? {} });
+  }
+  return out;
+}
+
 /** Load figures.glb + figures.json. Never rejects: on failure the game uses primitive figures. */
 export async function loadFigureAssets(): Promise<void> {
   try {
     const base = `${import.meta.env.BASE_URL}models/`;
     const [gltf, info] = await Promise.all([
       new GLTFLoader().loadAsync(`${base}figures.glb`),
-      fetch(`${base}figures.json`).then((r) => r.json() as Promise<{ parts: Record<string, { anchors: Record<string, number[]> }> }>),
+      fetch(`${base}figures.json`).then((r) => r.json() as Promise<FigureInfo>),
     ]);
-    const out = new Map<string, FigurePart>();
-    gltf.scene.updateMatrixWorld(true);
-    for (const node of gltf.scene.children) {
-      const pieces: PartPiece[] = [];
-      node.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        const src = m.material as THREE.MeshStandardMaterial;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', m.geometry.getAttribute('position').clone());
-        geo.setAttribute('normal', m.geometry.getAttribute('normal').clone());
-        if (m.geometry.index) geo.setIndex(m.geometry.index.clone());
-        geo.applyMatrix4(m.matrixWorld);
-        pieces.push({ geo, role: src.name, color: src.color.clone(), metalness: src.metalness, roughness: src.roughness });
-      });
-      out.set(node.name, { pieces, anchors: info.parts[node.name]?.anchors ?? {} });
-    }
-    parts = out;
+    parts = readParts(gltf, info);
   } catch (e) {
     console.warn('Figure models unavailable, using simple figures.', e);
   }

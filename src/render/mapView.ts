@@ -17,6 +17,7 @@ import { buildRailMesh, railCount } from './rails';
 import { CloudLayer } from './clouds';
 import { NOISE_TEX_GLSL, noiseTexture } from './noise';
 import { FLAG_TIME, baseDisc, bannerPole, cityModel, seamModel, siteModel, unitFigure, wakeRing, type Emitter } from './models';
+import { FigureAnimator } from './figureAnim';
 import { Particles } from './particles';
 import { audio } from '../audio/audio';
 
@@ -370,6 +371,8 @@ export class MapView {
 
   private buildArmy(a: Army): THREE.Object3D {
     const g = new THREE.Group();
+    const anims: FigureAnimator[] = [];
+    g.userData.anims = anims;
     const color = a.owner === -1 ? 0x9a9a9a : this.state.players[a.owner].color;
     const units = armyUnits(this.state, a)
       .slice()
@@ -387,12 +390,14 @@ export class MapView {
       fig.position.set(deck[0] - 0.02, 0.07, deck[1] - 0.06);
       fig.rotation.y = 0.5;
       g.add(fig);
+      anims.push(new FigureAnimator(fig));
     }
     const slots = fleet
       ? shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.2, 0.1], [0.22, -0.12]] : [[0, 0.05], [-0.34, -0.2], [0.34, 0.25]]
       : shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.22, 0.05], [0.22, 0.05]] : [[0, -0.18], [-0.3, 0.16], [0.3, 0.16]];
     shown.forEach((u, i) => {
       const fig = unitFigure(u.def, color, u.race);
+      anims.push(new FigureAnimator(fig));
       const big = (unitDef(u.def).model.scale ?? 1) > 1.25;
       const s = (i === 0 ? 1.15 : 0.95) * (fleet ? 1.16 : 1.3);
       fig.scale.multiplyScalar(big ? s * 0.8 : s);
@@ -574,9 +579,13 @@ export class MapView {
         this.anims.splice(this.anims.indexOf(an), 1);
         continue;
       }
-      // The whole march as one glide: off briskly, easing in at the end, a step's bob per hex.
+      // The whole march as one glide: off briskly, easing in at the end, a step's bob per hex,
+      // the figures striding (or trotting, or rolling) and turned to the road.
       const n = an.points.length - 1;
       const dur = 0.05 + n / 6.5;
+      const figs = (m.obj.userData.anims ?? []) as FigureAnimator[];
+      if (an.t === 0) for (const fa of figs) fa.setMoving(true);
+      const prev = m.obj.position.clone();
       an.t += dt;
       const k = Math.min(1, an.t / dur);
       const x = (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2) * n;
@@ -585,15 +594,26 @@ export class MapView {
       const a = an.points[seg];
       const b = an.points[seg + 1];
       m.obj.position.lerpVectors(a, b, f);
-      m.obj.position.y += Math.sin(f * Math.PI) * 0.1;
+      m.obj.position.y += Math.sin(f * Math.PI) * (figs.some((fa) => fa.rigged) ? 0.03 : 0.1);
       const dx = b.x - a.x;
       const dz = b.z - a.z;
-      if (Math.abs(dx) + Math.abs(dz) > 1e-3) m.obj.rotation.y = Math.atan2(dx, dz) * 0.25;
+      if (Math.abs(dx) + Math.abs(dz) > 1e-3) m.obj.rotation.y = turnToward(m.obj.rotation.y, Math.atan2(dx, dz), dt * 14);
+      const moved = Math.hypot(m.obj.position.x - prev.x, m.obj.position.z - prev.z);
+      for (const fa of figs) fa.advance(moved, dt);
       if (k >= 1) {
         m.obj.position.copy(an.points[an.points.length - 1]);
+        for (const fa of figs) fa.setMoving(false);
         this.anims.splice(this.anims.indexOf(an), 1);
         an.resolve();
       }
+    }
+    // Figures near the eye breathe, look about and settle back to face the viewer after a march.
+    const tgt2 = this.engine.rig.target;
+    for (const [id, m] of ps.armies) {
+      const o = m.obj;
+      if (Math.abs(o.position.x - tgt2.x) > 24 || Math.abs(o.position.z - tgt2.z) > 20) continue;
+      if (!this.anims.some((an) => an.armyId === id) && Math.abs(o.rotation.y) > 1e-3) o.rotation.y = turnToward(o.rotation.y, 0, dt * 5);
+      for (const fa of (o.userData.anims ?? []) as FigureAnimator[]) fa.update(dt);
     }
     this.updateLabels();
   }
@@ -695,4 +715,14 @@ export class MapView {
     });
     for (const [k, el] of this.labels) if (!used.has(k)) el.style.display = 'none';
   }
+}
+
+/** Turn an angle toward a target by the shortest way, at a rate (fraction per frame, clamped). */
+function turnToward(a: number, target: number, rate: number): number {
+  let d = target - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  const k = Math.min(1, rate);
+  const r = a + d * k;
+  return Math.abs(d) < 1e-3 ? target : r;
 }

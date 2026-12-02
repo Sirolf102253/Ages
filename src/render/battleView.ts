@@ -12,6 +12,7 @@ import { TERRAIN, type PlaneId } from '../core/data/terrain';
 import { SPELLS, THREAD_INFO } from '../core/data/spells';
 import type { Engine, SceneLook } from './engine';
 import { baseDisc, mat, unitFigure, wakeRing } from './models';
+import { FigureAnimator, RELEASE, STRIKE, type ActKind } from './figureAnim';
 import { LOOKS as WORLD_LOOKS } from './mapView';
 import { PropGeo } from './props';
 import { Particles } from './particles';
@@ -44,9 +45,13 @@ interface FortObj {
 interface UnitObj {
   root: THREE.Group;
   fig: THREE.Object3D;
+  /** Poses the figure's limbs (or rolls and recoils a machine). */
+  anim: FigureAnimator;
   hp: HTMLDivElement;
   hpFill: HTMLElement;
   dead: boolean;
+  /** Bumped by whatever last turned the figure, so an older turn stops steering it. */
+  turnTok: number;
   badges: HTMLDivElement;
   badgeKey: string;
 }
@@ -61,6 +66,8 @@ export class BattleView {
   private tweens: { t: number; dur: number; fn: (k: number) => void; done: () => void; ease: (k: number) => number }[] = [];
   private unhook: () => void;
   private time = 0;
+  /** The last frame's length, for gaits advanced inside tweens. */
+  private frameDt = 1 / 60;
   private selRing: THREE.Mesh;
   private markers = new THREE.Group();
   /** Additive sparks, flashes and fire; normally blended smoke and dust. */
@@ -447,7 +454,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
     const badges = document.createElement('div');
     badges.className = 'status-badges';
     this.labels.appendChild(badges);
-    this.units.set(u.uid, { root, fig, hp, hpFill: fill, dead: !u.alive, badges, badgeKey: '' });
+    this.units.set(u.uid, { root, fig, anim: new FigureAnimator(fig), hp, hpFill: fill, dead: !u.alive, turnTok: 0, badges, badgeKey: '' });
     if (!u.alive) root.visible = false;
   }
 
@@ -460,6 +467,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
     fig.scale.multiplyScalar(FIG_SCALE);
     o.root.add(fig);
     o.fig = fig;
+    o.anim = new FigureAnimator(fig);
   }
 
   /** Tile tint overlay. */
@@ -511,6 +519,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
   private recoil(uid: number, dir: THREE.Vector3, power = 1) {
     const o = this.units.get(uid);
     if (!o || o.dead) return;
+    o.anim.hit(power);
     const base = o.root.position.clone();
     const push = dir.clone().setY(0).normalize().multiplyScalar(0.16 * power);
     const s0 = o.root.scale.clone();
@@ -632,6 +641,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
     const o = this.units.get(uid);
     if (!o || o.dead) return;
     o.dead = true;
+    o.turnTok++;
     const bu = this.b.units.find((x) => x.uid === uid);
     const arch = bu ? unitDef(bu.def).model.arch : null;
     const at = o.root.position.clone().setY(o.root.position.y + 0.3);
@@ -639,10 +649,14 @@ if (gW.x + gW.y + gW.z > 0.0) {
     if (machine) this.explode(at, arch !== 'gunteam');
     else this.dust(o.root.position, 6, 0x6a6058);
     audio.fall(this.pan(at), machine);
+    o.anim.die();
     const y0 = o.root.position.y;
     const side = Math.sign(Math.sin(uid * 12.9898)) || 1;
+    // A rigged figure crumples first (knees going, the body folding), then goes over.
+    const limp = o.anim.rigged && !machine;
+    if (limp) await this.tween(0.2, () => {});
     await this.tween(0.32, (k) => {
-      o.root.rotation.z = side * k * (machine ? 0.35 : 1.35);
+      o.root.rotation.z = side * k * (machine ? 0.35 : limp ? 0.75 : 1.35);
       o.root.position.y = y0 - (machine ? k * 0.5 : k * k * 0.12);
     }, easeInQuad);
     if (!machine) this.dust(o.root.position, 4, 0x6a6058);
@@ -661,13 +675,18 @@ if (gW.x + gW.y + gW.z > 0.0) {
         case 'move': {
           const o = this.units.get(fx.uid);
           if (!o) break;
-          // One glide along the whole path: quick off the mark, easing into place, a hop per hex.
+          // One glide along the whole path: quick off the mark, easing into place, striding (or
+          // trotting, galloping, scuttling) all the way, a footfall per hex.
           const pts = [o.root.position.clone(), ...fx.path.map((t) => this.tileWorld(t))];
           const flying = !!o.fig.userData.flying;
           const naval = !!o.fig.userData.naval;
           const heavyFoot = ['cavalry', 'beast', 'drake', 'sauropod', 'theropod', 'jackal'].includes(this.archOf(fx.uid));
+          const hop = flying ? 0.05 : o.anim.rigged ? 0.03 : 0.1;
           const n = pts.length - 1;
           let last = 0;
+          const prev = o.root.position.clone();
+          const tok = ++o.turnTok;
+          o.anim.setMoving(true);
           await this.tween((0.07 + n * 0.12) * sp, (k) => {
             const x = k * n;
             const seg = Math.min(n - 1, Math.floor(x));
@@ -675,8 +694,10 @@ if (gW.x + gW.y + gW.z > 0.0) {
             const a = pts[seg];
             const c = pts[seg + 1];
             o.root.position.lerpVectors(a, c, f);
-            o.root.position.y = naval ? -0.12 : Math.sin(f * Math.PI) * (flying ? 0.05 : 0.1);
-            o.root.rotation.y = Math.atan2(c.x - a.x, c.z - a.z);
+            o.root.position.y = naval ? -0.12 : Math.sin(f * Math.PI) * hop;
+            if (o.turnTok === tok) o.root.rotation.y = Math.atan2(c.x - a.x, c.z - a.z);
+            o.anim.advance(Math.hypot(o.root.position.x - prev.x, o.root.position.z - prev.z), this.frameDt);
+            prev.copy(o.root.position);
             // Each hex reached: a puff of dust and a footfall.
             const reached = Math.floor(x + 1e-6);
             while (last < reached && last < n) {
@@ -685,8 +706,8 @@ if (gW.x + gW.y + gW.z > 0.0) {
               if (!flying && !naval) audio.steps(this.pan(pts[last]), heavyFoot, 1);
             }
           }, easeInOutSine);
-          const u = this.b.units.find((x) => x.uid === fx.uid)!;
-          o.root.rotation.y = u.side === 0 ? Math.PI / 2 : -Math.PI / 2;
+          o.anim.setMoving(false);
+          void this.faceFoe(fx.uid, sp);
           break;
         }
         case 'melee': {
@@ -696,10 +717,18 @@ if (gW.x + gW.y + gW.z > 0.0) {
           const from = a.root.position.clone();
           const to = d.root.position.clone();
           const dir = to.clone().sub(from);
+          a.turnTok++;
           a.root.rotation.y = Math.atan2(dir.x, dir.z);
-          // A short draw back, then the lunge.
-          await this.tween(0.07 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, -0.06 * k), easeOutQuad);
-          await this.tween(0.1 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, -0.06 + 0.46 * k), easeInCubic);
+          // The blow drawn back (weapon up, weight back)...
+          await this.tween(0.16 * sp, (k) => {
+            a.root.position.copy(from).addScaledVector(dir, -0.06 * k);
+            a.anim.pose('melee', 0.42 * k);
+          }, easeOutQuad);
+          // ...and struck, landing on this frame.
+          await this.tween(0.08 * sp, (k) => {
+            a.root.position.copy(from).addScaledVector(dir, -0.06 + 0.46 * k);
+            a.anim.pose('melee', 0.42 + (STRIKE - 0.42) * k);
+          }, easeInCubic);
           this.flash(fx.target, 0xff5030);
           const big = ['cavalry', 'beast', 'drake', 'sauropod', 'theropod', 'golem', 'shoggoth', 'tripod', 'tower', 'landship'].includes(this.archOf(fx.uid));
           if (fx.dmg) this.recoil(fx.target, dir, big ? 1.4 : 1);
@@ -713,7 +742,13 @@ if (gW.x + gW.y + gW.z > 0.0) {
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           if (fx.killed) void this.die(fx.target);
           await this.hitStop(fx.dmg);
-          await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.4 * (1 - k)), easeOutCubic);
+          // Follow through and recover.
+          await this.tween(0.16 * sp, (k) => {
+            a.root.position.copy(from).addScaledVector(dir, 0.4 * (1 - k));
+            a.anim.pose('melee', STRIKE + (1 - STRIKE) * k);
+          }, easeOutCubic);
+          a.anim.end();
+          void this.faceFoe(fx.uid, sp);
           await this.wait(0.04 * sp);
           break;
         }
@@ -722,6 +757,9 @@ if (gW.x + gW.y + gW.z > 0.0) {
             // A torpedo runs just under the surface, trailing bubbles, and bursts against the hull.
             const from = this.unitPos(fx.uid).setY(0.02);
             const to = this.unitPos(fx.target).setY(0.02);
+            const sub = this.units.get(fx.uid);
+            sub?.anim.pose('shoot', RELEASE, 'torpedo');
+            sub?.anim.finish(0.5 * sp);
             audio.thud(this.pan(from));
             const fish = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 6), mat(0x2a2e30));
             fish.rotation.z = Math.PI / 2;
@@ -747,6 +785,9 @@ if (gW.x + gW.y + gW.z > 0.0) {
           }
           const from = this.unitPos(fx.uid).setY(0.9);
           const to = this.unitPos(fx.target).setY(0.8);
+          const shooter = this.units.get(fx.uid);
+          // Turn to bear and take aim (draw, level the piece, gather the spell); loose on the last frame.
+          if (shooter) await this.aim(shooter, to, fx.kind, sp);
           const KIND_COLOR: Record<string, number> = { fire: 0xff7a2a, magic: 0xc9a4ff, light: 0xffe8a0, lightning: 0xa8d8ff, vril: 0x4ff0d0, eldritch: 0x6aff9a, bullet: 0xffd070, shell: 0x2a2a2a, grenade: 0x3a4030, stone: 0x8a8070, arrow: 0xf0e0b0 };
           const color = KIND_COLOR[fx.kind] ?? 0xf0e0b0;
           const glow = ['fire', 'magic', 'light', 'lightning', 'vril', 'eldritch', 'bullet'].includes(fx.kind);
@@ -772,6 +813,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
           const arc = fx.kind === 'bullet' || fx.kind === 'lightning' ? 0.02 : fx.kind === 'shell' ? 0.2 : 0.12;
           let trailT = 0;
           await this.tween((fx.kind === 'bullet' ? 0.1 + dist * 0.012 : 0.22 + dist * 0.03) * sp, (k) => {
+            shooter?.anim.pose('shoot', RELEASE + 0.3 * k, fx.kind);
             proj.position.lerpVectors(from, to, k);
             proj.position.y += Math.sin(k * Math.PI) * dist * arc;
             if (k - trailT > 0.06) {
@@ -796,6 +838,8 @@ if (gW.x + gW.y + gW.z > 0.0) {
           if (fx.dmg) this.recoil(fx.target, to.clone().sub(from), fx.kind === 'shell' ? 1.3 : 0.8);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           if (fx.killed) void this.die(fx.target);
+          shooter?.anim.finish(0.22 * sp);
+          void this.faceFoe(fx.uid, sp, 0.15 * sp);
           await this.hitStop(fx.dmg);
           await this.wait(0.06 * sp);
           break;
@@ -808,17 +852,28 @@ if (gW.x + gW.y + gW.z > 0.0) {
           if (!fx.ranged && a) {
             const from = a.root.position.clone();
             const dir = at.clone().sub(from);
+            a.turnTok++;
             a.root.rotation.y = Math.atan2(dir.x, dir.z);
-            await this.tween(0.14 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.3 * k));
+            await this.tween(0.14 * sp, (k) => {
+              a.root.position.copy(from).addScaledVector(dir, 0.3 * k);
+              a.anim.pose('melee', STRIKE * k);
+            }, easeInQuad);
             const heavy = ['hammer', 'axe'].includes(this.weaponOf(fx.uid)) || this.archOf(fx.uid) !== 'infantry';
             audio.thud(this.pan(hit));
             if (heavy) audio.clash(this.pan(hit), true);
             this.sparks(hit.clone().setY(0.7), 0xd8d0c0, 7);
             this.dust(at, 5, 0x8a8478);
-            await this.tween(0.16 * sp, (k) => a.root.position.copy(from).addScaledVector(dir, 0.3 * (1 - k)));
+            await this.tween(0.16 * sp, (k) => {
+              a.root.position.copy(from).addScaledVector(dir, 0.3 * (1 - k));
+              a.anim.pose('melee', STRIKE + (1 - STRIKE) * k);
+            });
+            a.anim.end();
+            void this.faceFoe(fx.uid, sp);
           } else if (a) {
             const from = this.unitPos(fx.uid).setY(0.9);
             const kind = fx.kind ?? 'shell';
+            await this.aim(a, hit, kind, sp);
+            a.anim.finish(0.4 * sp);
             this.muzzle(from, hit, kind === 'shell');
             audio.cannon(this.pan(from), kind === 'shell');
             const proj = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0x2a2a2a));
@@ -840,6 +895,9 @@ if (gW.x + gW.y + gW.z > 0.0) {
         }
         case 'ability': {
           const at = this.unitPos(fx.uid);
+          // Rallying cries are cheered, devices worked; shots and blows animate with their own effects.
+          const gesture: ActKind | null = fx.ability === 'rally' || fx.ability === 'terror' ? 'cheer' : fx.ability === 'web' || fx.ability === 'smoke' || fx.ability === 'searchlight' ? 'cast' : null;
+          if (gesture) this.units.get(fx.uid)?.anim.play(gesture, (gesture === 'cheer' ? 0.9 : 0.6) * sp);
           this.floatText(at.clone().setY(2.0), ACTIVE_INFO[fx.ability].name, 'ability');
           this.glowFx.emit({ pos: at.clone().setY(0.15), count: 18, spread: 0.45, vel: new THREE.Vector3(0, 0.8, 0), velSpread: 0.25, life: [0.4, 0.8], size: [0.12, 0.02], color: 0xffd890, intensity: 2.2 });
           if (fx.ability === 'rally') audio.bell(0, 0.4);
@@ -854,6 +912,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
             if (fx.status === 'burning') this.glowFx.emit({ pos: at.clone().setY(0.5), count: 10, spread: 0.25, vel: new THREE.Vector3(0, 0.9, 0), velSpread: 0.3, life: [0.3, 0.6], size: [0.25, 0.05], color: 0xffa040, color2: 0xff4010, intensity: 2.6 });
             this.floatText(at.clone().setY(1.6), `-${fx.dmg}`, '', info.color);
             this.flash(fx.uid, fx.status === 'burning' ? 0xff7a2a : 0x7fb04a);
+            if (fx.dmg) this.units.get(fx.uid)?.anim.hit(0.5);
             if (fx.killed) void this.die(fx.uid);
             await this.wait(0.25 * sp);
           } else if (fx.gained) {
@@ -872,6 +931,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
           await this.tween((0.1 + from.distanceTo(to) * 0.012) * sp, (k) => proj.position.lerpVectors(from, to, k));
           this.scene.remove(proj);
           if (fx.dmg) this.sparks(to, 0xffe8b0, 5);
+          if (fx.dmg) this.units.get(fx.target)?.anim.hit(0.7);
           this.flash(fx.target, 0xffd070);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           if (fx.killed) void this.die(fx.target);
@@ -882,17 +942,23 @@ if (gW.x + gW.y + gW.z > 0.0) {
           const s = SPELLS[fx.spell];
           const color = THREAD_INFO[s.thread].color;
           audio.magic(s.thread, fx.caster != null ? this.pan(this.unitPos(fx.caster)) : 0);
+          const caster = fx.caster != null ? this.units.get(fx.caster) : undefined;
           if (fx.caster != null) {
             this.flash(fx.caster, color);
             this.glowFx.emit({ pos: this.unitPos(fx.caster).setY(0.2), count: 24, spread: 0.45, vel: new THREE.Vector3(0, 1.4, 0), velSpread: 0.3, life: [0.5, 0.9], size: [0.14, 0.02], color, intensity: 2.5 });
           }
-          await this.wait(0.15 * sp);
+          // The caster gathers the working (arms up, head back) and looses it.
+          if (caster) await this.tween(0.18 * sp, (k) => caster.anim.pose('cast', RELEASE * k), easeOutQuad);
+          else await this.wait(0.15 * sp);
+          caster?.anim.pose('cast', RELEASE + 0.02);
+          caster?.anim.finish(0.4 * sp);
           if (s.combat?.type === 'damage' && fx.hits.length > 2) this.engine.rig.shake(0.1);
           for (const hit of fx.hits) {
             this.flash(hit.uid, color);
             this.arcane(this.unitPos(hit.uid).setY(0.5), color, hit.dmg ? 18 : 10);
             const pos = this.unitPos(hit.uid).setY(1.7);
             if (hit.dmg != null) this.floatText(pos, hit.dmg ? `-${hit.dmg}` : 'resisted', hit.dmg ? '' : 'miss');
+            if (hit.dmg) this.units.get(hit.uid)?.anim.hit(0.8);
             else if (hit.heal != null) this.floatText(pos, `+${hit.heal}`, 'heal');
             else this.floatText(pos, s.name, 'heal');
             if (hit.killed) void this.die(hit.uid);
@@ -912,10 +978,57 @@ if (gW.x + gW.y + gW.z > 0.0) {
         }
         case 'defend':
           this.flash(fx.uid, 0x8ab8ff);
+          this.units.get(fx.uid)?.anim.play('brace', 0.7 * sp);
           break;
         default:
           break;
       }
+    }
+  }
+
+  /** Turn to bear on a point and take aim, posed up to the moment of release. */
+  private aim(o: UnitObj, at: THREE.Vector3, kind: string, sp: number): Promise<void> {
+    if (!o.anim.rigged) {
+      o.anim.pose('shoot', RELEASE, kind);
+      return Promise.resolve();
+    }
+    const dir = at.clone().sub(o.root.position);
+    const r0 = o.root.rotation.y;
+    const d = angleTo(r0, Math.atan2(dir.x, dir.z));
+    const tok = ++o.turnTok;
+    return this.tween(0.15 * sp, (k) => {
+      if (o.turnTok === tok) o.root.rotation.y = r0 + d * k;
+      o.anim.pose('shoot', RELEASE * k, kind);
+    }, easeOutQuad);
+  }
+
+  /** Turn a unit back to face the enemy's side of the field (without holding up the battle). */
+  private faceFoe(uid: number, sp: number, delay = 0): Promise<void> {
+    const o = this.units.get(uid);
+    const u = this.b.units.find((x) => x.uid === uid);
+    if (!o || !u || o.dead) return Promise.resolve();
+    const tok = ++o.turnTok;
+    const face = u.side === 0 ? Math.PI / 2 : -Math.PI / 2;
+    let r0 = 0;
+    let d = 0;
+    return this.tween(delay + 0.22 * sp, (k) => {
+      if (o.turnTok !== tok || o.dead) return;
+      const t = delay > 0 ? Math.max(0, (k * (delay + 0.22 * sp) - delay) / (0.22 * sp)) : k;
+      if (t === 0) {
+        r0 = o.root.rotation.y;
+        d = angleTo(r0, face);
+        return;
+      }
+      o.root.rotation.y = r0 + d * easeOutCubic(t);
+    });
+  }
+
+  /** The winners cheer: weapons up, a hop, a roar. */
+  celebrate(side: number) {
+    for (const u of this.b.units) {
+      if (!u.alive || u.side !== side) continue;
+      const o = this.units.get(u.uid);
+      if (o && !o.dead) o.anim.play('cheer', 1.3 + Math.random() * 0.4);
     }
   }
 
@@ -929,6 +1042,8 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
   private frame(dt: number) {
     this.time += dt;
+    this.frameDt = dt;
+    for (const o of this.units.values()) if (o.root.visible) o.anim.update(dt);
     const h = this.engine.renderer.domElement.clientHeight || 800;
     this.glowFx.update(dt, h, this.engine.camera.fov);
     this.boomLight.intensity *= Math.exp(-dt * 9);
@@ -997,6 +1112,14 @@ if (gW.x + gW.y + gW.z > 0.0) {
 }
 
 // ───────────────────────── easing ─────────────────────────
+
+/** The shortest turn from one heading to another. */
+function angleTo(a: number, b: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
 
 function linear(k: number): number {
   return k;

@@ -205,7 +205,9 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   and city architectures for every nation. Unit figures, horses, creatures (wolves,
   bears, saurians, the sphinx, wyrm, golems and eldritch horrors), warships,
   airships, landships, guns, the settlers' wagon, trees and shrubs are all
-  modelled in Blender. Ground, brick, stone, slate,
+  modelled in Blender. The figures are rigged and alive: they breathe and
+  look about, march with a stride (or a trot, a gallop, a scuttle), swing,
+  thrust, aim, recoil, cast, flinch, crumple and cheer, and wings beat. Ground, brick, stone, slate,
   stucco and timber use CC0 photo textures. A cloud deck hides unexplored land, each world
   has its own colour grade, and particles bring chimney smoke, Rift motes,
   muzzle flashes, shell bursts and spell trails, with camera shake and

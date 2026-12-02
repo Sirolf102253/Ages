@@ -15,6 +15,7 @@ import { unitDef, type ModelSpec } from '../core/data/units';
 import type { City, Site } from '../core/types';
 import { figureAssetsReady, figurePart, type FigurePart, type PartPiece } from './figureAssets';
 import { surfaceTexture, type SurfaceKind } from './textures';
+import { BEASTS, BIPEDS, HORSE, K, beastBones, bipedBones, gameUnits, humanBones, humanCandidates, metresAt, torsoSide, nearestBone, skinByDistance, skinRigid, wingPlans, type ArmSplit, type BonePlan, type RigBone, type RigInfo, type V3 } from './rig';
 
 // ───────────────────────── materials ─────────────────────────
 
@@ -107,8 +108,8 @@ vec3 gSurfB;`)
   };
 }
 
-export function mat(color: number, o: { emissive?: number; ei?: number; metal?: number; rough?: number; opacity?: number; smooth?: boolean; tex?: SurfaceKind; texScale?: number } = {}): THREE.MeshStandardMaterial {
-  const key = `${color}|${o.emissive ?? -1}|${o.ei ?? 1}|${o.metal ?? 0}|${o.rough ?? 0.7}|${o.opacity ?? 1}|${o.smooth ? 's' : 'f'}|${o.tex ?? ''}|${o.texScale ?? ''}`;
+export function mat(color: number, o: { emissive?: number; ei?: number; metal?: number; rough?: number; opacity?: number; smooth?: boolean; tex?: SurfaceKind; texScale?: number; twoSided?: boolean } = {}): THREE.MeshStandardMaterial {
+  const key = `${color}|${o.emissive ?? -1}|${o.ei ?? 1}|${o.metal ?? 0}|${o.rough ?? 0.7}|${o.opacity ?? 1}|${o.smooth ? 's' : 'f'}|${o.tex ?? ''}|${o.texScale ?? ''}|${o.twoSided ? 2 : 1}`;
   let m = matCache.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
@@ -121,6 +122,8 @@ export function mat(color: number, o: { emissive?: number; ei?: number; metal?: 
       transparent: (o.opacity ?? 1) < 1,
       opacity: o.opacity ?? 1,
       depthWrite: (o.opacity ?? 1) >= 1,
+      // Sculpted bodies tear where a lifted arm parts from the coat: show the cloth's inside there, not a hole.
+      side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide,
     });
     if (o.tex) {
       const scale = o.texScale ?? 7;
@@ -144,49 +147,155 @@ function smoothOf(m: THREE.Material): THREE.Material {
   if (!s) {
     const sm = m as THREE.MeshStandardMaterial;
     const em = sm.emissive?.getHex() ?? 0;
-    s = mat(sm.color.getHex(), { emissive: em || undefined, ei: sm.emissiveIntensity, metal: sm.metalness, rough: sm.roughness, opacity: sm.opacity, smooth: true });
+    s = mat(sm.color.getHex(), { emissive: em || undefined, ei: sm.emissiveIntensity, metal: sm.metalness, rough: sm.roughness, opacity: sm.opacity, smooth: true, twoSided: true });
     smoothCache.set(m, s);
   }
   return s;
 }
 
+/** How a piece of geometry is skinned in a rigged figure: one bone, the nearest of some bones vertex by vertex, or (undefined) the bone nearest its middle. */
+type SkinSel = number | number[] | undefined;
+
 class Builder {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private m = new THREE.Matrix4();
+  /** A rigged builder (unit figures) skins everything it is given to its bones; bone 0 is the figure's root. */
+  readonly bones: RigBone[] = [];
+  /** World rest rotation of each bone (merged rigs may be turned). */
+  private rots: THREE.Quaternion[] = [];
+  private rigCount = 0;
+  /** Bone for geometry added without a skin choice (null: the bone nearest its middle). */
+  skinTo: number | null = null;
+
+  constructor(readonly rigged = false) {
+    if (rigged) {
+      this.bones.push({ role: 'root', rig: -1, parent: -1, pivot: new THREE.Vector3(), segs: [] });
+      this.rots.push(new THREE.Quaternion());
+    }
+  }
+
   add(geo: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): this {
     this.m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
     return this.addM(geo, material, this.m);
   }
   /** Add geometry with an arbitrary transform (keeps only position and normal). */
-  addM(geo: THREE.BufferGeometry, material: THREE.Material, m: THREE.Matrix4): this {
+  addM(geo: THREE.BufferGeometry, material: THREE.Material, m: THREE.Matrix4, skin?: SkinSel, split?: ArmSplit): this {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m);
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+    if (this.rigged) {
+      if (typeof skin === 'number') skinRigid(g, skin);
+      else if (Array.isArray(skin)) skinByDistance(g, this.bones, skin, split);
+      else skinRigid(g, this.skinTo ?? nearestBone(g, this.bones));
+    }
     let list = this.parts.get(material);
     if (!list) this.parts.set(material, (list = []));
     list.push(g);
     return this;
   }
-  /** Add every piece of a Blender part, choosing each piece's material. */
-  addPart(part: FigurePart, matFor: (p: PartPiece) => THREE.Material, m: THREE.Matrix4): this {
-    for (const p of part.pieces) this.addM(p.geo, matFor(p), m);
+  /** Add every piece of a Blender part, choosing each piece's material (and, in a rigged figure, its bones). */
+  addPart(part: FigurePart, matFor: (p: PartPiece) => THREE.Material, m: THREE.Matrix4, skin?: (p: PartPiece) => SkinSel, split?: ArmSplit): this {
+    for (const p of part.pieces) this.addM(p.geo, matFor(p), m, skin?.(p), split);
     return this;
   }
-  /** Append another builder's parts transformed. */
-  merge(other: Builder, x = 0, y = 0, z = 0, s = 1, ry = 0): this {
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(s, s, s));
+  /** Add a rig's bones; returns each role's bone index. */
+  addRig(plans: BonePlan[], info: RigInfo, parent = 0): Record<string, number> {
+    const idx: Record<string, number> = {};
+    if (!this.rigged) return idx;
+    const rig = this.rigCount++;
+    plans.forEach((pl, i) => {
+      idx[pl.role] = this.bones.length;
+      this.bones.push({ role: pl.role, rig, parent: pl.parent ? idx[pl.parent] : parent, pivot: pl.pivot.clone(), segs: pl.segs, info: i === 0 ? info : undefined });
+      this.rots.push(this.rots[pl.parent ? idx[pl.parent] : parent].clone());
+    });
+    return idx;
+  }
+  /** Indices of the bones in a role map (for skinning a part to any of them). */
+  static all(idx: Record<string, number>): number[] {
+    return Object.values(idx);
+  }
+  /** Append another builder's parts (and bones, under `parentBone`) transformed. */
+  merge(other: Builder, x = 0, y = 0, z = 0, s = 1, ry = 0, parentBone = 0): this {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0));
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s));
+    let map: number[] | null = null;
+    if (this.rigged && other.rigged) {
+      const base = this.bones.length;
+      map = other.bones.map((_, i) => (i === 0 ? parentBone : base + i - 1));
+      for (let i = 1; i < other.bones.length; i++) {
+        const ob = other.bones[i];
+        this.bones.push({
+          role: ob.role,
+          rig: ob.rig + this.rigCount,
+          parent: map[ob.parent],
+          pivot: ob.pivot.clone().applyMatrix4(m),
+          segs: ob.segs.map((sg) => ({ a: sg.a.clone().applyMatrix4(m), b: sg.b.clone().applyMatrix4(m), r: sg.r * s })),
+          info: ob.info,
+        });
+        this.rots.push(q.clone().multiply(other.rots[i]));
+      }
+      this.rigCount += other.rigCount;
+    }
     for (const [mtl, geos] of other.parts) {
       let list = this.parts.get(mtl);
       if (!list) this.parts.set(mtl, (list = []));
-      for (const g of geos) list.push(g.clone().applyMatrix4(m));
+      for (const g of geos) {
+        const c = g.clone().applyMatrix4(m);
+        if (map) {
+          const si = c.getAttribute('skinIndex') as THREE.BufferAttribute;
+          const arr = si.array as Uint16Array;
+          for (let k = 0; k < arr.length; k++) arr[k] = map[arr[k]];
+        } else if (this.rigged) skinRigid(c, parentBone);
+        else if (other.rigged) {
+          c.deleteAttribute('skinIndex');
+          c.deleteAttribute('skinWeight');
+        }
+        list.push(c);
+      }
     }
     return this;
   }
   build(shadow = true): THREE.Group {
     const g = new THREE.Group();
+    const rigged = this.rigged && this.bones.length > 1;
+    let skeleton: THREE.Skeleton | undefined;
+    if (rigged) {
+      const bones = this.bones.map((rb) => {
+        const bone = new THREE.Bone();
+        bone.name = rb.role;
+        bone.userData = { role: rb.role, rig: rb.rig, info: rb.info };
+        return bone;
+      });
+      this.bones.forEach((rb, i) => {
+        const bone = bones[i];
+        if (i === 0) {
+          g.add(bone);
+          bone.position.copy(rb.pivot);
+          return;
+        }
+        // Rest pose: each bone at its pivot, turned as its rig was merged in.
+        const pr = this.rots[rb.parent];
+        const inv = pr.clone().invert();
+        bones[rb.parent].add(bone);
+        bone.position.copy(rb.pivot).sub(this.bones[rb.parent].pivot).applyQuaternion(inv);
+        bone.quaternion.copy(inv.multiply(this.rots[i]));
+      });
+      g.updateMatrixWorld(true);
+      skeleton = new THREE.Skeleton(bones);
+      g.userData.rigged = true;
+    }
     for (const [mtl, geos] of this.parts) {
       const merged = mergeGeometries(geos);
       if (!merged) continue;
-      const mesh = new THREE.Mesh(merged, mtl);
+      if (this.rigged && !rigged) {
+        merged.deleteAttribute('skinIndex');
+        merged.deleteAttribute('skinWeight');
+      }
+      let mesh: THREE.Mesh;
+      if (skeleton) {
+        const sm = new THREE.SkinnedMesh(merged, mtl);
+        sm.bind(skeleton, new THREE.Matrix4());
+        mesh = sm;
+      } else mesh = new THREE.Mesh(merged, mtl);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
       g.add(mesh);
@@ -382,6 +491,8 @@ interface HumanoidInfo {
   torsoY: number;
   /** Seat point (riders), in the figure's own coordinates. */
   seat?: THREE.Vector3;
+  /** Its bones by role (rigged figures with the parts library). */
+  bones: Record<string, number>;
 }
 
 const HORSE_COATS = [0x4a2e1c, 0x6a4022, 0x1e1814, 0x6e685e, 0x352419];
@@ -429,33 +540,106 @@ function humanoid(c: FigureCtx, s = 1, opts: HumanoidOpts = {}): HumanoidInfo {
   const body = figurePart(opts.rider ? `rider_${pose}` : `body_${outfit}_${pose}`) ?? figurePart('body_tunic_rest');
   if (!body) return humanoidSimple(c, s, opts);
   const root = new THREE.Matrix4().makeScale(s, s, s);
-  b.addPart(body, (p) => roleMat(c, p, opts.skinHead), root);
+  const rigPose = opts.rider ? (pose === 'lance' ? 'lance' : pose === 'rest' ? 'rest' : 'one') : (pose as 'rifle' | 'one' | 'pole' | 'rest');
+  const bones = b.addRig(humanBones(rigPose, !!opts.rider, s), { kind: 'humanoid', pose: rigPose, rider: !!opts.rider, robe: !!opts.robe });
+  const cands = (role: string) => humanCandidates(role).map((r) => bones[r]).filter((i) => i != null);
+  const split: ArmSplit = {
+    arm: new Set([bones.armR, bones.foreR, bones.armL, bones.foreL]),
+    chest: bones.chest,
+    region: torsoSide(outfit, !!opts.rider, s),
+    shoulderY: 1.4 * K * s,
+  };
+  b.addPart(body, (p) => roleMat(c, p, opts.skinHead), root, (p) => cands(p.role), split);
   const hv = body.anchors.head;
   const headM = root.clone().multiply(translate(hv, 1));
-  const part = (name: string, m: THREE.Matrix4, skin?: THREE.Material) => {
+  const part = (name: string, m: THREE.Matrix4, skin?: THREE.Material, bone?: number) => {
     const p = figurePart(name);
-    if (p) b.addPart(p, (pc) => roleMat(c, pc, skin), m);
+    if (p) b.addPart(p, (pc) => roleMat(c, pc, skin), m, () => bone);
   };
-  part('head', headM, opts.skinHead);
+  part('head', headM, opts.skinHead, bones.head);
   const hat = opts.hat ?? spec.hat ?? 'none';
   const bare = opts.skinHead != null;
-  if (!bare && hat !== 'hood' && hat !== 'bandages' && hat !== 'nemes' && hat !== 'crest') part('hair', headM);
-  if (!bare && !NO_MOUSTACHE.has(hat) && hash2(spec.body, spec.trim, 11) < 0.55) part('moustache', headM);
-  if (hat !== 'none') part(`hat_${hat}`, headM);
-  if (w !== 'none' && body.anchors.weapon) part(`wpn_${w}`, root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.weapon)));
-  if (spec.shield && body.anchors.shield) part('shield', root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.shield)));
+  if (!bare && hat !== 'hood' && hat !== 'bandages' && hat !== 'nemes' && hat !== 'crest') part('hair', headM, undefined, bones.head);
+  if (!bare && !NO_MOUSTACHE.has(hat) && hash2(spec.body, spec.trim, 11) < 0.55) part('moustache', headM, undefined, bones.head);
+  if (hat !== 'none') part(`hat_${hat}`, headM, undefined, bones.head);
+  if (w !== 'none' && body.anchors.weapon) part(`wpn_${w}`, root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.weapon)), undefined, bones.foreR);
+  if (spec.shield && body.anchors.shield) part('shield', root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.shield)), undefined, bones.foreL);
   const headY = hv[1] * s;
   const torsoY = 0.315 * s;
+  b.skinTo = bones.head ?? null;
   if (spec.horns) for (const side of [-1, 1]) b.add(G.cone(0.012 * s, 0.07 * s, 4), mat(0x2a2020), side * 0.022 * s, headY + 0.04 * s, hv[2] * s, 0, 0, side * -0.6);
-  if (spec.wings === 'bat') {
-    const wm = mat(0x1a0a10, { rough: 0.5 });
-    for (const side of [-1, 1]) {
-      b.add(G.box(0.24 * s, 0.14 * s, 0.006 * s), wm, side * 0.15 * s, torsoY + 0.06 * s, -0.06 * s, 0, side * 0.5, side * 0.35);
-      b.add(G.cone(0.01 * s, 0.05 * s, 3), wm, side * 0.26 * s, torsoY + 0.15 * s, -0.12 * s, 0, 0, side * -0.4);
-    }
-  }
+  b.skinTo = null;
+  if (spec.wings === 'bat') batWings(c, s, torsoY, bones.chest);
   const seat = body.anchors.seat ? new THREE.Vector3(...body.anchors.seat).multiplyScalar(s) : undefined;
-  return { headY, headZ: hv[2] * s, torsoY, seat };
+  return { headY, headZ: hv[2] * s, torsoY, seat, bones };
+}
+
+/** Bones for a pair of wings on a back (devils, night-gaunts), so they beat. Returns [right, left]. */
+function wingBones(b: Builder, root: THREE.Vector3, reach: number, parent: number | undefined, kind: 'bat' | 'feather' = 'bat'): [number | undefined, number | undefined] {
+  const plans: BonePlan[] = [-1, 1].map((side, i) => {
+    const r = new THREE.Vector3(side * root.x, root.y, root.z);
+    return { role: `wing${i}`, parent: null, pivot: r, segs: [{ a: r, b: new THREE.Vector3(side * (root.x + reach), root.y + reach * 0.3, root.z), r: reach * 0.35 }] };
+  });
+  const w = b.addRig(plans, { kind: 'wings', wing: kind, legs: [{ side: -1, front: true }, { side: 1, front: true }] }, parent ?? 0);
+  return [w.wing0, w.wing1];
+}
+
+function batWings(c: FigureCtx, s: number, torsoY: number, chest: number | undefined) {
+  const { b } = c;
+  const wm = mat(0x1a0a10, { rough: 0.5 });
+  const bones = wingBones(b, new THREE.Vector3(0.04 * s, torsoY + 0.06 * s, -0.06 * s), 0.3 * s, chest);
+  for (const [i, side] of [-1, 1].entries()) {
+    b.skinTo = bones[i] ?? null;
+    b.add(G.box(0.24 * s, 0.14 * s, 0.006 * s), wm, side * 0.15 * s, torsoY + 0.06 * s, -0.06 * s, 0, side * 0.5, side * 0.35);
+    b.add(G.cone(0.01 * s, 0.05 * s, 3), wm, side * 0.26 * s, torsoY + 0.15 * s, -0.12 * s, 0, 0, side * -0.4);
+  }
+  b.skinTo = null;
+}
+
+/** Bones for a creature from the parts library (none for vehicles and shapeless things). */
+function creatureRig(b: Builder, name: string, m: THREE.Matrix4): Record<string, number> {
+  const toFig = (p: V3) => gameUnits(p).applyMatrix4(m);
+  const scale = m.getMaxScaleOnAxis();
+  const beast = BEASTS[name];
+  if (beast) {
+    const r = beastBones(beast, toFig, scale);
+    const idx = b.addRig(r.plans, r.info);
+    if (r.wings) Object.assign(idx, b.addRig(r.wings.plans, r.wings.info, idx.body));
+    return idx;
+  }
+  const biped = BIPEDS[name];
+  if (biped) {
+    const idx = b.addRig(bipedBones(biped, toFig), { kind: 'humanoid', pose: 'rest', heavy: biped.heavy });
+    if (biped.wings) {
+      const w = wingPlans(biped.wings, 'bat', toFig, scale);
+      Object.assign(idx, b.addRig(w.plans, w.info, idx.chest));
+    }
+    return idx;
+  }
+  return {};
+}
+
+/** A Martian fighting-machine's bones: the hood, three jointed legs, the heat-ray arm and the tentacles. */
+function tripodRig(b: Builder, H: number) {
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const plans: BonePlan[] = [{ role: 'body', parent: null, pivot: v(0, H, 0), segs: [{ a: v(0, H - 0.07, 0), b: v(0, H + 0.06, 0), r: 0.12 }] }];
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + Math.PI / 2;
+    const hip = v(Math.cos(a) * 0.05, H - 0.06, Math.sin(a) * 0.05);
+    const knee = v(Math.cos(a) * 0.19, H + 0.07, Math.sin(a) * 0.19);
+    const foot = v(Math.cos(a) * 0.3, 0.012, Math.sin(a) * 0.3);
+    plans.push({ role: `leg${k}`, parent: 'body', pivot: hip, segs: [{ a: hip, b: knee, r: 0.02 }] });
+    plans.push({ role: `leg${k}lo`, parent: `leg${k}`, pivot: knee, segs: [{ a: knee, b: foot, r: 0.02 }] });
+  }
+  const sh = v(0.06, H - 0.05, 0.07);
+  const el = v(0.12, H - 0.13, 0.15);
+  plans.push({ role: 'arm', parent: 'body', pivot: sh, segs: [{ a: sh, b: el, r: 0.025 }, { a: el, b: v(0.14, H - 0.1, 0.28), r: 0.03 }] });
+  [-0.04, 0, 0.04].forEach((x, i) => {
+    const t0 = v(x, H - 0.07, -0.02);
+    const t1 = v(x * 1.6, H - 0.2, 0.02);
+    plans.push({ role: `ten${i}`, parent: 'body', pivot: t0, segs: [{ a: t0, b: t1, r: 0.012 }, { a: t1, b: v(x * 1.2, H - 0.3, 0.06), r: 0.012 }] });
+  });
+  b.addRig(plans, { kind: 'tripod' });
 }
 
 /** The original primitive figure, used if the parts library didn't load. */
@@ -493,7 +677,7 @@ function humanoidSimple(c: FigureCtx, s = 1, opts: HumanoidOpts = {}): HumanoidI
     }
   }
   if (!opts.noWeapon) weapon(c, 0.11 * s, torsoY - 0.08 * s, 0.05 * s, s);
-  return { headY, headZ: 0, torsoY };
+  return { headY, headZ: 0, torsoY, bones: {} };
 }
 
 function quadruped(c: FigureCtx, s: number, kind: 'horse' | 'beast' | 'bear' | 'lion' | 'drake', bodyMat: THREE.Material, accent: THREE.Material) {
@@ -557,7 +741,7 @@ function theropod(c: FigureCtx, s: number, bodyMat: THREE.Material, belly: THREE
 }
 
 function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group {
-  const b = new Builder();
+  const b = new Builder(true);
   const skinColor = race ? RACES[race].palette.skin : spec.skin ?? 0xd0a080;
   const c: FigureCtx = {
     b,
@@ -570,11 +754,22 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     ownerMat: mat(owner, { rough: 0.5 }),
     glow: spec.glow != null ? glowMat(spec.glow) : null,
   };
-  // Vehicles and guns modelled in Blender (game units, facing +z), coloured per unit.
-  const vehicle = (name: string): boolean => {
+  // Vehicles, guns and creatures modelled in Blender (game units, facing +z), coloured per unit.
+  // A creature with a rig gets its bones first and is skinned to them.
+  const vehicle = (name: string, m = new THREE.Matrix4(), mc: FigureCtx = c): Record<string, number> | null => {
+    const p = figurePart(name);
+    if (!p) return null;
+    const bones = creatureRig(b, name, m);
+    const all = Builder.all(bones);
+    b.addPart(p, (pc) => roleMat(mc, pc), m, all.length ? () => all : () => 0);
+    return bones;
+  };
+  /** A gun on its carriage, on a bone of its own so it can recoil. */
+  const gun = (name: string): boolean => {
     const p = figurePart(name);
     if (!p) return false;
-    b.addPart(p, (pc) => roleMat(c, pc), new THREE.Matrix4());
+    const g = b.addRig([{ role: 'gun', parent: null, pivot: new THREE.Vector3(0, 0.08, 0), segs: [] }], { kind: 'gun' });
+    b.addPart(p, (pc) => roleMat(c, pc), new THREE.Matrix4(), () => g.gun);
     return true;
   };
   switch (spec.arch) {
@@ -601,7 +796,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       if (wagon) {
         // A covered wagon with the colonist walking at the lead.
         b.addPart(wagon, (p) => roleMat(c, p), new THREE.Matrix4().makeScale(0.82, 0.82, 0.82));
-        const fig = new Builder();
+        const fig = new Builder(true);
         humanoid({ ...c, b: fig }, 0.85, { noWeapon: true });
         b.merge(fig, -0.2, 0, 0.36);
         break;
@@ -611,7 +806,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       b.add(G.cyl(0.11, 0.11, 0.28, 8, ), mat(0xe8e0c8), 0, 0.17, 0, Math.PI / 2, 0, 0);
       b.add(G.box(0.012, 0.1, 0.012), mat(WOOD), 0.08, 0.3, -0.12);
       b.add(G.box(0.08, 0.05, 0.004), c.ownerMat, 0.12, 0.33, -0.12);
-      const fig = new Builder();
+      const fig = new Builder(true);
       humanoid({ ...c, b: fig }, 0.8, { noWeapon: true });
       b.merge(fig, 0, 0, 0.24);
       break;
@@ -620,30 +815,35 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       const mount = spec.mount ?? 'horse';
       const RIDER = 0.72;
       // Seat the rider so their seat lands at `seatY` (simple figures fall back to the old offsets).
-      const seatRider = (seatY: number, z: number) => {
-        const rider = new Builder();
+      const seatRider = (seatY: number, z: number, mountBone = 0) => {
+        const rider = new Builder(true);
         const info = humanoid({ ...c, b: rider }, figureAssetsReady() ? RIDER : 0.8, { rider: true });
-        if (info.seat) b.merge(rider, -info.seat.x, seatY - info.seat.y, z - info.seat.z);
-        else b.merge(rider, 0, seatY - 0.12, z);
+        if (info.seat) b.merge(rider, -info.seat.x, seatY - info.seat.y, z - info.seat.z, 1, 0, mountBone);
+        else b.merge(rider, 0, seatY - 0.12, z, 1, 0, mountBone);
       };
       const horse = figurePart('horse');
       if (mount === 'horse' && horse) {
         const hide = HORSE_COATS[Math.floor(hash2(spec.body, spec.trim, 5) * HORSE_COATS.length)];
-        b.addPart(horse, (p) => roleMat(c, p, undefined, hide), new THREE.Matrix4().makeScale(RIDER, RIDER, RIDER));
+        const hm = new THREE.Matrix4().makeScale(RIDER, RIDER, RIDER);
+        const rb = beastBones(HORSE, (p) => metresAt(1)(p).applyMatrix4(hm), K * RIDER);
+        const hb = b.addRig(rb.plans, rb.info);
+        const all = Builder.all(hb);
+        b.addPart(horse, (p) => roleMat(c, p, undefined, hide), hm, () => all);
         const sa = horse.anchors.saddle;
-        seatRider(sa[1] * RIDER, sa[2] * RIDER);
+        seatRider(sa[1] * RIDER, sa[2] * RIDER, hb.body);
         break;
       }
-      const mountPart = mount === 'bear' ? figurePart('bear') : mount === 'raptor' ? figurePart('theropod') : undefined;
-      if (mountPart) {
+      const mountName = mount === 'bear' ? 'bear' : mount === 'raptor' ? 'theropod' : undefined;
+      const mountPart = mountName ? figurePart(mountName) : undefined;
+      if (mountName && mountPart) {
         const ms = mount === 'raptor' ? 0.85 : 1;
         const mc = mount === 'raptor' ? { ...c, body: mat(0x5a7a4a), trim: mat(0xc8c090) } : { ...c, body: mat(0x4a3424, { rough: 1 }) };
-        b.addPart(mountPart, (pc) => roleMat(mc, pc), new THREE.Matrix4().makeScale(ms, ms, ms));
+        const mb = vehicle(mountName, new THREE.Matrix4().makeScale(ms, ms, ms), mc);
         const sa = mountPart.anchors.saddle;
-        seatRider(sa[1] * ms, sa[2] * ms);
+        seatRider(sa[1] * ms, sa[2] * ms, mb?.body);
         break;
       }
-      const rider = new Builder();
+      const rider = new Builder(true);
       humanoid({ ...c, b: rider }, 0.8, {});
       if (mount === 'raptor') {
         theropod(c, 1, mat(0x5a7a4a), mat(0xc8c090));
@@ -679,7 +879,12 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     case 'flyer': {
       b.add(G.sph(0.08, 7, 5).scale(0.9, 0.8, 1.5), c.body, 0, 0.28, 0);
-      for (const side of [-1, 1]) b.add(G.box(0.3, 0.01, 0.12), c.trim, side * 0.17, 0.3, 0, 0, 0, side * 0.3);
+      const wings = wingBones(b, new THREE.Vector3(0.05, 0.29, 0), 0.3, 0, 'feather');
+      for (const [i, side] of [-1, 1].entries()) {
+        b.skinTo = wings[i] ?? null;
+        b.add(G.box(0.3, 0.01, 0.12), c.trim, side * 0.17, 0.3, 0, 0, 0, side * 0.3);
+      }
+      b.skinTo = null;
       if (c.glow) b.add(G.ico(0.05, 0), c.glow, 0, 0.36, 0);
       break;
     }
@@ -716,6 +921,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
         b.add(G.cyl(r, r * 0.85, len, 6), m, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, e.x, e.y, e.z);
       };
       const H = 0.6;
+      tripodRig(b, H);
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + Math.PI / 2;
         const hip = [Math.cos(a) * 0.05, H - 0.06, Math.sin(a) * 0.05];
@@ -801,7 +1007,9 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     }
     case 'skeleton': {
       const r = humanoid({ ...c, skin: mat(spec.body), body: mat(spec.body), trim: mat(spec.trim) }, 0.95, { hat: spec.hat ?? 'none' });
+      b.skinTo = r.bones.head ?? null;
       if (c.glow) for (const x of [-0.016, 0.016]) b.add(G.sph(0.008, 4, 3), c.glow, x, r.headY + 0.004, r.headZ + 0.022);
+      b.skinTo = null;
       break;
     }
     case 'elemental': {
@@ -820,8 +1028,8 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       break;
     }
     case 'gunteam': {
-      if (vehicle('maxim')) {
-        const crew = new Builder();
+      if (gun('maxim')) {
+        const crew = new Builder(true);
         humanoid({ ...c, b: crew, spec: { ...spec, weapon: 'none' } }, 0.8, { noWeapon: true });
         b.merge(crew, -0.13, 0, -0.08, 1, 0.4);
         b.merge(crew, 0.12, 0, -0.1, 1, -0.3);
@@ -832,15 +1040,15 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       b.add(G.box(0.05, 0.05, 0.1), mat(IRON, { metal: 0.6 }), 0, 0.13, 0.1);
       b.add(G.cyl(0.022, 0.022, 0.14, 8), mat(0x6a6a50, { metal: 0.5 }), 0, 0.14, 0.2, Math.PI / 2);
       b.add(G.box(0.08, 0.06, 0.01), c.ownerMat, 0, 0.17, 0.06);
-      const crew = new Builder();
+      const crew = new Builder(true);
       humanoid({ ...c, b: crew, spec: { ...spec, weapon: 'none' } }, 0.8, { noWeapon: true });
       b.merge(crew, -0.12, 0, -0.04, 1, 0.4);
       b.merge(crew, 0.13, 0, -0.06, 1, -0.3);
       break;
     }
     case 'artillery': {
-      if (vehicle('howitzer')) {
-        const crew = new Builder();
+      if (gun('howitzer')) {
+        const crew = new Builder(true);
         humanoid({ ...c, b: crew, spec: { ...spec, hat: 'stahlhelm' } }, 0.8, { noWeapon: true });
         b.merge(crew, 0.2, 0, -0.06, 1, -0.6);
         b.merge(crew, -0.19, 0, 0.02, 1, 0.5);
@@ -852,7 +1060,7 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       b.add(G.cyl(0.03, 0.042, 0.34, 10), mat(IRON, { metal: 0.6, rough: 0.35 }), 0, 0.17, 0.12, Math.PI / 2 - 0.45);
       b.add(G.box(0.04, 0.03, 0.26), c.body, 0, 0.05, -0.14, 0.15);
       b.add(G.box(0.1, 0.01, 0.04), c.ownerMat, 0, 0.19, 0.055);
-      const crew = new Builder();
+      const crew = new Builder(true);
       humanoid({ ...c, b: crew, spec: { ...spec, hat: 'stahlhelm' } }, 0.8, { noWeapon: true });
       b.merge(crew, 0.18, 0, -0.1, 1, -0.6);
       break;
@@ -958,32 +1166,38 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     case 'mummy': {
       const wraps = mat(spec.body, { rough: 1 });
       const r = humanoid({ ...c, body: wraps, trim: wraps }, 1, { skinHead: wraps, hat: 'none' });
+      b.skinTo = r.bones.chest ?? null;
       b.add(G.box(0.08, 0.03, 0.02), mat(BRASS, { metal: 0.6 }), 0, r.torsoY + 0.045, 0.028);
+      b.skinTo = r.bones.head ?? null;
       if (c.glow) for (const x of [-0.014, 0.014]) b.add(G.sph(0.007, 4, 3), c.glow, x, r.headY + 0.004, r.headZ + 0.022);
+      b.skinTo = null;
       break;
     }
     case 'jackal': {
       const r = humanoid({ ...c, skin: mat(0x1e1e24) }, 1, { hat: 'none', skinHead: mat(0x1e1e24) });
+      b.skinTo = r.bones.head ?? null;
       b.add(G.box(0.024, 0.024, 0.07), mat(0x1e1e24), 0, r.headY - 0.008, r.headZ + 0.045);
       for (const x of [-0.018, 0.018]) b.add(G.cone(0.011, 0.07, 4), mat(0x1e1e24), x, r.headY + 0.055, r.headZ, 0, 0, x > 0 ? -0.15 : 0.15);
-      b.add(G.cyl(0.06, 0.06, 0.016, 12), mat(BRASS, { metal: 0.7, rough: 0.3 }), 0, r.torsoY + 0.045, 0);
       if (c.glow) for (const x of [-0.014, 0.014]) b.add(G.sph(0.007, 4, 3), c.glow, x, r.headY + 0.008, r.headZ + 0.022);
+      b.skinTo = r.bones.chest ?? null;
+      b.add(G.cyl(0.06, 0.06, 0.016, 12), mat(BRASS, { metal: 0.7, rough: 0.3 }), 0, r.torsoY + 0.045, 0);
+      b.skinTo = null;
       break;
     }
     case 'sphinx': {
       const sph = figurePart('sphinx');
       if (sph) {
-        b.addPart(sph, (pc) => roleMat(c, pc), new THREE.Matrix4());
+        const bones = vehicle('sphinx')!;
         // a great human head in the nemes headdress
         const hm = translate(sph.anchors.head, 1).multiply(new THREE.Matrix4().makeScale(2.2, 2.2, 2.2));
         const head = figurePart('head');
         const nemes = figurePart('hat_nemes');
-        if (head) b.addPart(head, (pc) => roleMat(c, pc), hm);
-        if (nemes) b.addPart(nemes, (pc) => roleMat(c, pc), hm);
+        if (head) b.addPart(head, (pc) => roleMat(c, pc), hm, () => bones.neck);
+        if (nemes) b.addPart(nemes, (pc) => roleMat(c, pc), hm, () => bones.neck);
         break;
       }
       quadruped(c, 1, 'lion', c.body, mat(0x2a5ab0));
-      const head = new Builder();
+      const head = new Builder(true);
       head.add(G.sph(0.045, 7, 5), c.skin, 0, 0, 0);
       headgear({ ...c, b: head }, 'nemes', 0, 0.85);
       b.merge(head, 0, 0.36, 0.15);
@@ -992,10 +1206,12 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     case 'deepone': {
       const sk = mat(spec.skin ?? 0x5a8a70);
       const r = humanoid({ ...c, skin: sk }, 1, { hat: 'none', skinHead: sk });
+      b.skinTo = r.bones.head ?? null;
       b.add(G.sph(0.042, 9, 7), smoothOf(sk), 0, r.headY - 0.004, r.headZ + 0.006, 0, 0, 0, 1.15, 0.85, 1.25);
       for (const x of [-0.026, 0.026]) b.add(G.sph(0.012, 6, 4), mat(0xe8e0a0, { emissive: 0x404020 }), x, r.headY + 0.006, r.headZ + 0.034);
       b.add(G.cone(0.016, 0.08, 3), sk, 0, r.headY + 0.03, r.headZ - 0.03, -0.6);
       for (const x of [-0.045, 0.045]) b.add(G.cone(0.012, 0.04, 3), sk, x, r.headY, r.headZ - 0.008, 0, 0, x > 0 ? -1.3 : 1.3);
+      b.skinTo = null;
       break;
     }
     case 'shoggoth': {
@@ -1042,7 +1258,12 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
     case 'gaunt': {
       const gm = mat(spec.body, { rough: 0.35 });
       const r = humanoid({ ...c, skin: gm, body: gm, trim: gm, spec: { ...spec, wings: 'none' } }, 1, { noWeapon: true, hat: 'none', skinHead: gm });
-      for (const side of [-1, 1]) b.add(G.box(0.34, 0.008, 0.2), gm, side * 0.22, r.torsoY + 0.05, -0.06, 0, 0, side * 0.3);
+      const wings = wingBones(b, new THREE.Vector3(0.05, r.torsoY + 0.05, -0.06), 0.38, r.bones.chest);
+      for (const [i, side] of [-1, 1].entries()) {
+        b.skinTo = wings[i] ?? null;
+        b.add(G.box(0.34, 0.008, 0.2), gm, side * 0.22, r.torsoY + 0.05, -0.06, 0, 0, side * 0.3);
+      }
+      b.skinTo = null;
       break;
     }
   }
@@ -1054,7 +1275,7 @@ const figureCache = new Map<string, THREE.Group>();
 const FLOATERS = new Set(['elemental', 'wraith', 'airship', 'firebird', 'gaunt']);
 
 /** A unit miniature (no base), ~0.45 tall. Cached & cloned (geometry shared). */
-export function unitFigure(defId: string, owner: number, race?: RaceId): THREE.Group {
+export function unitFigure(defId: string, owner: number, race?: RaceId): THREE.Object3D {
   const key = `${defId}|${owner}|${race ?? ''}`;
   let proto = figureCache.get(key);
   if (!proto) {
@@ -1076,9 +1297,36 @@ export function unitFigure(defId: string, owner: number, race?: RaceId): THREE.G
     proto = root;
     figureCache.set(key, proto);
   }
-  const clone = proto.clone(true);
-  clone.userData = { ...proto.userData };
+  const clone = cloneFigure(proto);
+  clone.userData = { ...proto.userData, defId };
   return clone;
+}
+
+/**
+ * Clone a figure. A rigged one gets its own bones: every skinned mesh of the
+ * copy is bound to one new skeleton over the copied bones (sharing the
+ * original's bind pose), so the copy can be posed on its own.
+ */
+function cloneFigure(proto: THREE.Object3D): THREE.Object3D {
+  const copy = proto.clone(true);
+  const map = new Map<THREE.Object3D, THREE.Object3D>();
+  const walk = (a: THREE.Object3D, b: THREE.Object3D) => {
+    map.set(a, b);
+    a.children.forEach((ch, i) => walk(ch, b.children[i]));
+  };
+  walk(proto, copy);
+  const skeletons = new Map<THREE.Skeleton, THREE.Skeleton>();
+  for (const [src, dst] of map) {
+    const sm = src as THREE.SkinnedMesh;
+    if (!sm.isSkinnedMesh) continue;
+    let sk = skeletons.get(sm.skeleton);
+    if (!sk) {
+      sk = new THREE.Skeleton(sm.skeleton.bones.map((bn) => map.get(bn) as THREE.Bone), sm.skeleton.boneInverses);
+      skeletons.set(sm.skeleton, sk);
+    }
+    (dst as THREE.SkinnedMesh).bind(sk, sm.bindMatrix);
+  }
+  return copy;
 }
 
 export function baseDisc(owner: number, r = 0.2): THREE.Group {

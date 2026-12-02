@@ -87,6 +87,14 @@ Hexes are indexed `row * width + col` (odd-row offset layout, pointy-top).
 - `render/mapView.ts` — owns a plane's scene graph; army/city/site markers,
   selection, movement range, path preview, picking.
 - `render/battleView.ts` — the tactical battle scene and its animations.
+- `render/rig.ts` — procedural rigs for the sculpted figures: bones placed
+  from the joints in `tools/blender/build_figures.py`, skin weights by
+  nearness to each bone's capsules (arms parted from coats by triangle).
+  `models.ts` builds a figure as `SkinnedMesh`es over one skeleton.
+- `render/figureAnim.ts` — poses a figure every frame: idle, gait (driven by
+  distance moved), keyframed actions (driven by the caller, so a blow lands on
+  the frame its hit is shown), flinch, death; machines move as a whole.
+  `tools/animlab/` is a dev page for looking at every action.
 
 ## Turn flow
 

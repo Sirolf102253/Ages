@@ -103,6 +103,13 @@ Milestones are vertical: each ends with something playable.
 - [x] Second balance pass: the Brine Court, which lost when crowded on the Surface, now holds a fair share (0.24)
 - [x] Balance pass: an AI sweep tool (`tools/balance`), a Surface world rule, and faction adjustments that bring the worlds from 0.17 / 0.32 / 0.28 of the towns to 0.23 / 0.27 / 0.26 (`docs/BALANCE.md`)
 
+## M14 — Living miniatures ✅
+- [x] Every sculpted figure is rigged: bones placed from the Blender script's own joints (men, horses, wolves, bears, stags, lizards, saurians, the sphinx, wyrm, firebird, spider, golems, star-spawn, the Martian tripod, guns on their carriages), skin weighted by nearness to each bone's capsules, arms parted cleanly from coats and robes
+- [x] A figure animator: breathing, shifting weight and looking about; walks, trots, gallops, crawls and scuttles paced by the ground covered; keyframed blows (chop, thrust, bayonet, punch, slam, lance, sabre, bite, rear, gore), shots (rifle, pistol, bow, throw, cast, breath, heat-ray), flinches, crumpling deaths and a victory cheer; wings beat, guns recoil, ships roll, airships bob
+- [x] Battles: each blow lands on the frame the hit is shown (and freezes there for the hit-stop), shooters turn, aim and kick, casters gather and loose, the winners cheer
+- [x] The map: marching armies stride, turned to the road, and settle back to face you; armies near the eye breathe and look about
+- [x] An animation lab (`tools/animlab`, on the dev server) and tests that build every unit's figure from the real parts library and run every action
+
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater

@@ -171,7 +171,9 @@ class BattleSession {
       } else await this.aiSideTurn(active, person);
     }
     await this.view.playFx(this.drain(), true);
-    await new Promise((r) => setTimeout(r, 500));
+    // The field is won: the victors cheer before the field closes.
+    if (this.b.winner != null) this.view.celebrate(this.b.winner);
+    await new Promise((r) => setTimeout(r, this.b.winner != null ? 1100 : 500));
     return B.battleOutcome(this.b);
   }
 
