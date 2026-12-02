@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { unitDef } from '../core/data/units';
 import type { RigInfo } from './rig';
 
-export type ActKind = 'melee' | 'shoot' | 'cast' | 'throw' | 'cheer' | 'brace';
+export type ActKind = 'melee' | 'shoot' | 'cast' | 'throw' | 'cheer' | 'brace' | 'ready';
 
 /** The point in an action (0..1) where a blow lands. */
 export const STRIKE = 0.55;
@@ -60,7 +60,7 @@ const ZERO: Off = [0, 0, 0, 0];
 
 const CHOP_HIT: Pose = { chest: [0.3, 0.35, 0], armR: [0.75, 0, 0], foreR: [0.3, 0, 0], armL: [0.3, 0, 0.3], legL: [-0.4, 0, 0], shinL: [0.35, 0, 0], legR: [0.25, 0, 0], pelvis: [0, 0.1, 0, -0.01] };
 const THRUST_HIT: Pose = { chest: [0.28, 0.25, 0], armR: [-0.6, 0, 0], foreR: [1.25, 0, 0], legL: [-0.45, 0, 0], shinL: [0.3, 0, 0], legR: [0.3, 0, 0], pelvis: [0, 0, 0, -0.01] };
-const BAYONET_HIT: Pose = { chest: [0.3, -0.38, 0], armR: [0.1, 0, 0], armL: [0.1, 0, 0], head: [0, 0.3, 0], legL: [-0.45, 0, 0], shinL: [0.35, 0, 0], legR: [0.3, 0, 0], pelvis: [0, 0, 0, -0.012] };
+const BAYONET_HIT: Pose = { chest: [0.3, -0.25, 0], head: [0, 0.2, 0], legL: [-0.45, 0, 0], shinL: [0.35, 0, 0], legR: [0.3, 0, 0], pelvis: [0, 0, 0, -0.012] };
 const PUNCH_HIT: Pose = { chest: [0.25, 0.35, 0], armR: [-1.45, 0, 0], foreR: [-0.2, 0, 0], armL: [0.35, 0, 0], legL: [-0.3, 0, 0], legR: [0.2, 0, 0] };
 const SLAM_HIT: Pose = { armR: [-0.5, 0, 0], armL: [-0.5, 0, 0], chest: [0.5, 0, 0], head: [0.2, 0, 0], legR: [-0.3, 0, 0], shinR: [0.5, 0, 0], legL: [-0.3, 0, 0], shinL: [0.5, 0, 0], pelvis: [0, 0, 0, -0.02] };
 const LANCE_HIT: Pose = { chest: [0.45, 0, 0], armR: [-0.35, 0, 0], head: [-0.25, 0, 0] };
@@ -83,7 +83,7 @@ const HUMAN_MELEE: Record<string, readonly Key[]> = {
   ],
   bayonet: [
     [0, {}],
-    [0.42, { chest: [-0.12, -0.3, 0], armR: [0.55, 0, 0], armL: [0.55, 0, 0], head: [0, 0.25, 0], legR: [0.15, 0, 0] }],
+    [0.42, { chest: [-0.12, -0.3, 0], head: [0, 0.25, 0], legR: [0.15, 0, 0] }],
     [STRIKE, BAYONET_HIT, 'in'],
     [0.72, scaled(BAYONET_HIT, 0.9)],
     [1, {}, 'out'],
@@ -118,7 +118,7 @@ const HUMAN_MELEE: Record<string, readonly Key[]> = {
   ],
 };
 
-const AIM_RIFLE: Pose = { chest: [0.08, -0.4, 0], armR: [0.35, 0, 0], armL: [0.35, 0, 0], head: [0.15, 0.32, 0], legR: [0.12, 0, 0], legL: [-0.06, 0, 0] };
+const AIM_RIFLE: Pose = { chest: [0.06, -0.3, 0], head: [0.2, 0.28, -0.12], legR: [0.15, 0, 0], legL: [-0.1, 0, 0], pelvis: [0, -0.1, 0, -0.004] };
 const AIM_PISTOL: Pose = { armR: [-0.15, 0, 0], foreR: [0.05, 0, 0], chest: [0, -0.25, 0], head: [0, 0.15, 0] };
 const DRAW_BOW: Pose = { armR: [-0.12, 0, 0], armL: [-1.45, 0, -0.45], foreL: [-1.6, 0, 0], chest: [0, -0.35, 0], head: [0, 0.2, 0] };
 const GATHER: Pose = { armR: [-0.85, 0, -0.1], foreR: [-0.4, 0, 0], armL: [-1.35, 0, 0.35], foreL: [-0.3, 0, 0], chest: [-0.15, 0, 0], head: [-0.25, 0, 0], pelvis: [0, 0, 0, 0.004] };
@@ -132,7 +132,7 @@ const HUMAN_SHOOT: Record<string, readonly Key[]> = {
     [0, {}],
     [0.34, AIM_RIFLE],
     [RELEASE, AIM_RIFLE],
-    [0.46, { chest: [-0.1, -0.42, 0], armR: [0.1, 0, 0], armL: [0.1, 0, 0], head: [0.02, 0.32, 0], legR: [0.12, 0, 0], legL: [-0.06, 0, 0] }, 'out'],
+    [0.46, { chest: [-0.12, -0.36, 0], head: [0.06, 0.28, -0.12], legR: [0.15, 0, 0], legL: [-0.1, 0, 0], pelvis: [0, -0.1, 0, -0.004] }, 'out'],
     [0.72, scaled(AIM_RIFLE, 0.9)],
     [1, {}],
   ],
@@ -192,6 +192,21 @@ const cheerKeys = (up: Pose): readonly Key[] => [
   [0.8, scaled(up, 0.75)],
   [1, {}],
 ];
+
+/** Called to attention: straightened up, weapon lifted, eyes front. */
+const readyKeys = (p: Pose): readonly Key[] => [
+  [0, {}],
+  [0.25, p, 'out'],
+  [0.7, p],
+  [1, {}],
+];
+const READY: Record<string, Pose> = {
+  rest: { chest: [-0.06, 0, 0], head: [-0.08, 0, 0], armR: [0, 0, -0.12], armL: [0, 0, 0.12], pelvis: [0, 0, 0, 0.004] },
+  one: { chest: [-0.06, 0, 0], head: [-0.08, 0, 0], armR: [-0.45, 0, 0], foreR: [-0.2, 0, 0], pelvis: [0, 0, 0, 0.004] },
+  pole: { chest: [-0.06, 0, 0], head: [-0.08, 0, 0], armR: [-0.25, 0, 0], foreR: [-0.15, 0, 0], pelvis: [0, 0, 0, 0.004] },
+  rifle: { chest: [-0.06, 0, 0], head: [-0.08, 0, 0], armR: [-0.18, 0, 0], armL: [-0.18, 0, 0], pelvis: [0, 0, 0, 0.004] },
+  lance: { chest: [-0.08, 0, 0], head: [-0.1, 0, 0], armR: [-0.2, 0, 0] },
+};
 
 const HUMAN_DEATH: readonly Key[] = [
   [0, {}],
@@ -319,13 +334,143 @@ abstract class Ctl {
     this.b[role]?.add(o, w);
   }
   abstract update(f: Frame): void;
+  /** After the pose is applied: corrections that need the posed skeleton (inverse kinematics). */
+  post?(f: Frame): void;
+}
+
+// ───────────────────────── inverse kinematics ─────────────────────────
+
+const ikA = new THREE.Vector3();
+const ikB = new THREE.Vector3();
+const ikQ = new THREE.Quaternion();
+const ikP = new THREE.Quaternion();
+
+/** Turn a bone (in the world) so the point `from` it carries moves toward `to`. */
+function aimBone(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
+  const p = bone.getWorldPosition(new THREE.Vector3());
+  ikA.subVectors(from, p).normalize();
+  ikB.subVectors(to, p).normalize();
+  if (ikA.lengthSq() < 1e-9 || ikB.lengthSq() < 1e-9) return;
+  const delta = new THREE.Quaternion().setFromUnitVectors(ikA, ikB);
+  const world = delta.multiply(bone.getWorldQuaternion(ikQ));
+  bone.parent!.getWorldQuaternion(ikP).invert();
+  bone.quaternion.copy(ikP.multiply(world));
+  bone.updateWorldMatrix(false, true);
+}
+
+/** Turn a bone so a direction it carries (in its own frame) points along `dir` in the world. */
+function pointBone(bone: THREE.Object3D, local: THREE.Vector3, dir: THREE.Vector3) {
+  const wq = bone.getWorldQuaternion(new THREE.Quaternion());
+  const cur = local.clone().applyQuaternion(wq).normalize();
+  const delta = new THREE.Quaternion().setFromUnitVectors(cur, dir.clone().normalize());
+  bone.parent!.getWorldQuaternion(ikP).invert();
+  bone.quaternion.copy(ikP.multiply(delta.multiply(wq)));
+  bone.updateWorldMatrix(false, true);
+}
+
+/**
+ * Two-bone inverse kinematics: bend an upper and lower limb so the end
+ * joint reaches `target`, the middle joint swinging toward `pole`.
+ */
+export function solveTwoBone(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3) {
+  const S = upper.getWorldPosition(new THREE.Vector3());
+  const E = lower.getWorldPosition(new THREE.Vector3());
+  const W = end.getWorldPosition(new THREE.Vector3());
+  const L1 = S.distanceTo(E);
+  const L2 = E.distanceTo(W);
+  const d = target.clone().sub(S);
+  const dist = THREE.MathUtils.clamp(d.length(), Math.abs(L1 - L2) + 1e-5, L1 + L2 - 1e-5);
+  const n = d.normalize();
+  const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist);
+  const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const p = pole.clone().addScaledVector(n, -pole.dot(n));
+  if (p.lengthSq() < 1e-9) p.set(n.y, -n.x, 0);
+  p.normalize();
+  const elbow = S.clone().addScaledVector(n, a).addScaledVector(p, h);
+  aimBone(upper, E, elbow);
+  aimBone(lower, end.getWorldPosition(new THREE.Vector3()), S.clone().addScaledVector(n, dist));
 }
 
 const noise = (t: number) => Math.sin(t) * 0.6 + Math.sin(t * 2.3 + 1.3) * 0.3 + Math.sin(t * 5.1 + 0.4) * 0.1;
 
 class HumanCtl extends Ctl {
-  constructor(bones: THREE.Bone[], info: RigInfo, seed: number, private readonly style: Style) {
+  constructor(
+    bones: THREE.Bone[],
+    info: RigInfo,
+    seed: number,
+    private readonly style: Style,
+    private readonly fig?: THREE.Object3D,
+    private readonly skeleton?: THREE.Skeleton,
+  ) {
     super(bones, info, seed);
+  }
+
+  /** The rest pose of a bone, in the figure's own frame (from the skeleton's bind). */
+  private rest(bone: THREE.Bone): THREE.Matrix4 | null {
+    const i = this.skeleton?.bones.indexOf(bone) ?? -1;
+    return i < 0 ? null : this.skeleton!.boneInverses[i].clone().invert();
+  }
+
+  /**
+   * Riflemen shoulder the piece to fire and drive it forward with both hands
+   * to stab: the right arm reaches the wrist to the shoulder, the wrist turns
+   * the rifle onto the line, and the left arm reaches for the fore-end where
+   * it held it at rest.
+   */
+  override post(f: Frame) {
+    const { pose, rider } = this.info;
+    if (pose !== 'rifle' || rider || !f.act || f.death >= 0 || !this.fig || this.style.crew) return;
+    const a = f.act;
+    const shoot = a.kind === 'shoot';
+    if (!shoot && a.kind !== 'melee') return;
+    const u = a.u;
+    const env = u < 0.3 ? easeFn.io(u / 0.3) : u < 0.72 ? 1 : 1 - easeFn.io((u - 0.72) / 0.28);
+    const w = env * f.actW;
+    if (w <= 0.001) return;
+    const { armR, foreR, handR, armL, foreL, handL, pelvis } = this.b;
+    if (!armR || !foreR || !handR || !armL || !foreL || !handL || !pelvis) return;
+    const tR = handR.bone.userData.tip as number[] | undefined;
+    const tL = handL.bone.userData.tip as number[] | undefined;
+    const tipR = tR && new THREE.Vector3().fromArray(tR);
+    const tipL = tL && new THREE.Vector3().fromArray(tL);
+    const restR = this.rest(handR.bone);
+    const restL = this.rest(handL.bone);
+    if (!tipR || !tipL || !restR || !restL) return;
+    const bones = [armR, foreR, handR, armL, foreL, handL].map((r) => r.bone);
+    const before = bones.map((b) => b.quaternion.clone());
+    pelvis.bone.updateWorldMatrix(true, true);
+    // The line of fire: the figure's forward, level (the kick throws the muzzle up); the bayonet aims low.
+    const fq = this.fig.getWorldQuaternion(new THREE.Quaternion());
+    const F = new THREE.Vector3(0, 0, 1).applyQuaternion(fq).setY(0).normalize();
+    const U = new THREE.Vector3(0, 1, 0);
+    const kick = shoot && u > RELEASE ? Math.max(0, 1 - (u - RELEASE) / 0.2) * Math.min(1, (u - RELEASE) / 0.03) : 0;
+    const push = shoot ? 0 : u < 0.42 ? -0.35 * easeFn.io(u / 0.42) : u < STRIKE ? -0.35 + 1.35 * easeFn.in((u - 0.42) / (STRIKE - 0.42)) : 1 - 0.4 * easeFn.io((u - STRIKE) / (1 - STRIKE));
+    const D = F.clone().addScaledVector(U, shoot ? -0.04 + 0.16 * kick : -0.3).normalize();
+    const S_R = armR.bone.getWorldPosition(new THREE.Vector3());
+    const S_L = armL.bone.getWorldPosition(new THREE.Vector3());
+    const L = foreR.bone.getWorldPosition(new THREE.Vector3()).distanceTo(S_R);
+    const inward = S_L.clone().sub(S_R).setY(0).normalize();
+    // The right wrist: a forearm's length ahead of the shoulder pocket, a little in and down.
+    const target = S_R.clone()
+      .addScaledVector(D, (shoot ? 0.62 - 0.16 * kick : 0.6 + 0.6 * push) * L)
+      .addScaledVector(inward, 0.32 * L)
+      .addScaledVector(U, -(shoot ? 0.2 : 0.45) * L);
+    solveTwoBone(armR.bone, foreR.bone, handR.bone, target, inward.clone().negate().addScaledVector(U, -0.7));
+    // The rifle's line at rest (grip to grip), in the right hand's frame, turned onto D.
+    const gR = tipR.clone().applyMatrix4(restR);
+    const gL = tipL.clone().applyMatrix4(restL);
+    const restRot = new THREE.Quaternion().setFromRotationMatrix(restR);
+    const barrel = gL.clone().sub(gR).normalize().applyQuaternion(restRot.clone().invert());
+    pointBone(handR.bone, barrel, D);
+    // Where the left wrist sat on the rifle at rest, carried with the rifle.
+    const carry = handR.bone.matrixWorld.clone().multiply(restR.clone().invert());
+    const wristL = new THREE.Vector3().setFromMatrixPosition(restL).applyMatrix4(carry);
+    solveTwoBone(armL.bone, foreL.bone, handL.bone, wristL, inward.clone().addScaledVector(U, -0.9));
+    const handLWorld = new THREE.Quaternion().setFromRotationMatrix(carry).multiply(new THREE.Quaternion().setFromRotationMatrix(restL));
+    handL.bone.parent!.getWorldQuaternion(ikP).invert();
+    handL.bone.quaternion.copy(ikP.multiply(handLWorld));
+    // Blend from the keyframed pose by the action's weight.
+    if (w < 0.999) bones.forEach((b, i) => b.quaternion.copy(before[i].slerp(b.quaternion, w)));
   }
   update(f: Frame) {
     const { pose = 'rest', rider, robe, heavy } = this.info;
@@ -431,6 +576,8 @@ class HumanCtl extends Ctl {
         return rider ? null : HUMAN_SHOOT.brace;
       case 'cheer':
         return cheerKeys(CHEERS[rider && pose !== 'lance' ? 'one' : pose] ?? CHEERS.rest);
+      case 'ready':
+        return readyKeys(READY[rider && pose !== 'lance' ? 'one' : pose] ?? READY.rest);
     }
     return null;
   }
@@ -545,6 +692,8 @@ class BeastCtl extends Ctl {
         return BEAST_SHOOT;
       case 'cheer':
         return cheerKeys(BEAST_CHEER);
+      case 'ready':
+        return readyKeys({ neck: [-0.3, 0, 0], neck2: [-0.15, 0, 0], body: [-0.05, 0, 0, 0.006], tail: [0.25, 0, 0] });
       case 'brace':
         return [[0, {}], [0.3, { body: [0.1, 0, 0, -0.008], neck: [0.2, 0, 0], fu: [-0.15, 0, 0] }], [0.8, { body: [0.1, 0, 0, -0.008], neck: [0.2, 0, 0] }], [1, {}]];
     }
@@ -802,6 +951,10 @@ export class FigureAnimator {
     this.inner = fig.children.find((c) => !(c as THREE.Bone).isBone);
     if (this.inner) this.innerRest = { pos: this.inner.position.clone(), scale: this.inner.scale.clone() };
     // Gather the bones of each rig.
+    let skeleton: THREE.Skeleton | undefined;
+    fig.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) skeleton ??= (o as THREE.SkinnedMesh).skeleton;
+    });
     const rigs = new Map<number, THREE.Bone[]>();
     fig.traverse((o) => {
       const bn = o as THREE.Bone;
@@ -817,7 +970,7 @@ export class FigureAnimator {
       if (!info) continue;
       const seed = this.seed + n++ * 0.37;
       heavy ||= !!info.heavy;
-      if (info.kind === 'humanoid') this.ctls.push(new HumanCtl(bones, info, seed, this.style));
+      if (info.kind === 'humanoid') this.ctls.push(new HumanCtl(bones, info, seed, this.style, fig, skeleton));
       else if (info.kind === 'beast') this.ctls.push(new BeastCtl(bones, info, seed, this.style));
       else if (info.kind === 'wings') this.ctls.push(new WingCtl(bones, info, seed));
       else if (info.kind === 'tripod') this.ctls.push(new TripodCtl(bones, info, seed));
@@ -921,6 +1074,7 @@ export class FigureAnimator {
       for (const r of Object.values(c.b)) r.reset();
       c.update(f);
       for (const r of Object.values(c.b)) r.apply();
+      c.post?.(f);
     }
     if (this.inner && this.innerRest) rootMotion(this.style.arch, f, this.seed, this.inner, this.innerRest);
   }

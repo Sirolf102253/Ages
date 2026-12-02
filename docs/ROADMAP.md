@@ -109,6 +109,10 @@ Milestones are vertical: each ends with something playable.
 - [x] Battles: each blow lands on the frame the hit is shown (and freezes there for the hit-stop), shooters turn, aim and kick, casters gather and loose, the winners cheer
 - [x] The map: marching armies stride, turned to the road, and settle back to face you; armies near the eye breathe and look about
 - [x] An animation lab (`tools/animlab`, on the dev server) and tests that build every unit's figure from the real parts library and run every action
+- [x] Wrists and inverse kinematics: riflemen shoulder the piece to fire (the kick throws the muzzle up) and drive the bayonet home with both hands on the rifle
+- [x] The map shows a fight settled there: the attackers close, steel and smoke, the fallen crumple, the victors cheer (auto-resolved fights, and rivals' fights in sight)
+- [x] Towns rise from the dust when founded, burst into their new colours when taken, swell when they grow, and sink into smoke when razed
+- [x] Units come to the ready when taken in hand, on the map and in battle
 
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test

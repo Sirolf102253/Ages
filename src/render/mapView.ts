@@ -8,6 +8,7 @@ import { unitDef, unitPower } from '../core/data/units';
 import { cityTier } from '../core/data/buildings';
 import { armyUnits, gridOf } from '../core/state';
 import type { Army, GameState } from '../core/types';
+import type { BattleOutcome, Engagement } from '../core/engagement';
 import type { Engine, SceneLook } from './engine';
 import { buildField, buildTerrainMesh, type TerrainField } from './terrain';
 import { buildWater } from './water';
@@ -45,6 +46,8 @@ interface PlaneScene {
   clouds: CloudLayer;
   smoke: Particles;
   sparks: Particles;
+  /** Whether this world has been brought up to date once (changes after that are shown happening). */
+  synced: boolean;
 }
 
 export interface Overlay {
@@ -87,6 +90,8 @@ export class MapView {
   private state: GameState;
   private bob = 0;
   private unhook: () => void;
+  /** Short effects on the map (a town rising, a clash): eased over time, advanced each frame. */
+  private tweens: { t: number; dur: number; fn: (k: number) => void; done: () => void }[] = [];
 
   constructor(private engine: Engine, state: GameState, viewer: number, labelLayer: HTMLElement) {
     this.state = state;
@@ -216,7 +221,7 @@ export class MapView {
     const smoke = new Particles(700, false);
     const sparks = new Particles(500, true);
     scene.add(smoke.points, sparks.points);
-    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set(), rails: null, railKey: 0, clouds, smoke, sparks };
+    return { plane, scene, field, u, props, sun, markers, armies: new Map(), cities: new Map(), sites: new Map(), seams: new Map(), look: LOOKS[plane], clearedTiles: new Set(), rails: null, railKey: 0, clouds, smoke, sparks, synced: false };
   }
 
   private voidBackdrop(field: TerrainField): THREE.Mesh {
@@ -311,6 +316,8 @@ export class MapView {
 
   setState(state: GameState) {
     this.state = state;
+    // A different game: bring the markers up to date quietly, without towns rising and changing hands.
+    for (const ps of this.built()) ps.synced = false;
   }
 
   updateFog() {
@@ -373,6 +380,9 @@ export class MapView {
     const g = new THREE.Group();
     const anims: FigureAnimator[] = [];
     g.userData.anims = anims;
+    /** The unit each figure stands for (the fallen are shown falling). */
+    const figUnits: number[] = [];
+    g.userData.figUnits = figUnits;
     const color = a.owner === -1 ? 0x9a9a9a : this.state.players[a.owner].color;
     const units = armyUnits(this.state, a)
       .slice()
@@ -391,6 +401,7 @@ export class MapView {
       fig.rotation.y = 0.5;
       g.add(fig);
       anims.push(new FigureAnimator(fig));
+      figUnits.push(troop.id);
     }
     const slots = fleet
       ? shown.length === 1 ? [[0, 0]] : shown.length === 2 ? [[-0.2, 0.1], [0.22, -0.12]] : [[0, 0.05], [-0.34, -0.2], [0.34, 0.25]]
@@ -398,6 +409,7 @@ export class MapView {
     shown.forEach((u, i) => {
       const fig = unitFigure(u.def, color, u.race);
       anims.push(new FigureAnimator(fig));
+      figUnits.push(u.id);
       const big = (unitDef(u.def).model.scale ?? 1) > 1.25;
       const s = (i === 0 ? 1.15 : 0.95) * (fleet ? 1.16 : 1.3);
       fig.scale.multiplyScalar(big ? s * 0.8 : s);
@@ -473,11 +485,21 @@ export class MapView {
         const key = `${c.owner}|${cityTier(c.pop)}|${c.buildings.includes('walls') ? 2 : c.buildings.includes('palisade') ? 1 : 0}|${c.isCapital}|${c.buildings.includes('station')}|${c.buildings.includes('navalyard')}`;
         let m = ps.cities.get(c.id);
         if (!m || m.key !== key) {
+          const was = m?.obj.userData as { owner?: number; tier?: number } | undefined;
           if (m) ps.markers.remove(m.obj);
           m = { obj: cityModel(c), key };
           m.obj.position.copy(this.tileWorld(ps.plane, c.tile));
+          m.obj.userData.owner = c.owner;
+          m.obj.userData.tier = cityTier(c.pop);
           ps.cities.set(c.id, m);
           ps.markers.add(m.obj);
+          // Changes seen happening: founded, taken, grown.
+          if (ps.synced && this.isVisible(c.plane, c.tile) && ps.plane === this.current) {
+            if (!was) {
+              if (c.founded >= s.turn - 1) this.townRises(ps, m.obj, c.owner);
+            } else if (was.owner !== c.owner) this.townTaken(ps, m.obj, c.owner);
+            else if ((was.tier ?? 0) < cityTier(c.pop)) this.townGrows(ps, m.obj);
+          }
           if (!ps.clearedTiles.has(c.tile)) {
             ps.props.clearTile(c.tile);
             ps.clearedTiles.add(c.tile);
@@ -485,7 +507,9 @@ export class MapView {
         }
       }
       for (const [id, m] of ps.cities) if (!seenC.has(id)) {
-        ps.markers.remove(m.obj);
+        const at = m.obj.position;
+        if (ps.synced && ps.plane === this.current && !s.cities[id] && this.isVisible(ps.plane, gridOf(s).fromWorld(at.x, at.z))) this.townRazed(ps, m.obj);
+        else ps.markers.remove(m.obj);
         ps.cities.delete(id);
       }
       // Sites
@@ -528,7 +552,159 @@ export class MapView {
         ps.seams.delete(id);
       }
     }
+    for (const ps of this.built()) ps.synced = true;
     void grid;
+  }
+
+  private tween(dur: number, fn: (k: number) => void): Promise<void> {
+    return new Promise((done) => this.tweens.push({ t: 0, dur, fn, done }));
+  }
+
+  private ownerColor(owner: number): number {
+    return owner < 0 ? 0x9a9a9a : this.state.players[owner]?.color ?? 0x9a9a9a;
+  }
+
+  /** A ring of colour spreading over the ground from a hex, and gone. */
+  private ring(ps: PlaneScene, at: THREE.Vector3, color: number, r1 = 1.6, dur = 0.9) {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(at).setY(at.y + 0.06);
+    ps.scene.add(ring);
+    void this.tween(dur, (k) => {
+      ring.scale.setScalar(0.3 + (r1 - 0.3) * (1 - Math.pow(1 - k, 3)));
+      mat.opacity = 0.7 * (1 - k);
+    }).then(() => {
+      ps.scene.remove(ring);
+      ring.geometry.dispose();
+      mat.dispose();
+    });
+  }
+
+  private puff(ps: PlaneScene, at: THREE.Vector3, n: number, color: number, big = false) {
+    ps.smoke.emit({ pos: at.clone().setY(at.y + 0.1), count: n, spread: big ? 0.35 : 0.2, vel: new THREE.Vector3(0, big ? 0.6 : 0.3, 0), velSpread: big ? 0.6 : 0.4, upBias: 0.5, life: big ? [1.6, 2.8] : [0.8, 1.4], size: big ? [0.25, 1.1] : [0.12, 0.45], color, color2: 0xb8b0a4, alpha: 0.65, drag: 1.5 });
+  }
+
+  private glitter(ps: PlaneScene, at: THREE.Vector3, n: number, color: number) {
+    ps.sparks.emit({ pos: at.clone().setY(at.y + 0.3), count: n, spread: 0.35, vel: new THREE.Vector3(0, 0.9, 0), velSpread: 0.5, life: [0.6, 1.2], size: [0.07, 0.01], color, color2: 0xfff2c0, intensity: 2.6, drag: 1.2 });
+  }
+
+  /** A town founded: it rises out of the ground in a puff of dust, its people's colour spreading round it. */
+  private townRises(ps: PlaneScene, obj: THREE.Object3D, owner: number) {
+    const s0 = obj.scale.clone();
+    obj.scale.set(s0.x * 0.9, s0.y * 0.02, s0.z * 0.9);
+    this.puff(ps, obj.position, 10, 0x8a7a60);
+    this.ring(ps, obj.position, this.ownerColor(owner), 1.8, 1.1);
+    audio.bell(57, 0.25);
+    void this.tween(0.75, (k) => {
+      const e = easeOutBack(k);
+      obj.scale.set(s0.x * (0.9 + 0.1 * k), s0.y * Math.max(0.02, e), s0.z * (0.9 + 0.1 * k));
+    });
+  }
+
+  /** A town taken: smoke and a burst of the new colours, and it rings with the change of hands. */
+  private townTaken(ps: PlaneScene, obj: THREE.Object3D, owner: number) {
+    const s0 = obj.scale.clone();
+    const col = this.ownerColor(owner);
+    this.puff(ps, obj.position, 14, 0x4a4440, true);
+    this.glitter(ps, obj.position, 26, col);
+    this.ring(ps, obj.position, col, 2.2, 1.2);
+    audio.bell(52, 0.35);
+    void this.tween(0.6, (k) => {
+      const sq = Math.sin(k * Math.PI) * (1 - k) * 0.35;
+      obj.scale.set(s0.x * (1 + sq * 0.5), s0.y * (1 - sq + 0.15 * Math.sin(k * Math.PI * 2) * (1 - k)), s0.z * (1 + sq * 0.5));
+    }).then(() => obj.scale.copy(s0));
+  }
+
+  /** A town grown a size: a small swell and a rise of golden motes. */
+  private townGrows(ps: PlaneScene, obj: THREE.Object3D) {
+    const s0 = obj.scale.clone();
+    this.glitter(ps, obj.position, 18, 0xffd070);
+    void this.tween(0.5, (k) => {
+      const b = 1 + 0.07 * Math.sin(k * Math.PI) * (1 - k * 0.5);
+      obj.scale.set(s0.x * b, s0.y * b, s0.z * b);
+    }).then(() => obj.scale.copy(s0));
+  }
+
+  /** A town razed: it sinks into a column of smoke and embers. */
+  private townRazed(ps: PlaneScene, obj: THREE.Object3D) {
+    this.puff(ps, obj.position, 18, 0x2a2622, true);
+    ps.sparks.emit({ pos: obj.position.clone().setY(obj.position.y + 0.3), count: 24, spread: 0.4, vel: new THREE.Vector3(0, 1.1, 0), velSpread: 0.5, life: [0.8, 1.6], size: [0.06, 0.01], color: 0xffa040, color2: 0xff4010, intensity: 2.8, drag: 0.8 });
+    audio.explosion(0, false);
+    const y0 = obj.position.y;
+    const s0 = obj.scale.clone();
+    void this.tween(1.1, (k) => {
+      obj.position.y = y0 - 0.5 * k * k;
+      obj.scale.set(s0.x * (1 - 0.2 * k), s0.y * (1 - 0.7 * k), s0.z * (1 - 0.2 * k));
+    }).then(() => ps.markers.remove(obj));
+  }
+
+  /** The figures of a newly selected army come to the ready. */
+  salute(armyId: number) {
+    for (const ps of this.built()) {
+      const m = ps.armies.get(armyId);
+      if (!m) continue;
+      for (const fa of (m.obj.userData.anims ?? []) as FigureAnimator[]) fa.play('ready', 0.7);
+    }
+  }
+
+  /**
+   * A fight settled without a battlefield, shown where it happens: the
+   * attackers close in, there is a crash of steel and smoke, the fallen
+   * crumple and the victors cheer. Skipped when the player can't see it.
+   */
+  async skirmish(e: Engagement, o: BattleOutcome, quick = false): Promise<boolean> {
+    if (e.plane !== this.current || e.fromPlane !== e.plane) return false;
+    const ps = this.scene(e.plane);
+    if (!this.isVisible(e.plane, e.tile) && !this.isVisible(e.plane, e.fromTile)) return false;
+    const att = ps.armies.get(e.attackerArmyId);
+    const def = e.defenderArmyId != null ? ps.armies.get(e.defenderArmyId) : undefined;
+    if (!att) return false;
+    const from = att.obj.position.clone();
+    const to = def ? def.obj.position.clone() : this.tileWorld(e.plane, e.tile);
+    const dir = to.clone().sub(from);
+    const meet = from.clone().lerp(to, 0.5);
+    const figs = (m: Marker | undefined) => ((m?.obj.userData.anims ?? []) as FigureAnimator[]);
+    const units = (m: Marker | undefined) => ((m?.obj.userData.figUnits ?? []) as number[]);
+    const attWon = o.attackerWon;
+    // Face each other.
+    att.obj.rotation.y = Math.atan2(dir.x, dir.z);
+    if (def) def.obj.rotation.y = Math.atan2(-dir.x, -dir.z);
+    const ranged = (uid: number) => !!this.state.units[uid] && !!unitDef(this.state.units[uid].def).ranged;
+    const sp = quick ? 0.75 : 1;
+    // The attackers close (weapons drawn back), the defenders take aim or brace.
+    figs(def).forEach((fa, i) => fa.play(ranged(units(def)[i]) ? 'shoot' : 'brace', 0.9 * sp, 'bullet'));
+    await this.tween(0.32 * sp, (k) => {
+      const e2 = k * k * (3 - 2 * k);
+      att.obj.position.copy(from).addScaledVector(dir, 0.3 * e2);
+      figs(att).forEach((fa) => fa.pose('melee', 0.42 * k));
+    });
+    // The crash.
+    await this.tween(0.08 * sp, (k) => {
+      att.obj.position.copy(from).addScaledVector(dir, 0.3 + 0.08 * k * k);
+      figs(att).forEach((fa) => fa.pose('melee', 0.42 + 0.13 * k));
+    });
+    this.puff(ps, meet, 12, 0x5a544c, true);
+    ps.sparks.emit({ pos: meet.clone().setY(meet.y + 0.35), count: 22, spread: 0.25, vel: new THREE.Vector3(0, 1.2, 0), velSpread: 1.8, upBias: 0.8, life: [0.25, 0.5], size: [0.08, 0.02], color: 0xfff0c0, color2: 0xff8a30, intensity: 3, gravity: -6 });
+    audio.volley(0, 6);
+    audio.clash(0, true);
+    this.engine.rig.shake(0.06);
+    for (const fa of [...figs(att), ...figs(def)]) fa.hit(0.6);
+    await this.tween(0.22 * sp, (k) => figs(att).forEach((fa) => fa.pose('melee', 0.55 + 0.45 * k)));
+    figs(att).forEach((fa) => fa.end());
+    // The fallen go down; the rest of the beaten side gives ground.
+    const fallen = (m: Marker | undefined) => units(m).map((uid) => (o.hp[uid] ?? 1) <= 0);
+    const loser = attWon ? def : att;
+    const winner = attWon ? att : def;
+    [att, def].forEach((m) => figs(m).forEach((fa, i) => fallen(m)[i] && fa.die()));
+    figs(winner).forEach((fa, i) => !fallen(winner)[i] && fa.play('cheer', 1.2));
+    await this.tween(0.3 * sp, (k) => att.obj.position.copy(from).addScaledVector(dir, 0.38 * (1 - k)));
+    if (loser && fallen(loser).every(Boolean)) {
+      // A whole army lost: it sinks away into the smoke.
+      const y0 = loser.obj.position.y;
+      await this.tween(0.5 * sp, (k) => (loser.obj.position.y = y0 - 0.4 * k * k));
+    } else await this.tween(0.35 * sp, () => {});
+    return true;
   }
 
   /** Animate an army walking a path; resolves when done. */
@@ -605,6 +781,15 @@ export class MapView {
         for (const fa of figs) fa.setMoving(false);
         this.anims.splice(this.anims.indexOf(an), 1);
         an.resolve();
+      }
+    }
+    for (const tw of [...this.tweens]) {
+      tw.t += dt;
+      const k = Math.min(1, tw.t / tw.dur);
+      tw.fn(k);
+      if (k >= 1) {
+        this.tweens.splice(this.tweens.indexOf(tw), 1);
+        tw.done();
       }
     }
     // Figures near the eye breathe, look about and settle back to face the viewer after a march.
@@ -725,4 +910,10 @@ function turnToward(a: number, target: number, rate: number): number {
   const k = Math.min(1, rate);
   const r = a + d * k;
   return Math.abs(d) < 1e-3 ? target : r;
+}
+
+function easeOutBack(k: number): number {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2);
 }

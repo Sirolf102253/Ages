@@ -434,7 +434,10 @@ with them when one is to hand. Landed troops march on as usual.
   sappers swing hammers from over the head, lancers' horses rear before the
   blow, wolves lunge, the tripod rears a leg and stamps, golems bring both
   fists down. A blow lands on the frame the hit appears, the hit-stop holds
-  it there, and the winners of a field cheer.
+  it there, and the winners of a field cheer. Riflemen shoulder their pieces
+  (inverse kinematics keeps both hands on the rifle). On the map a fight
+  settled without a battlefield is still shown, and towns rise, change
+  colours, grow and burn in front of you.
 - **Art direction: grim, not cartoony.** Think of a tarnished daguerreotype
   of a world about to go to war. Colours are drained (olive drab, umber,
   soot, oxblood, tarnished brass) and the light is overcast and low. Mud,

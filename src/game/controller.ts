@@ -152,6 +152,8 @@ export class Controller {
   // ───────────────────────── selection ─────────────────────────
 
   selectArmy(id: number | null) {
+    // The figures come to the ready when an army is newly taken in hand.
+    if (id != null && id !== this.sel.armyId) this.view.salute(id);
     this.sel = { armyId: id, cityId: null, units: new Set() };
     this.cast = null;
     if (id != null) {
@@ -484,13 +486,16 @@ export class Controller {
       if (choice === 'fight') outcome = await this.battles.run(this.state, e, party);
       else {
         outcome = autoResolve(this.state, e);
-        audio.volley(0, 8);
+        // Shown on the map: the clash, the fallen, the victors (or just heard, out of sight).
+        if (!(await this.view.skirmish(e, outcome))) audio.volley(0, 8);
         audio.stinger(humanAtt === outcome.attackerWon);
       }
       const { raze } = await this.prompter.battleResult(this.state, e, outcome, this.human);
       applyBattleOutcome(this.state, e, outcome, { raze });
     } else {
       outcome = autoResolve(this.state, e);
+      // Rivals fighting where the player can see it: a quicker clash.
+      if (this.animateAI) await this.view.skirmish(e, outcome, true);
       applyBattleOutcome(this.state, e, outcome);
     }
     this.view.sync();

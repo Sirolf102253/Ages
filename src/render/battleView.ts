@@ -66,6 +66,7 @@ export class BattleView {
   private tweens: { t: number; dur: number; fn: (k: number) => void; done: () => void; ease: (k: number) => number }[] = [];
   private unhook: () => void;
   private time = 0;
+  private lastSelected: number | null = null;
   /** The last frame's length, for gaits advanced inside tweens. */
   private frameDt = 1 / 60;
   private selRing: THREE.Mesh;
@@ -485,6 +486,12 @@ if (gW.x + gW.y + gW.z > 0.0) {
       this.tiles.setColorAt(i, tint);
     }
     this.tiles.instanceColor!.needsUpdate = true;
+    // A unit taken in hand comes to the ready.
+    if (opts.selected != null && opts.selected !== this.lastSelected) {
+      const o = this.units.get(opts.selected);
+      if (o && !o.dead && !this.busy()) o.anim.play('ready', 0.6);
+    }
+    this.lastSelected = opts.selected ?? null;
     if (opts.selected != null) {
       const u = this.b.units.find((x) => x.uid === opts.selected);
       if (u && u.alive) {

@@ -204,7 +204,7 @@ class Builder {
     const rig = this.rigCount++;
     plans.forEach((pl, i) => {
       idx[pl.role] = this.bones.length;
-      this.bones.push({ role: pl.role, rig, parent: pl.parent ? idx[pl.parent] : parent, pivot: pl.pivot.clone(), segs: pl.segs, info: i === 0 ? info : undefined });
+      this.bones.push({ role: pl.role, rig, parent: pl.parent ? idx[pl.parent] : parent, pivot: pl.pivot.clone(), segs: pl.segs, tip: pl.tip?.clone(), info: i === 0 ? info : undefined });
       this.rots.push(this.rots[pl.parent ? idx[pl.parent] : parent].clone());
     });
     return idx;
@@ -229,6 +229,7 @@ class Builder {
           parent: map[ob.parent],
           pivot: ob.pivot.clone().applyMatrix4(m),
           segs: ob.segs.map((sg) => ({ a: sg.a.clone().applyMatrix4(m), b: sg.b.clone().applyMatrix4(m), r: sg.r * s })),
+          tip: ob.tip?.clone().applyMatrix4(m),
           info: ob.info,
         });
         this.rots.push(q.clone().multiply(other.rots[i]));
@@ -278,6 +279,9 @@ class Builder {
         bones[rb.parent].add(bone);
         bone.position.copy(rb.pivot).sub(this.bones[rb.parent].pivot).applyQuaternion(inv);
         bone.quaternion.copy(inv.multiply(this.rots[i]));
+        // A carried point, in the bone's own frame.
+        // (userData is copied as JSON when a figure is cloned, so keep it plain.)
+        if (rb.tip) bone.userData.tip = rb.tip.clone().sub(rb.pivot).applyQuaternion(this.rots[i].clone().invert()).toArray();
       });
       g.updateMatrixWorld(true);
       skeleton = new THREE.Skeleton(bones);
@@ -544,7 +548,7 @@ function humanoid(c: FigureCtx, s = 1, opts: HumanoidOpts = {}): HumanoidInfo {
   const bones = b.addRig(humanBones(rigPose, !!opts.rider, s), { kind: 'humanoid', pose: rigPose, rider: !!opts.rider, robe: !!opts.robe });
   const cands = (role: string) => humanCandidates(role).map((r) => bones[r]).filter((i) => i != null);
   const split: ArmSplit = {
-    arm: new Set([bones.armR, bones.foreR, bones.armL, bones.foreL]),
+    arm: new Set([bones.armR, bones.foreR, bones.handR, bones.armL, bones.foreL, bones.handL]),
     chest: bones.chest,
     region: torsoSide(outfit, !!opts.rider, s),
     shoulderY: 1.4 * K * s,
@@ -562,7 +566,7 @@ function humanoid(c: FigureCtx, s = 1, opts: HumanoidOpts = {}): HumanoidInfo {
   if (!bare && hat !== 'hood' && hat !== 'bandages' && hat !== 'nemes' && hat !== 'crest') part('hair', headM, undefined, bones.head);
   if (!bare && !NO_MOUSTACHE.has(hat) && hash2(spec.body, spec.trim, 11) < 0.55) part('moustache', headM, undefined, bones.head);
   if (hat !== 'none') part(`hat_${hat}`, headM, undefined, bones.head);
-  if (w !== 'none' && body.anchors.weapon) part(`wpn_${w}`, root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.weapon)), undefined, bones.foreR);
+  if (w !== 'none' && body.anchors.weapon) part(`wpn_${w}`, root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.weapon)), undefined, bones.handR);
   if (spec.shield && body.anchors.shield) part('shield', root.clone().multiply(new THREE.Matrix4().fromArray(body.anchors.shield)), undefined, bones.foreL);
   const headY = hv[1] * s;
   const torsoY = 0.315 * s;

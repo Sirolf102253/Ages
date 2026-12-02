@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { UNITS } from '../src/core/data/units';
 import { loadFigureAssetsFrom } from '../src/render/figureAssets';
 import { unitFigure } from '../src/render/models';
-import { FigureAnimator, RELEASE, STRIKE, type ActKind } from '../src/render/figureAnim';
+import { FigureAnimator, RELEASE, STRIKE, solveTwoBone, type ActKind } from '../src/render/figureAnim';
 import { boneDist, skinByDistance, type RigBone } from '../src/render/rig';
 
 beforeAll(async () => {
@@ -170,5 +170,49 @@ describe('the figure animator', () => {
     anim.pose('shoot', RELEASE + 0.04, 'shell');
     anim.update(0.02);
     expect(gun.position.z).toBeLessThan(z0 - 0.02);
+  });
+});
+
+describe('inverse kinematics', () => {
+  it('bends a two-bone limb so its end reaches the target, the elbow toward the pole', () => {
+    const root = new THREE.Object3D();
+    const upper = new THREE.Bone();
+    const lower = new THREE.Bone();
+    const end = new THREE.Bone();
+    root.add(upper);
+    upper.add(lower);
+    lower.add(end);
+    lower.position.set(0, -1, 0);
+    end.position.set(0, -1, 0);
+    root.updateMatrixWorld(true);
+    const target = new THREE.Vector3(0.6, -1.2, 0.5);
+    solveTwoBone(upper, lower, end, target, new THREE.Vector3(0, 0, 1));
+    root.updateMatrixWorld(true);
+    expect(end.getWorldPosition(new THREE.Vector3()).distanceTo(target)).toBeLessThan(1e-4);
+    // Bone lengths are kept, and the elbow bends toward the pole.
+    const e = lower.getWorldPosition(new THREE.Vector3());
+    expect(e.length()).toBeCloseTo(1, 4);
+    expect(e.z).toBeGreaterThan(0.25);
+  });
+
+  it('a rifleman shoulders the piece level, both hands on it', () => {
+    const fig = unitFigure('albion_fusiliers', 0);
+    const anim = new FigureAnimator(fig);
+    anim.pose('shoot', RELEASE - 0.02, 'bullet');
+    for (let i = 0; i < 10; i++) anim.update(0.03);
+    fig.updateMatrixWorld(true);
+    const grip = (role: string) => {
+      const b = fig.getObjectByName(role) as THREE.Bone;
+      return new THREE.Vector3().fromArray(b.userData.tip as number[]).applyMatrix4(b.matrixWorld);
+    };
+    const r = grip('handR');
+    const l = grip('handL');
+    const barrel = l.clone().sub(r).normalize();
+    // Along the line of fire (the figure faces +z), near level.
+    expect(barrel.z).toBeGreaterThan(0.9);
+    expect(Math.abs(barrel.y)).toBeLessThan(0.2);
+    // The right hand is up at the shoulder, not down at the hip.
+    const shoulder = (fig.getObjectByName('armR') as THREE.Bone).getWorldPosition(new THREE.Vector3());
+    expect(shoulder.y - r.y).toBeLessThan(0.1 * shoulder.y);
   });
 });

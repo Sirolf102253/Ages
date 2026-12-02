@@ -44,6 +44,7 @@ export interface RigInfo {
 }
 
 export interface RigBone {
+  tip?: THREE.Vector3;
   role: string;
   /** Which rig (within one figure) the bone belongs to; a figure may hold several (crew, rider and mount). */
   rig: number;
@@ -233,6 +234,8 @@ export interface BonePlan {
   parent: string | null;
   pivot: THREE.Vector3;
   segs: BoneSeg[];
+  /** A point the bone carries (a hand's grip), in figure space: inverse kinematics aims it. */
+  tip?: THREE.Vector3;
 }
 
 /** Blender metres (body) to figure space at scale s. */
@@ -258,7 +261,9 @@ export function humanBones(pose: Pose, rider: boolean, s: number): BonePlan[] {
     const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
     const tip: V3 = [hand[0] + (dir[0] / dl) * 0.05, hand[1] + (dir[1] / dl) * 0.05, hand[2] + (dir[2] / dl) * 0.05];
     out.push({ role: `arm${S}`, parent: 'chest', pivot: P(sho), segs: [seg(sho, elb, 0.06)] });
-    out.push({ role: `fore${S}`, parent: `arm${S}`, pivot: P(elb), segs: [seg(elb, wri, 0.048), seg(wri, tip, 0.04)] });
+    out.push({ role: `fore${S}`, parent: `arm${S}`, pivot: P(elb), segs: [seg(elb, wri, 0.048)] });
+    // The wrist: a weapon turns in the hand, so a rifle can be aimed while the arms reach.
+    out.push({ role: `hand${S}`, parent: `fore${S}`, pivot: P(wri), segs: [seg(wri, tip, 0.04)], tip: P(hand) });
     const hip = J[`hip_${side}`];
     const knee = J[`knee_${side}`];
     const ank = J[`ankle_${side}`];
@@ -310,19 +315,19 @@ export function torsoSide(outfit: 'tunic' | 'coat' | 'robe', rider: boolean, s: 
 export function humanCandidates(role: string): string[] {
   switch (role) {
     case 'skin':
-      return ['head', 'chest', 'foreR', 'foreL'];
+      return ['head', 'chest', 'foreR', 'foreL', 'handR', 'handL'];
     case 'trim':
     case 'puttee':
     case 'boots':
       return ['pelvis', 'legR', 'shinR', 'legL', 'shinL'];
     case 'facing':
-      return ['chest', 'foreR', 'foreL', 'pelvis'];
+      return ['chest', 'foreR', 'foreL', 'handR', 'handL', 'pelvis'];
     case 'leather':
     case 'brass':
     case 'cloth':
       return ['pelvis', 'chest'];
     default:
-      return ['pelvis', 'chest', 'armR', 'foreR', 'armL', 'foreL', 'legR', 'shinR', 'legL', 'shinL', 'head'];
+      return ['pelvis', 'chest', 'armR', 'foreR', 'handR', 'armL', 'foreL', 'handL', 'legR', 'shinR', 'legL', 'shinL', 'head'];
   }
 }
 
