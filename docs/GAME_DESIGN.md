@@ -437,7 +437,9 @@ with them when one is to hand. Landed troops march on as usual.
   it there, and the winners of a field cheer. Riflemen shoulder their pieces
   (inverse kinematics keeps both hands on the rifle). On the map a fight
   settled without a battlefield is still shown, and towns rise, change
-  colours, grow and burn in front of you.
+  colours, grow and burn in front of you. La Dame de Fer walks on its four
+  lattice legs; shoggoths seethe and surge; arrows, tracers, shells and
+  bolts fly as themselves, and the camera leans in on a killing blow.
 - **Art direction: grim, not cartoony.** Think of a tarnished daguerreotype
   of a world about to go to war. Colours are drained (olive drab, umber,
   soot, oxblood, tarnished brass) and the light is overcast and low. Mud,

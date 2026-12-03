@@ -123,6 +123,20 @@ const AIM_PISTOL: Pose = { armR: [-0.15, 0, 0], foreR: [0.05, 0, 0], chest: [0, 
 const DRAW_BOW: Pose = { armR: [-0.12, 0, 0], armL: [-1.45, 0, -0.45], foreL: [-1.6, 0, 0], chest: [0, -0.35, 0], head: [0, 0.2, 0] };
 const GATHER: Pose = { armR: [-0.85, 0, -0.1], foreR: [-0.4, 0, 0], armL: [-1.35, 0, 0.35], foreL: [-0.3, 0, 0], chest: [-0.15, 0, 0], head: [-0.25, 0, 0], pelvis: [0, 0, 0, 0.004] };
 const LOOSE: Pose = { armR: [-0.4, 0, 0], armL: [-1.55, 0, 0.1], foreL: [0.1, 0, 0], chest: [0.18, 0, 0], head: [0.08, 0, 0] };
+// Under a robe the free arm is fused to the cloth below the elbow, so robed casters work with the
+// staff held high and the free hand kept forward and low.
+const ROBE_GATHER: Pose = { armR: [-1.1, 0, -0.1], foreR: [-0.3, 0, 0], armL: [-0.55, 0, 0.2], foreL: [-0.7, 0, 0], chest: [-0.15, 0, 0], head: [-0.25, 0, 0], pelvis: [0, 0, 0, 0.004] };
+const ROBE_LOOSE: Pose = { armR: [-0.45, 0, 0], armL: [-0.75, 0, 0.1], foreL: [-0.2, 0, 0], chest: [0.18, 0, 0], head: [0.08, 0, 0] };
+const ROBE_CAST: readonly Key[] = [
+  [0, {}],
+  [0.36, ROBE_GATHER],
+  [RELEASE, ROBE_GATHER],
+  [0.48, ROBE_LOOSE, 'in'],
+  [0.78, scaled(ROBE_LOOSE, 0.7)],
+  [1, {}],
+];
+const ROBE_CHEER: Pose = { armR: [-1.2, 0, -0.15], foreR: [-0.3, 0, 0], armL: [-0.45, 0, 0.3], chest: [-0.15, 0, 0], head: [-0.3, 0, 0], pelvis: [0, 0, 0, 0.012] };
+
 const WIND_THROW: Pose = { armL: [0.9, 0, 0.3], foreL: [-1.3, 0, 0], chest: [-0.1, 0.45, 0], legL: [0.2, 0, 0], legR: [-0.25, 0, 0] };
 const THROWN: Pose = { armL: [-2.1, 0, 0], foreL: [-0.25, 0, 0], chest: [0.3, -0.35, 0], legL: [-0.25, 0, 0], legR: [0.2, 0, 0] };
 const BRACED: Pose = { legR: [-0.3, 0, 0], shinR: [0.55, 0, 0], legL: [-0.3, 0, 0], shinL: [0.55, 0, 0], chest: [0.15, 0, 0], pelvis: [0, 0, 0, -0.016] };
@@ -275,6 +289,8 @@ class BoneRef {
   px = 0;
   py = 0;
   pz = 0;
+  /** Swelling (0 = as sculpted). */
+  ds = 0;
   readonly rest: THREE.Quaternion;
   readonly restPos: THREE.Vector3;
   constructor(readonly bone: THREE.Bone) {
@@ -282,7 +298,7 @@ class BoneRef {
     this.restPos = bone.position.clone();
   }
   reset() {
-    this.rx = this.ry = this.rz = this.px = this.py = this.pz = 0;
+    this.rx = this.ry = this.rz = this.px = this.py = this.pz = this.ds = 0;
   }
   add(o: Off, w: number) {
     this.rx += o[0] * w;
@@ -294,10 +310,12 @@ class BoneRef {
     E.set(this.rx, this.ry, this.rz);
     this.bone.quaternion.copy(this.rest).multiply(Q.setFromEuler(E));
     this.bone.position.set(this.restPos.x + this.px, this.restPos.y + this.py, this.restPos.z + this.pz);
+    this.bone.scale.setScalar(Math.max(0.05, 1 + this.ds));
   }
 }
 const E = new THREE.Euler();
 const Q = new THREE.Quaternion();
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 interface Act {
   kind: ActKind;
@@ -565,16 +583,18 @@ class HumanCtl extends Ctl {
         if (k === 'grenade' || k === 'stone' || (k === 'arrow' && this.style.weapon !== 'bow')) return pose === 'rifle' ? HUMAN_SHOOT.rifle : HUMAN_SHOOT.throw;
         if (k === 'arrow') return HUMAN_SHOOT.bow;
         if (pose === 'rifle') return HUMAN_SHOOT.rifle;
-        if (k === 'bullet') return pose === 'one' || rider ? HUMAN_SHOOT.pistol : HUMAN_SHOOT.cast;
-        return HUMAN_SHOOT.cast;
+        if (k === 'bullet') return pose === 'one' || rider ? HUMAN_SHOOT.pistol : this.info.robe ? ROBE_CAST : HUMAN_SHOOT.cast;
+        return this.info.robe ? ROBE_CAST : HUMAN_SHOOT.cast;
       }
       case 'cast':
+        if (this.info.robe) return ROBE_CAST;
         return pose === 'rifle' && !this.style.caster ? HUMAN_SHOOT.brace : HUMAN_SHOOT.cast;
       case 'throw':
         return HUMAN_SHOOT.throw;
       case 'brace':
         return rider ? null : HUMAN_SHOOT.brace;
       case 'cheer':
+        if (this.info.robe && !rider) return cheerKeys(ROBE_CHEER);
         return cheerKeys(CHEERS[rider && pose !== 'lance' ? 'one' : pose] ?? CHEERS.rest);
       case 'ready':
         return readyKeys(READY[rider && pose !== 'lance' ? 'one' : pose] ?? READY.rest);
@@ -756,6 +776,152 @@ const WING_STRIKE: readonly Key[] = [
   [1, {}, 'out'],
 ];
 
+/**
+ * A shapeless mass: lobes swell and draw in out of step, a ripple runs
+ * through it front to back as it surges along, it gathers itself and
+ * flings the front of its bulk at a foe, and in death it slumps flat.
+ */
+class BlobCtl extends Ctl {
+  private lobes: { r: BoneRef; dir: THREE.Vector3; front: number; i: number }[] = [];
+  constructor(bones: THREE.Bone[], info: RigInfo, seed: number) {
+    super(bones, info, seed);
+    for (let i = 0; i < 6; i++) {
+      const r = this.b[`lobe${i}`];
+      if (!r) continue;
+      const dir = r.restPos.clone().setY(0).normalize();
+      this.lobes.push({ r, dir, front: dir.z, i });
+    }
+  }
+  update(f: Frame) {
+    const t = f.t + this.seed * 9;
+    const alive = f.death < 0;
+    const body = this.b.body;
+    const crown = this.b.crown;
+    if (!alive) {
+      const k = easeFn.out(f.death);
+      for (const l of this.lobes) {
+        l.r.ds += 0.25 * k;
+        l.r.py -= 0.05 * k;
+      }
+      if (body) body.py -= 0.03 * k;
+      if (crown) {
+        crown.py -= 0.08 * k;
+        crown.ds -= 0.3 * k;
+      }
+      return;
+    }
+    // Seething: each lobe on its own slow breath, the crown bobbing, the mass turning.
+    for (const l of this.lobes) {
+      const b = Math.sin(t * (1.4 + 0.25 * l.i) + l.i * 2.1);
+      l.r.ds += 0.09 * b;
+      l.r.px += l.dir.x * 0.01 * b;
+      l.r.pz += l.dir.z * 0.01 * b;
+      // Surging along: a ripple runs from the back to the front.
+      if (f.move > 0) {
+        const w = Math.sin(f.phase * 2 - l.front * 2.5);
+        l.r.ds += 0.16 * w * f.move;
+        l.r.py += 0.012 * Math.max(0, w) * f.move;
+      }
+    }
+    if (crown) {
+      crown.py += 0.01 * Math.sin(t * 1.1);
+      crown.ds += 0.06 * Math.sin(t * 1.7 + 1);
+    }
+    if (body) {
+      body.ry += 0.2 * Math.sin(t * 0.25);
+      body.rx += 0.08 * f.move;
+    }
+    // Gathering and flinging itself forward; spitting or reaching out with the mind.
+    if (f.act) {
+      const u = f.act.u;
+      const w = f.actW;
+      const gather = u < 0.42 ? easeFn.io(u / 0.42) : u < STRIKE ? 1 - easeFn.in((u - 0.42) / (STRIKE - 0.42)) : 0;
+      const fling = u < 0.42 ? 0 : u < STRIKE ? easeFn.in((u - 0.42) / (STRIKE - 0.42)) : 1 - easeFn.out((u - STRIKE) / (1 - STRIKE));
+      const melee = f.act.kind === 'melee';
+      for (const l of this.lobes) {
+        const fr = Math.max(0, l.front);
+        l.r.ds += (-0.12 * gather + (melee ? 0.35 * fr : 0.15) * fling) * w;
+        if (melee) l.r.pz += 0.07 * fr * fling * w;
+      }
+      if (crown) crown.ds += (0.15 * gather + (melee ? 0 : 0.35 * fling)) * w;
+      if (body) body.rx += (-0.1 * gather + (melee ? 0.22 : 0.05) * fling) * w;
+      if (f.act.kind === 'cheer') for (const l of this.lobes) l.r.ds += 0.2 * Math.sin(u * Math.PI * 4 + l.i) * w;
+    }
+    if (f.hit > 0) {
+      for (const l of this.lobes) l.r.ds -= 0.15 * f.hit;
+      if (body) body.rz += 0.1 * f.hit * f.hitSide;
+    }
+  }
+}
+
+/**
+ * The walking iron tower: four splayed legs stepping in diagonal pairs, the
+ * whole tower rocking over them; it rears its front legs and brings them
+ * down on a foe, and when it falls its legs splay and it sinks.
+ */
+class TowerCtl extends Ctl {
+  private legs: { r: BoneRef | undefined; L: THREE.Vector3; out: THREE.Vector3; front: boolean; off: number }[] = [];
+  constructor(bones: THREE.Bone[], info: RigInfo, seed: number) {
+    super(bones, info, seed);
+    [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(([cx, cz], k) => {
+      this.legs.push({
+        r: this.b[`leg${k}`],
+        L: new THREE.Vector3(cx * 0.1, -0.22, cz * 0.1),
+        out: new THREE.Vector3(cx, 0, cz).normalize(),
+        front: cz > 0,
+        off: (cx * cz > 0 ? 0 : 1) * Math.PI,
+      });
+    });
+  }
+  /** Rotate a leg so its foot moves by d (small): ω = L × d / |L|². */
+  private moveFoot(l: TowerCtl['legs'][number], d: THREE.Vector3, w: number) {
+    const r = new THREE.Vector3().crossVectors(l.L, d).divideScalar(l.L.lengthSq());
+    l.r?.add([r.x, r.y, r.z], w);
+  }
+
+  /**
+   * Step a splayed leg: swing it forward about the vertical (which keeps the
+   * foot's height) and lift it about its own sideways axis.
+   */
+  private step(l: TowerCtl['legs'][number], lift: number, fwd: number, w: number) {
+    const L = l.L;
+    const yaw = Math.abs(L.x) > 1e-4 ? -fwd / L.x : 0;
+    const a = new THREE.Vector3(-L.z, 0, L.x).normalize();
+    const up = new THREE.Vector3().crossVectors(a, L).y;
+    const q = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, yaw * w).multiply(new THREE.Quaternion().setFromAxisAngle(a, (Math.abs(up) > 1e-5 ? lift / up : 0) * w));
+    const e = new THREE.Euler().setFromQuaternion(q);
+    l.r?.add([e.x, e.y, e.z], 1);
+  }
+  update(f: Frame) {
+    const alive = f.death < 0;
+    const body = this.b.body;
+    if (!alive) {
+      for (const l of this.legs) this.moveFoot(l, l.out.clone().multiplyScalar(0.09).setY(0.02), Math.min(1, f.death * 1.5));
+      body?.add([0.12, 0, 0.18, -0.12], f.death);
+      return;
+    }
+    if (f.move > 0.001) {
+      const w = f.move;
+      for (const l of this.legs) {
+        const p = f.phase + l.off;
+        this.step(l, 0.05 * Math.max(0, Math.sin(p)), 0.05 * Math.cos(p), w);
+      }
+      // Rocking over the planted pair.
+      body?.add([0.03, 0, 0.035 * Math.sin(f.phase), 0.01 * Math.abs(Math.sin(f.phase))], w);
+    }
+    if (f.act && f.act.kind === 'melee') {
+      const u = f.act.u;
+      const up = u < 0.42 ? easeFn.io(u / 0.42) : u < STRIKE ? 1 - easeFn.in((u - 0.42) / (STRIKE - 0.42)) * 1.15 : -0.15 * (1 - easeFn.out((u - STRIKE) / (1 - STRIKE)));
+      for (const l of this.legs) if (l.front) this.step(l, 0.1, 0.03, up * f.actW);
+      body?.add([-0.12 * Math.max(0, up), 0, 0], f.actW);
+    } else if (f.act && f.act.kind !== 'cheer') {
+      // Bracing for the discharge of the mast.
+      body?.add([0, 0, 0, -0.006], f.actW);
+    }
+    if (f.hit > 0) body?.add([-0.04, 0, 0.05 * f.hitSide], f.hit);
+  }
+}
+
 class TripodCtl extends Ctl {
   private legs: { up: BoneRef | undefined; lo: BoneRef | undefined; L: THREE.Vector3; out: THREE.Vector3 }[] = [];
   constructor(bones: THREE.Bone[], info: RigInfo, seed: number) {
@@ -867,8 +1033,7 @@ function rootMotion(arch: string, f: Frame, seed: number, inner: THREE.Object3D,
       rx = f.move * 0.015 * Math.sin(f.phase * 2) - 0.05 * shot;
       break;
     case 'tower':
-      rz = 0.015 * Math.sin(t * 0.5) + f.move * 0.06 * Math.sin(f.phase);
-      py = f.move * 0.01 * Math.abs(Math.sin(f.phase));
+      rz = 0.015 * Math.sin(t * 0.5);
       break;
     case 'elemental':
       ry = t * 0.8;
@@ -974,6 +1139,8 @@ export class FigureAnimator {
       else if (info.kind === 'beast') this.ctls.push(new BeastCtl(bones, info, seed, this.style));
       else if (info.kind === 'wings') this.ctls.push(new WingCtl(bones, info, seed));
       else if (info.kind === 'tripod') this.ctls.push(new TripodCtl(bones, info, seed));
+      else if (info.kind === 'blob') this.ctls.push(new BlobCtl(bones, info, seed));
+      else if (info.kind === 'tower') this.ctls.push(new TowerCtl(bones, info, seed));
       else if (info.kind === 'gun') {
         const g = new GunCtl(bones, info, seed);
         g.isMaxim = this.style.arch === 'gunteam';

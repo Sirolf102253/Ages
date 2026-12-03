@@ -104,6 +104,22 @@ export class CameraRig {
 
   static reduceMotion = false;
 
+  /**
+   * A brief push in toward a point (a killing blow, a shell landing), the
+   * eye drawn a little toward it and the frame tightening, then easing back.
+   * Respects the reduced-motion setting.
+   */
+  punch(at: THREE.Vector3, amount = 1) {
+    if (CameraRig.reduceMotion) return;
+    if (amount < this.punchAmp * 0.6) return;
+    this.punchAmp = Math.min(1.5, amount);
+    this.punchT = 0;
+    this.punchAt.copy(at);
+  }
+  private punchAmp = 0;
+  private punchT = 0;
+  private punchAt = new THREE.Vector3();
+
   pitch(): number {
     const t = (this.distance - this.minDistance) / (this.maxDistance - this.minDistance);
     return this.pitchNear + (this.pitchFar - this.pitchNear) * Math.max(0, Math.min(1, t));
@@ -146,9 +162,18 @@ export class CameraRig {
     const ground = Math.max(0, this.heightAt(this.target.x, this.target.z));
     this.target.y += (ground - this.target.y) * k;
     const p = this.pitch();
-    const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.distance);
-    this.camera.position.copy(this.target).add(off);
-    this.camera.lookAt(this.target);
+    // A punch: quick in (0.08 s), slow out (0.5 s).
+    let pk = 0;
+    if (this.punchAmp > 0) {
+      this.punchT += dt;
+      const t = this.punchT;
+      pk = this.punchAmp * (t < 0.08 ? t / 0.08 : Math.max(0, 1 - (t - 0.08) / 0.5) ** 2);
+      if (t > 0.6) this.punchAmp = 0;
+    }
+    const look = pk > 0 ? this.target.clone().lerp(this.punchAt.clone().setY(this.target.y), 0.12 * pk) : this.target;
+    const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(p), Math.sin(p), Math.cos(this.yaw) * Math.cos(p)).multiplyScalar(this.distance * (1 - 0.06 * pk));
+    this.camera.position.copy(look).add(off);
+    this.camera.lookAt(look);
     if (this.shakeAmp > 0.002) {
       this.shakeT += dt;
       const a = this.shakeAmp;

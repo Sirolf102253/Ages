@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadFigureAssets } from '../../src/render/figureAssets';
 import { unitFigure, baseDisc } from '../../src/render/models';
 import { FigureAnimator, type ActKind } from '../../src/render/figureAnim';
+import { projectile } from '../../src/render/battleView';
 
 const DEFAULT = [
   'albion_fusiliers', 'albion_lancers', 'albion_thaumaturge', 'electorate_sturm', 'albion_maxim', 'electorate_howitzer',
@@ -45,6 +46,16 @@ async function main() {
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  // ?proj: every kind of shot in flight, side by side.
+  if (params.has('proj')) {
+    ['arrow', 'bullet', 'shell', 'grenade', 'stone', 'fire', 'magic'].forEach((k, i) => {
+      const p = projectile(k, k === 'fire' ? 0xff7a2a : k === 'magic' ? 0xc9a4ff : 0x8a8070, k === 'fire' || k === 'magic' || k === 'bullet');
+      p.position.set((i - 3) * 0.5, 0.6, 0);
+      p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0.3, 0.4).normalize());
+      p.scale.setScalar(2);
+      scene.add(p);
+    });
+  }
   const anims: FigureAnimator[] = [];
   const figs: THREE.Object3D[] = [];
   ids.forEach((id, i) => {

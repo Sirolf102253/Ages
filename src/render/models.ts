@@ -15,7 +15,7 @@ import { unitDef, type ModelSpec } from '../core/data/units';
 import type { City, Site } from '../core/types';
 import { figureAssetsReady, figurePart, type FigurePart, type PartPiece } from './figureAssets';
 import { surfaceTexture, type SurfaceKind } from './textures';
-import { BEASTS, BIPEDS, HORSE, K, beastBones, bipedBones, gameUnits, humanBones, humanCandidates, metresAt, torsoSide, nearestBone, skinByDistance, skinRigid, wingPlans, type ArmSplit, type BonePlan, type RigBone, type RigInfo, type V3 } from './rig';
+import { BEASTS, BIPEDS, HORSE, K, beastBones, blobBones, towerBones, bipedBones, gameUnits, humanBones, humanCandidates, metresAt, torsoSide, nearestBone, skinByDistance, skinRigid, wingPlans, type ArmSplit, type BonePlan, type RigBone, type RigInfo, type V3 } from './rig';
 
 // ───────────────────────── materials ─────────────────────────
 
@@ -166,6 +166,8 @@ class Builder {
   private rigCount = 0;
   /** Bone for geometry added without a skin choice (null: the bone nearest its middle). */
   skinTo: number | null = null;
+  /** Or, when set (and skinTo isn't): skin such geometry vertex by vertex among these bones, so it bends between them. */
+  skinAll: number[] | null = null;
 
   constructor(readonly rigged = false) {
     if (rigged) {
@@ -185,7 +187,9 @@ class Builder {
     if (this.rigged) {
       if (typeof skin === 'number') skinRigid(g, skin);
       else if (Array.isArray(skin)) skinByDistance(g, this.bones, skin, split);
-      else skinRigid(g, this.skinTo ?? nearestBone(g, this.bones));
+      else if (this.skinTo != null) skinRigid(g, this.skinTo);
+      else if (this.skinAll) skinByDistance(g, this.bones, this.skinAll);
+      else skinRigid(g, nearestBone(g, this.bones));
     }
     let list = this.parts.get(material);
     if (!list) this.parts.set(material, (list = []));
@@ -611,6 +615,7 @@ function creatureRig(b: Builder, name: string, m: THREE.Matrix4): Record<string,
     if (r.wings) Object.assign(idx, b.addRig(r.wings.plans, r.wings.info, idx.body));
     return idx;
   }
+  if (name === 'shoggoth') return b.addRig(blobBones(toFig, scale), { kind: 'blob' });
   const biped = BIPEDS[name];
   if (biped) {
     const idx = b.addRig(bipedBones(biped, toFig), { kind: 'humanoid', pose: 'rest', heavy: biped.heavy });
@@ -974,7 +979,11 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
       const half = (y: number) => (y < 0.22 ? 0.2 - y * 0.45 : y < 0.5 ? 0.1 - (y - 0.22) * 0.18 : Math.max(0.012, 0.05 - (y - 0.5) * 0.11));
       const levels = [0, 0.08, 0.16, 0.22, 0.32, 0.42, 0.5, 0.62, 0.74, 0.86];
       const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+      // It walks: the lattice below the first platform bends with four legs; the rest is the tower.
+      const tb = b.addRig(towerBones(), { kind: 'tower' });
+      b.skinAll = Builder.all(tb);
       for (let i = 0; i < levels.length - 1; i++) {
+        b.skinTo = i >= 3 ? (tb.body ?? null) : null;
         const y0 = levels[i];
         const y1 = levels[i + 1];
         const w0 = half(y0);
@@ -989,16 +998,24 @@ function buildFigure(spec: ModelSpec, owner: number, race?: RaceId): THREE.Group
         }
       }
       // The great arches between the legs, and the platforms.
+      b.skinTo = null;
       for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) b.add(G.tor(0.1, 0.008, Math.PI), brace, Math.sin(r) * 0.12, 0.08, Math.cos(r) * 0.12, 0, r + Math.PI / 2, 0);
+      b.skinTo = tb.body ?? null;
       for (const y of [0.22, 0.5]) b.add(G.box(half(y) * 2.3, 0.018, half(y) * 2.3), iron, 0, y, 0);
       b.add(G.box(half(0.22) * 2.32, 0.012, half(0.22) * 2.32), c.ownerMat, 0, 0.235, 0);
       // Feet planted wide, and the mast.
-      for (const [cx, cz] of corners) b.add(G.box(0.05, 0.02, 0.05), brace, cx * 0.2, 0.01, cz * 0.2);
+      corners.forEach(([cx, cz], k) => {
+        b.skinTo = tb[`leg${k}`] ?? null;
+        b.add(G.box(0.05, 0.02, 0.05), brace, cx * 0.2, 0.01, cz * 0.2);
+      });
+      b.skinTo = tb.body ?? null;
       b.add(G.cyl(0.004, 0.006, 0.12, 4), iron, 0, 0.92, 0);
       if (c.glow) {
         b.add(G.sph(0.022, 6, 4), c.glow, 0, 0.99, 0);
         b.add(G.tor(0.03, 0.004), c.glow, 0, 0.9, 0, Math.PI / 2);
       }
+      b.skinTo = null;
+      b.skinAll = null;
       break;
     }
     case 'spider': {

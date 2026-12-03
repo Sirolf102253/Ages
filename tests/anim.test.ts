@@ -71,7 +71,7 @@ describe('procedural rigs', () => {
       }
     }
     expect(rigged).toBeGreaterThan(Object.keys(UNITS).length * 0.6);
-    for (const id of ['albion_fusiliers', 'albion_lancers', 'mon_werewolf', 'mon_wyrm', 'mars_tripod', 'mon_spider', 'agartha_colossus', 'albion_maxim', 'electorate_howitzer']) {
+    for (const id of ['albion_fusiliers', 'albion_lancers', 'mon_werewolf', 'mon_wyrm', 'mars_tripod', 'mon_spider', 'agartha_colossus', 'albion_maxim', 'electorate_howitzer', 'republic_dame', 'wisdom_horror', 'brine_kraken']) {
       expect(skinned(unitFigure(id, 0)).length, id).toBeGreaterThan(0);
     }
   });
@@ -214,5 +214,48 @@ describe('inverse kinematics', () => {
     // The right hand is up at the shoulder, not down at the hip.
     const shoulder = (fig.getObjectByName('armR') as THREE.Bone).getWorldPosition(new THREE.Vector3());
     expect(shoulder.y - r.y).toBeLessThan(0.1 * shoulder.y);
+  });
+});
+
+describe('the walking tower and the seething mass', () => {
+  it('the tower steps its legs in diagonal pairs', () => {
+    const fig = unitFigure('republic_dame', 0);
+    const anim = new FigureAnimator(fig);
+    const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+    const footY = (k: number) => {
+      const leg = fig.getObjectByName(`leg${k}`) as THREE.Bone;
+      fig.updateMatrixWorld(true);
+      return new THREE.Vector3(corners[k][0] * 0.1, -0.22, corners[k][1] * 0.1).applyMatrix4(leg.matrixWorld).y;
+    };
+    anim.setMoving(true);
+    const track: number[][] = [[], [], [], []];
+    for (let i = 0; i < 60; i++) {
+      anim.advance(0.05, 1 / 30);
+      anim.update(1 / 30);
+      for (let k = 0; k < 4; k++) track[k].push(footY(k));
+    }
+    const corr = (a: number[], b: number[]) => {
+      const ma = a.reduce((x, y) => x + y) / a.length;
+      const mb = b.reduce((x, y) => x + y) / b.length;
+      let ab = 0, aa = 0, bb = 0;
+      a.forEach((x, i) => {
+        ab += (x - ma) * (b[i] - mb);
+        aa += (x - ma) ** 2;
+        bb += (b[i] - mb) ** 2;
+      });
+      return ab / Math.sqrt(aa * bb);
+    };
+    // Diagonal feet rise and fall together; neighbours by turns.
+    expect(corr(track[0], track[2])).toBeGreaterThan(0.5);
+    expect(corr(track[0], track[1])).toBeLessThan(0);
+    expect(Math.max(...track[0]) - Math.min(...track[0])).toBeGreaterThan(0.01);
+  });
+
+  it("a shoggoth's lobes swell and draw in out of step", () => {
+    const fig = unitFigure('wisdom_horror', 0);
+    const anim = new FigureAnimator(fig);
+    anim.update(0.5);
+    const sizes = [0, 1, 2, 3, 4, 5].map((i) => (fig.getObjectByName(`lobe${i}`) as THREE.Bone).scale.x);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeGreaterThan(0.02);
   });
 });

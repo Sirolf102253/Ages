@@ -113,6 +113,10 @@ Milestones are vertical: each ends with something playable.
 - [x] The map shows a fight settled there: the attackers close, steel and smoke, the fallen crumple, the victors cheer (auto-resolved fights, and rivals' fights in sight)
 - [x] Towns rise from the dust when founded, burst into their new colours when taken, swell when they grow, and sink into smoke when razed
 - [x] Units come to the ready when taken in hand, on the map and in battle
+- [x] La Dame de Fer walks: four legs stepping in diagonal pairs, its lattice bending with them, and it rears to stamp; the shoggoth and its kin (kraken, leviathan, serpent, lurker, the Martian brain) seethe, surge and fling their bulk
+- [x] Robed casters work with the staff held high and the free hand low (no more torn sleeves)
+- [x] Shots fly as what they are: fletched arrows nosing over at the top of their arc, rifle tracers, shells, tumbling grenades and stones, comet-tailed bolts of fire and sorcery
+- [x] The battle camera leans in a moment on a killing blow or a shell burst (off with reduced motion)
 
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test

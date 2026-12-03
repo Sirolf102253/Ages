@@ -748,6 +748,9 @@ if (gW.x + gW.y + gW.z > 0.0) {
           this.dust(to, 3);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           if (fx.killed) void this.die(fx.target);
+          // A killing blow or a crushing one draws the eye in.
+          if (fx.killed) this.engine.rig.punch(to, 1);
+          else if (fx.dmg && big && fx.dmg >= 5) this.engine.rig.punch(to, 0.5);
           await this.hitStop(fx.dmg);
           // Follow through and recover.
           await this.tween(0.16 * sp, (k) => {
@@ -812,17 +815,20 @@ if (gW.x + gW.y + gW.z > 0.0) {
             else audio.volley(pf, 5);
           } else if (arcaneKind) audio.magic(fx.kind, pf);
           else audio.thud(pf);
-          const proj = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.14 : 0.07, 8, 6), glow ? new THREE.MeshBasicMaterial({ color }) : mat(color));
-          if (glow) (proj.material as THREE.MeshBasicMaterial).color.multiplyScalar(3);
-          if (fx.kind === 'bullet') proj.scale.setScalar(0.45);
+          const proj = projectile(fx.kind, color, glow);
           this.scene.add(proj);
           const dist = from.distanceTo(to);
-          const arc = fx.kind === 'bullet' || fx.kind === 'lightning' ? 0.02 : fx.kind === 'shell' ? 0.2 : 0.12;
+          const arc = fx.kind === 'bullet' || fx.kind === 'lightning' ? 0.02 : fx.kind === 'shell' ? 0.2 : fx.kind === 'arrow' ? 0.16 : 0.12;
+          const along = (k: number, out: THREE.Vector3) => out.lerpVectors(from, to, k).setY(out.y + Math.sin(k * Math.PI) * dist * arc);
+          const ahead = new THREE.Vector3();
           let trailT = 0;
           await this.tween((fx.kind === 'bullet' ? 0.1 + dist * 0.012 : 0.22 + dist * 0.03) * sp, (k) => {
             shooter?.anim.pose('shoot', RELEASE + 0.3 * k, fx.kind);
-            proj.position.lerpVectors(from, to, k);
-            proj.position.y += Math.sin(k * Math.PI) * dist * arc;
+            along(k, proj.position);
+            // Pointed along its flight (arrows nose over at the top of the arc); thrown things tumble.
+            along(Math.min(1, k + 0.02), ahead).sub(proj.position);
+            if (ahead.lengthSq() > 1e-10) proj.quaternion.setFromUnitVectors(Z_AXIS, ahead.normalize());
+            if (fx.kind === 'grenade' || fx.kind === 'stone') proj.rotateX(k * 18);
             if (k - trailT > 0.06) {
               trailT = k;
               if (fx.kind === 'shell' || fx.kind === 'grenade') this.smokeFx.emit({ pos: proj.position, count: 1, life: [0.5, 0.9], size: [0.1, 0.35], color: 0xb0aca4, alpha: 0.5, velSpread: 0.1 });
@@ -845,6 +851,8 @@ if (gW.x + gW.y + gW.z > 0.0) {
           if (fx.dmg) this.recoil(fx.target, to.clone().sub(from), fx.kind === 'shell' ? 1.3 : 0.8);
           this.floatText(to.clone().setY(1.6), fx.dmg ? `-${fx.dmg}` : 'miss', fx.dmg ? '' : 'miss');
           if (fx.killed) void this.die(fx.target);
+          if (fx.killed) this.engine.rig.punch(to, 0.9);
+          else if (fx.kind === 'shell' && fx.dmg) this.engine.rig.punch(to, 0.5);
           shooter?.anim.finish(0.22 * sp);
           void this.faceFoe(fx.uid, sp, 0.15 * sp);
           await this.hitStop(fx.dmg);
@@ -1116,6 +1124,64 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
   static readonly W = BF_W;
   static readonly H = BF_H;
+}
+
+// ───────────────────────── projectiles ─────────────────────────
+
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const projGeo = new Map<string, THREE.BufferGeometry>();
+const projMat = new Map<string, THREE.Material>();
+function cached<T>(m: Map<string, T>, k: string, make: () => T): T {
+  let v = m.get(k);
+  if (!v) m.set(k, (v = make()));
+  return v;
+}
+
+/** A shot in flight, modelled along +z (the battle view turns it to its flight). */
+export function projectile(kind: string, color: number, glow: boolean): THREE.Object3D {
+  const g = new THREE.Group();
+  const lit = (c: number, k = 3) => cached(projMat, `glow${c}|${k}`, () => {
+    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    return m;
+  });
+  switch (kind) {
+    case 'arrow': {
+      // Shaft, head and fletching.
+      g.add(new THREE.Mesh(cached(projGeo, 'shaft', () => new THREE.CylinderGeometry(0.008, 0.008, 0.34, 4).rotateX(Math.PI / 2)), mat(0x6a4a2a)));
+      const head = new THREE.Mesh(cached(projGeo, 'head', () => new THREE.ConeGeometry(0.018, 0.06, 4).rotateX(Math.PI / 2)), mat(0x8a8a90, { metal: 0.7 }));
+      head.position.z = 0.19;
+      g.add(head);
+      for (const r of [0, Math.PI / 2]) {
+        const f = new THREE.Mesh(cached(projGeo, 'fletch', () => new THREE.BoxGeometry(0.04, 0.002, 0.06)), mat(0xd8d0c0));
+        f.position.z = -0.15;
+        f.rotation.z = r;
+        g.add(f);
+      }
+      break;
+    }
+    case 'bullet':
+      // A tracer streak.
+      g.add(new THREE.Mesh(cached(projGeo, 'tracer', () => new THREE.CylinderGeometry(0.012, 0.004, 0.42, 5).rotateX(Math.PI / 2)), lit(0xffd890, 3.5)));
+      break;
+    case 'shell':
+      g.add(new THREE.Mesh(cached(projGeo, 'shell', () => new THREE.CapsuleGeometry(0.05, 0.08, 4, 8).rotateX(Math.PI / 2)), mat(0x2a2a2a, { metal: 0.6 })));
+      break;
+    case 'grenade':
+      g.add(new THREE.Mesh(cached(projGeo, 'grenade', () => new THREE.CylinderGeometry(0.035, 0.035, 0.09, 8).rotateX(Math.PI / 2)), mat(0x3a4030, { metal: 0.3 })));
+      g.add(new THREE.Mesh(cached(projGeo, 'handle', () => new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5).rotateX(Math.PI / 2).translate(0, 0, -0.12)), mat(0x6a4a2a)));
+      break;
+    case 'stone':
+      g.add(new THREE.Mesh(cached(projGeo, 'stone', () => new THREE.DodecahedronGeometry(0.06, 0)), mat(color)));
+      break;
+    default:
+      if (glow) {
+        // A bolt of light: a bright core and a long fading tail.
+        g.add(new THREE.Mesh(cached(projGeo, 'core', () => new THREE.SphereGeometry(0.12, 10, 8)), lit(color, 3)));
+        const tail = new THREE.Mesh(cached(projGeo, 'tail', () => new THREE.ConeGeometry(0.1, 0.5, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.27)), lit(color, 1.6));
+        g.add(tail);
+      } else g.add(new THREE.Mesh(cached(projGeo, 'ball', () => new THREE.SphereGeometry(0.07, 8, 6)), mat(color)));
+  }
+  return g;
 }
 
 // ───────────────────────── easing ─────────────────────────

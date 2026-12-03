@@ -24,7 +24,7 @@ export interface BoneSeg {
   r: number;
 }
 
-export type RigKind = 'humanoid' | 'beast' | 'wings' | 'tripod' | 'gun';
+export type RigKind = 'humanoid' | 'beast' | 'wings' | 'tripod' | 'gun' | 'blob' | 'tower';
 
 /** What the animator needs to know about one rig (stored on the rig's first bone). */
 export interface RigInfo {
@@ -612,3 +612,32 @@ export function bipedBones(def: BipedDef, toFig: (p: V3) => THREE.Vector3): Bone
 export const gameUnits = (p: V3) => new THREE.Vector3(p[0], p[2], -p[1]);
 /** Blender metres to three.js axes, scaled by K and then by s. */
 export const metresAt = metres;
+
+/**
+ * A heaving, shapeless mass (the shoggoth and its kin, in game units): a
+ * core and six lobes round it, high and low by turns, and a crown. Each lobe
+ * swells and draws in on its own, so the whole thing seethes.
+ */
+export function blobBones(toFig: (p: V3) => THREE.Vector3, scale: number): BonePlan[] {
+  const v = (x: number, y: number, z: number) => toFig([x, -z, y]);
+  const plans: BonePlan[] = [{ role: 'body', parent: null, pivot: v(0, 0.02, 0), segs: [{ a: v(0, 0.06, 0), b: v(0, 0.24, 0), r: 0.09 * scale }] }];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    const y = 0.1 + (k % 2) * 0.07;
+    const p = v(Math.cos(a) * 0.09, y, Math.sin(a) * 0.09);
+    plans.push({ role: `lobe${k}`, parent: 'body', pivot: p, segs: [{ a: p, b: v(Math.cos(a) * 0.17, y, Math.sin(a) * 0.17), r: 0.07 * scale }] });
+  }
+  plans.push({ role: 'crown', parent: 'body', pivot: v(0, 0.24, 0), segs: [{ a: v(0, 0.24, 0), b: v(0, 0.3, 0), r: 0.08 * scale }] });
+  return plans;
+}
+
+/** The walking iron tower: the tower itself, and four legs from the first platform to the feet. */
+export function towerBones(): BonePlan[] {
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const plans: BonePlan[] = [{ role: 'body', parent: null, pivot: v(0, 0.22, 0), segs: [{ a: v(0, 0.24, 0), b: v(0, 0.95, 0), r: 0.1 }] }];
+  [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(([cx, cz], k) => {
+    const top = v(cx * 0.1, 0.22, cz * 0.1);
+    plans.push({ role: `leg${k}`, parent: 'body', pivot: top, segs: [{ a: top, b: v(cx * 0.2, 0, cz * 0.2), r: 0.04 }] });
+  });
+  return plans;
+}
