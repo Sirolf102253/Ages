@@ -206,7 +206,7 @@ export function aiDiplomacy(state: GameState, p: Player): void {
       const ambition = Math.min(1, state.turn / 90);
       const appetite = gw ? 1 : (p.ai.aggression ?? 0.7) * (0.1 + 0.12 * ambition);
       const want = gw || (fr > 0 && ratio > 1.3 - 0.35 * ambition && att < 5 + 30 * ambition) || (ratio > 1.9 && att < 25);
-      if (free && want && roll() < appetite) {
+      if (free && want && !p.ai.keepsTreaties && roll() < appetite) {
         declareWar(state, p.id, q.id);
         continue;
       }

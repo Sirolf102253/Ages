@@ -22,6 +22,7 @@ import { makeRng } from '../../src/core/rng';
 import { CAMPAIGNS } from '../../src/core/data/campaigns';
 import { chapterGame } from '../../src/game/campaigns';
 import { TEMPERAMENT } from '../../src/core/data/factions';
+import { answerProposal } from '../../src/core/diplomacy';
 
 const RUNS = Number(process.env.SWEEP_RUNS ?? 4);
 const ONLY = process.env.SWEEP_CAMPAIGN?.split(',');
@@ -43,13 +44,15 @@ it('campaign sweep', () => {
         // The player's seat stays a person's (objectives count for it), but the AI plays it.
         // It goes after the rivals its orders name, and knows where their towns are (the objectives show them on the map).
         const focus = ch.objectives.flatMap((o) => ('player' in o ? [o.player] : []));
-        s.players[human].ai = { roles: {}, targets: {}, aggression: Math.min(1.1, 0.75 * TEMPERAMENT[s.players[human].race].aggression), focus };
+        // Like a player, it keeps the treaties it starts with and takes peace when it is offered.
+        s.players[human].ai = { roles: {}, targets: {}, aggression: Math.min(1.1, 0.75 * TEMPERAMENT[s.players[human].race].aggression), focus, keepsTreaties: true };
         for (const f of focus) for (const id of s.campaign!.startCities[f] ?? []) {
           const town = s.cities[id];
           if (town) s.players[human].explored[town.plane][town.tile] = 1;
         }
         const limit = ch.deadline ?? 160;
         while (s.winner == null && s.turn <= limit + 1) {
+          if (s.currentPlayer === human) for (const pr of [...(s.proposals ?? [])]) if (pr.to === human) answerProposal(s, pr.id, pr.kind === 'peace' && !focus.includes(pr.from));
           runAITurn(s, s.currentPlayer);
           endTurn(s);
         }
