@@ -122,6 +122,8 @@ Milestones are vertical: each ends with something playable.
 - [x] *The Drowned Tide* (the Brine Court), *Company Time* (the Sidereal Company), *The Deep Engine* (the Morlocks), *The Coming Race* (Agartha), *The Stars Are Right* (the Starry Wisdom) and *The Ninth Cylinder* (the Martians): four chapters each, 1899–1907
 - [x] Where the stories meet the same chapter is fought from both sides (the Polar Gate, Forty Years Below, the Barques of Ra, the Company's Line, the Entente, La Dame de Fer, the Way Home, the Great Work), and two new chapters are shared between the new campaigns (the Cylinders; the Down Line)
 - [x] Thirteen campaigns, fifty-six chapters, every one tested for a sound opening and objectives that can be reached
+- [x] A campaign sweep (`tools/balance/campaigns.sweep.ts`): the AI plays every chapter from the player's seat, pointed at its orders and keeping its treaties; six openings tuned from it (`docs/BALANCE.md`)
+- [x] The campaign list grouped by world, in tabs
 
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
@@ -133,4 +135,4 @@ Milestones are vertical: each ends with something playable.
 - [x] Keep the UI responsive on large maps. Measured first: world generation takes under 100 ms and the worst AI turn under 170 ms (a large map at war, late game), so a Web Worker would buy little. The stall was building all three worlds' scenes at once: worlds are now built when first shown (a third faster to start), and the AI thinks in ~12 ms slices with a frame drawn between them
 
 ## Next
-- **Balance**: human playtests (the AI sweeps are done: `docs/BALANCE.md`)
+- **Balance**: human playtests (the AI sweeps are done: `docs/BALANCE.md`), above all the middle chapters that ask for a walled capital in another world, which the AI stand-in rarely takes
