@@ -10,20 +10,47 @@ import { hallModal, heroCreator, heroPortrait, heroSummary } from './heroes';
 import { openModal, type ModalHandle } from './modals';
 import type { MenuHooks } from './menu';
 
-/** All campaigns, with progress. */
+const WORLDS = ['The Surface', 'The Hollow Earth', 'The Aether'];
+const TAB_KEY = 'ages.campaignWorld';
+
+/** All campaigns, with progress, under the world each nation calls home. */
 export function campaignsModal(hooks: MenuHooks): void {
   const body = h('div', { class: 'col', style: { gap: '10px' } });
   let m: ModalHandle | null = null;
-  for (const c of CAMPAIGNS) {
-    const pr = progressOf(c.id);
-    const done = pr.completed.length;
-    body.appendChild(h('div', { class: 'campaign-row' },
-      h('div', { class: 'col', style: { flex: '1', gap: '4px' } },
-        h('div', { class: 'row', style: { gap: '10px', alignItems: 'baseline' } }, h('b', { class: 'title', style: { fontSize: '18px' } }, c.name), h('span', { class: 'muted' }, `${RACES[c.faction].name} · ${c.chapters[0].date} – ${c.chapters[c.chapters.length - 1].date}`)),
-        h('div', { style: { fontSize: '13px', lineHeight: '1.5' } }, c.summary),
-        h('div', { class: 'muted', style: { fontSize: '12px' } }, `${done} of ${c.chapters.length} chapters won`)),
-      h('button', { class: 'btn primary', onclick: () => { m?.close(); campaignScreen(hooks, c.id); } }, done ? 'Continue' : 'Begin')));
+  let world = 0;
+  try {
+    world = Math.max(0, Math.min(2, Number(localStorage.getItem(TAB_KEY) ?? 0) || 0));
+  } catch {
+    /* ignore */
   }
+  const render = () => {
+    clear(body);
+    body.appendChild(h('div', { class: 'tabs', style: { marginBottom: '2px' } },
+      ...WORLDS.map((w, i) => {
+        const n = CAMPAIGNS.filter((c) => RACES[c.faction].plane === i).length;
+        return h('button', { class: `tab ${i === world ? 'active' : ''}`, onclick: () => {
+          world = i;
+          try {
+            localStorage.setItem(TAB_KEY, String(i));
+          } catch {
+            /* ignore */
+          }
+          render();
+        } }, `${w} (${n})`);
+      })));
+    for (const c of CAMPAIGNS) {
+      if (RACES[c.faction].plane !== world) continue;
+      const pr = progressOf(c.id);
+      const done = pr.completed.length;
+      body.appendChild(h('div', { class: 'campaign-row' },
+        h('div', { class: 'col', style: { flex: '1', gap: '4px' } },
+          h('div', { class: 'row', style: { gap: '10px', alignItems: 'baseline' } }, h('b', { class: 'title', style: { fontSize: '18px' } }, c.name), h('span', { class: 'muted' }, `${RACES[c.faction].name} · ${c.chapters[0].date} – ${c.chapters[c.chapters.length - 1].date}`)),
+          h('div', { style: { fontSize: '13px', lineHeight: '1.5' } }, c.summary),
+          h('div', { class: 'muted', style: { fontSize: '12px' } }, `${done} of ${c.chapters.length} chapters won`)),
+        h('button', { class: 'btn primary', onclick: () => { m?.close(); campaignScreen(hooks, c.id); } }, done ? 'Continue' : 'Begin')));
+    }
+  };
+  render();
   m = openModal('Campaigns', body, [{ label: 'Close' }], { width: '820px' });
 }
 

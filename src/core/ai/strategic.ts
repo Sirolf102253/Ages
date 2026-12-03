@@ -411,7 +411,7 @@ function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
   const explored = p.explored[plane];
   const visible = p.visible[plane];
   // Anyone working the Great Work must be stopped.
-  const threat = (owner: number) => (owner >= 0 && owner !== p.id && state.players[owner].greatWork >= 0 ? 2.5 : 1);
+  const threat = (owner: number) => (owner >= 0 && owner !== p.id && state.players[owner].greatWork >= 0 ? 2.5 : 1) * (p.ai?.focus?.includes(owner) ? 2.5 : 1);
   const siteValue = (s: Site) => (s.kind === 'keystone' ? 300 : s.kind === 'ruin' ? (s.looted ? 10 : 45 + s.level * 15) : 60 + s.yield * 6) * threat(s.owner);
   for (const c of Object.values(state.cities)) {
     if (c.plane !== plane || !atWar(state, p.id, c.owner) || !explored[c.tile]) continue;
@@ -495,7 +495,8 @@ function chooseTarget(state: GameState, p: Player, army: Army, field: Float64Arr
     const otherDest = armyAt(state, other, s.tile);
     if (otherDest && otherDest.owner === p.id) continue;
     const unexplored = p.explored[other].filter((x) => !x).length / p.explored[other].length;
-    const v = 12 + unexplored * 14 + (state.turn > 25 ? 8 : 0);
+    const sought = p.ai?.focus?.some((f) => Object.values(state.cities).some((c) => c.owner === f && c.plane === other)) ? 45 : 0;
+    const v = 12 + unexplored * 14 + (state.turn > 25 ? 8 : 0) + sought;
     consider({ tile: s.tile, value: v, power: 0, kind: 'seam' }, v / (1 + c / maxMoves));
   }
   return best;

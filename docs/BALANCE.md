@@ -99,3 +99,22 @@ stood at 0.24 / 0.26 / 0.26 and the nations between 0.18 (Khem) and 0.32
 Bolder AIs for Khem and Agartha were tried as well: they rose (to 0.22 and
 0.25) but took the difference from the Surface, which fell back to 0.21,
 so that was left out. The next pass is for human playtests.
+
+## The campaigns
+
+`tools/balance/campaigns.sweep.ts` plays every campaign chapter with the AI
+in the player's seat, a few runs each (the same field, different dice), and
+says how often and how soon it wins:
+
+```
+npx vitest run --config tools/balance/vitest.config.ts campaigns
+SWEEP_RUNS=6 SWEEP_CAMPAIGN=deep_engine npx vitest run --config tools/balance/vitest.config.ts campaigns
+```
+
+The AI plays its usual game, pointed at the rivals the orders name: their
+towns count for more, so do the Rifts that lead to their world, and it knows
+where their towns are (the objectives show them on the map). It stands in
+for a fair but unsubtle player. A chapter it never wins may be too hard or
+too tight for its deadline; one it wins in a handful of seasons may be too
+easy. Without the pointing it wins almost nothing, growing fat on
+independent towns while the orders wait.

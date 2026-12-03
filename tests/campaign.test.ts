@@ -229,3 +229,26 @@ describe('every chapter can be won', () => {
     });
   }
 });
+
+describe('an AI with its orders', () => {
+  /** Play a chapter with the AI in the player's seat; `focus` points it at the rivals the orders name. */
+  const autopilot = (campaign: string, chapter: string, focus: boolean, turns: number) => {
+    const ch = CAMPAIGNS.find((c) => c.id === campaign)!.chapters.find((x) => x.id === chapter)!;
+    const s = createGame(chapterGame(campaign, ch, null));
+    const human = s.players.findIndex((p) => !p.isAI);
+    const rivals = ch.objectives.flatMap((o) => ('player' in o ? [o.player] : []));
+    s.players[human].ai = { roles: {}, targets: {}, aggression: 0.8, focus: focus ? rivals : undefined };
+    for (const f of rivals) for (const id of s.campaign!.startCities[f] ?? []) s.players[human].explored[s.cities[id].plane][s.cities[id].tile] = 1;
+    while (s.winner == null && s.turn <= turns) {
+      runAITurn(s, s.currentPlayer);
+      endTurn(s);
+    }
+    return { won: s.winner === human, turn: s.turn };
+  };
+
+  it('goes after the towns its orders name, and wins The Kiel Affair well inside the deadline', () => {
+    const r = autopilot('iron_century', 'kiel', true, 45);
+    expect(r.won).toBe(true);
+    expect(r.turn).toBeLessThan(30);
+  }, 60_000);
+});

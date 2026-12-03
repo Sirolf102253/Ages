@@ -119,6 +119,11 @@ export interface PlayerAIMemory {
   /** army id → target key */
   targets: Record<number, string>;
   aggression: number;
+  /**
+   * Rivals this player is after (a campaign chapter's objectives): their
+   * towns count for more, and so do Rifts that lead to their world.
+   */
+  focus?: number[];
   /** Goodwill bought with gifts and tribute: player id → points (decays). */
   gifts?: Record<number, number>;
 }
