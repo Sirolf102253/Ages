@@ -74,8 +74,14 @@ function warTargets(state: GameState, p: Player, plane: PlaneId): City[] {
  * something across the water: it wants a ship.
  */
 function wantsFerry(state: GameState, p: Player, army: Army): boolean {
-  if (onWater(state, army) || armyUnits(state, army).some((u) => !isCargo(unitDef(u.def)) || hasAbility(unitDef(u.def), 'settler'))) return false;
-  if (army.units.length > TRANSPORT_CAPACITY) return false;
+  return army.units.length <= TRANSPORT_CAPACITY && needsShip(state, p, army);
+}
+
+/** As wantsFerry, whatever the army's size: too big for one ship, it must go in parties. */
+function needsShip(state: GameState, p: Player, army: Army): boolean {
+  // Fliers go along with the rest (they need no room aboard); ships and settlers have their own business.
+  const units = armyUnits(state, army);
+  if (onWater(state, army) || units.some((u) => hasAbility(unitDef(u.def), 'naval') || hasAbility(unitDef(u.def), 'settler')) || !units.some((u) => isCargo(unitDef(u.def)))) return false;
   const mass = landMasses(state, army.plane, true);
   const here = mass[army.tile];
   if (here < 0) return false;
@@ -112,7 +118,8 @@ function waterBeside(state: GameState, army: Army, tile: number, cost: Float64Ar
 
 /** An empty troopship: go to the regiments waiting on the shore. */
 function* actFerry(state: GameState, p: Player, ship: Army): Generator<AIStep, void, void> {
-  const waiting = armiesOf(state, p.id).filter((a) => a.plane === ship.plane && wantsFerry(state, p, a));
+  // Garrisons don't board: their parties come down to the quay.
+  const waiting = armiesOf(state, p.id).filter((a) => a.plane === ship.plane && !cityAt(state, a.plane, a.tile) && wantsFerry(state, p, a));
   if (!waiting.length) return;
   const { cost, prev } = costField(state, ship, { allowAttack: false });
   let goal = -1;
@@ -155,6 +162,34 @@ function* actBoard(state: GameState, p: Player, army: Army): Generator<AIStep, v
   if (goal < 0) return;
   const path = pathFromField(prev, army.tile, goal);
   if (path?.length) yield* resolveMove(state, army.id, path);
+}
+
+/**
+ * An empty troopship keeps one transport and two escorts at most: a fleet
+ * that piles up in one stack has no room left aboard for the regiments.
+ */
+function* splitFleet(state: GameState, fleet: Army): Generator<AIStep, void, void> {
+  const units = armyUnits(state, fleet);
+  const ship = units.find((u) => hasAbility(unitDef(u.def), 'transport'));
+  if (!ship) return;
+  const escorts = units.filter((u) => u !== ship && !hasAbility(unitDef(u.def), 'transport')).slice(0, 2);
+  const leaving = units.filter((u) => u !== ship && !escorts.includes(u) && u.moves > 0).map((u) => u.id);
+  if (!leaving.length) return;
+  const terr = state.planes[fleet.plane].terrain;
+  const spot = gridOf(state).neighbors(fleet.tile).find((n) => TERRAIN[terr[n]].water && !armyAt(state, fleet.plane, n) && !cityAt(state, fleet.plane, n));
+  if (spot == null) return;
+  const r = moveUnits(state, fleet.id, leaving, spot);
+  if ('stop' in r && r.stop === 'engage' && r.engagement) yield { type: 'battle', engagement: r.engagement };
+}
+
+/** An army too big for one ship, with its war across the water: a party of four goes down to the quay. */
+function* sendParty(state: GameState, army: Army): Generator<AIStep, void, void> {
+  const party = armyUnits(state, army).filter((u) => u.moves > 0).sort((a, b) => unitPower(unitDef(b.def), b.hp) - unitPower(unitDef(a.def), a.hp)).slice(0, TRANSPORT_CAPACITY).map((u) => u.id);
+  if (party.length < 2) return;
+  const quay = quayFor(state, { ...army, units: party } as Army);
+  if (quay < 0) return;
+  const r = moveUnits(state, army.id, party, quay);
+  if ('stop' in r && r.stop === 'engage' && r.engagement) yield { type: 'battle', engagement: r.engagement };
 }
 
 /** A loaded convoy: sail for a landing near the nearest city across the water (or storm it from the sea). */
@@ -778,9 +813,10 @@ function* manageGarrisons(state: GameState, p: Player): Generator<AIStep, void, 
     const tmp = { ...g2, units: leaving } as Army;
     const { cost } = costField(state, tmp);
     const target = chooseTarget(state, p, tmp, cost);
-    if (!target) {
-      // Nothing to fight on this shore, but something across the water: down to the quay for a ship.
-      const party = { ...g2, units: leaving.slice(0, TRANSPORT_CAPACITY) } as Army;
+    // Nothing to fight on this shore, but something across the water (or orders that point there): down to the quay for a ship.
+    const party = { ...g2, units: leaving.slice(0, TRANSPORT_CAPACITY) } as Army;
+    const ordered = !!p.ai?.goals?.length && (!target || !['city', 'army', 'siege'].includes(target.kind));
+    if (!target || (ordered && rules(state).navy && wantsFerry(state, p, party))) {
       if (party.units.length < 2 || !rules(state).navy || !wantsFerry(state, p, party)) continue;
       const quay = quayFor(state, party);
       if (quay < 0) continue;
@@ -802,8 +838,10 @@ function* mergeStragglers(state: GameState, p: Player): Generator<AIStep, void, 
   const armies = armiesOf(state, p.id).filter((a) => !cityAt(state, a.plane, a.tile));
   for (const a of armies) {
     if (!state.armies[a.id] || a.units.length > 2 || armyMoves(state, a) <= 0) continue;
-    if (armyUnits(state, a).some((u) => hasAbility(unitDef(u.def), 'settler'))) continue;
-    const near = armies.find((b) => b.id !== a.id && state.armies[b.id] && b.plane === a.plane && grid.distance(a.tile, b.tile) <= 3 && a.units.length + b.units.length <= MAX_STACK);
+    if (armyUnits(state, a).some((u) => hasAbility(unitDef(u.def), 'settler') || hasAbility(unitDef(u.def), 'naval')) || wantsFerry(state, p, a)) continue;
+    // Land with land: ships kept apart have room for regiments, and a party waiting for one stays small enough to board.
+    const near = armies.find((b) => b.id !== a.id && state.armies[b.id] && b.plane === a.plane && grid.distance(a.tile, b.tile) <= 3 && a.units.length + b.units.length <= MAX_STACK
+      && !armyUnits(state, b).some((u) => hasAbility(unitDef(u.def), 'naval')) && !wantsFerry(state, p, b));
     if (!near) continue;
     const path = findPath(state, a, near.tile, { allowAttack: false });
     if (path && path.turns[path.turns.length - 1] === 0) yield* resolveMove(state, a.id, path.path);
@@ -833,9 +871,14 @@ export function* aiTurn(state: GameState, pid: number): Generator<AIStep, void, 
       yield* actSettler(state, p, a);
     } else if (isTroopship(state, a)) {
       if (cargoOf(state, a).length) yield* actConvoy(state, p, a);
-      else yield* actFerry(state, p, a);
+      else {
+        yield* splitFleet(state, a);
+        if (state.armies[id]) yield* actFerry(state, p, a);
+      }
     } else if (wantsFerry(state, p, a)) {
       yield* actBoard(state, p, a);
+    } else if (rules(state).navy && a.units.length > TRANSPORT_CAPACITY && needsShip(state, p, a)) {
+      yield* sendParty(state, a);
     } else {
       yield* actField(state, p, a);
     }
