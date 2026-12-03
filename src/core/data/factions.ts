@@ -62,11 +62,11 @@ export const FACTION_TRAITS: Record<RaceId, FactionTrait[]> = {
   brine: [
     { id: 'sea_born', name: 'Sea-Born', desc: 'Ships and the beasts of the deep cost 30% less.' },
     { id: 'deep_terror', name: 'Terror of the Deep', desc: 'Every ship of the Court strikes Terror: adjacent enemies fight at −1 attack.' },
-    { id: 'sea_tithe', name: 'Tithe of the Sea', desc: '+4 gold in every coastal city.' },
+    { id: 'sea_tithe', name: 'Tithe of the Sea', desc: '+5 gold in every coastal city.' },
   ],
   undermere: [
     { id: 'lamplight', name: 'City of Lamps', desc: 'Every soldier of Undermere carries a lamp: no penalty for darkness below, and +1 sight on the map.' },
-    { id: 'brass_embassy', name: 'The Brass Embassy', desc: 'Devils’ contractors: buildings cost a fifth less. (Read the terms.)' },
+    { id: 'brass_embassy', name: 'The Brass Embassy', desc: 'Devils’ contractors: buildings cost 15% less. (Read the terms.)' },
     { id: 'two_worlds_port', name: 'Port of Two Worlds', desc: '+2 gold in every coastal city, and ships cost 15% less.' },
   ],
   sidereal: [
@@ -137,12 +137,12 @@ export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
   khem: { aggression: 1, favour: ['temple', 'shrine', 'stables'], expansion: 1.2 },
   wisdom: { aggression: 1.2, favour: ['spire', 'shrine', 'academy'], expansion: 1 },
   brine: { aggression: 1.3, favour: ['stables', 'academy', 'archery'], expansion: 1.45 },
-  undermere: { aggression: 0.85, favour: ['market', 'navalyard', 'library'], expansion: 1.1 },
+  undermere: { aggression: 0.85, favour: ['market', 'navalyard', 'library'], expansion: 1 },
   republic: { aggression: 1, favour: ['library', 'market', 'stables'], expansion: 1.1 },
   morlock: { aggression: 1.05, favour: ['workshop', 'barracks', 'academy'], expansion: 1 },
   mars: { aggression: 1.3, favour: ['academy', 'archery', 'walls'], expansion: 0.9 },
-  dragon: { aggression: 0.9, favour: ['walls', 'library', 'workshop'], expansion: 1.35 },
-  sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.25 },
+  dragon: { aggression: 1.05, favour: ['walls', 'library', 'workshop'], expansion: 1.35 },
+  sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.1 },
 };
 
 /** Schools of the Arcana each faction's Luminary studies (in campaigns and Empire scenarios). */

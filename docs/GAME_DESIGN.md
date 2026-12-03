@@ -191,8 +191,8 @@ and the battlefield (`core/data/factions.ts`), plus an AI temperament
 | Agartha | Mastery of Vril (+25% aether, vril weapons +1 attack) · The Long Life (+3 healing a season) · Saurian Breeders (beasts −20% cost) |
 | Khem | Reassembly (fallen undead rise again after a victory, 50%) · Deathless Labour (undead half upkeep) · Solar Barques (+3 movement in the Aether) |
 | The Starry Wisdom | Whispers in the Dark (melee hits Shake) · Dreams of R'lyeh (+2 sight) · The Sign Ascendant (rituals −20% aether, +3 casting) |
-| The Brine Court | Sea-Born (ships and deep beasts −30%) · Terror of the Deep (its ships strike Terror) · Tithe of the Sea (+4 gold per coastal city) |
-| Undermere | City of Lamps (no darkness penalty below, +1 sight) · The Brass Embassy (buildings −20%) · Port of Two Worlds (+2 gold per coastal city, ships −15%) |
+| The Brine Court | Sea-Born (ships and deep beasts −30%) · Terror of the Deep (its ships strike Terror) · Tithe of the Sea (+5 gold per coastal city) |
+| Undermere | City of Lamps (no darkness penalty below, +1 sight) · The Brass Embassy (buildings −15%) · Port of Two Worlds (+2 gold per coastal city, ships −15%) |
 | The Sidereal Company | Company Time (+1 movement) · Dividends (+10% gold) · Star-Coal (locomotives and airships +1 ranged attack, +2 HP) |
 | The Republic | Liberty, Equality, Fraternity (−10% unrest) · Élan (charges +1 attack more) · Ville Lumière (+15% gold, +1 sight) |
 | The Morlocks | Tunnellers (as Mountaineers) · Light-Blind (+1 attack in the Hollow Earth, −1 attack on the Surface) · The Engines Turn (+1 production per city) |
