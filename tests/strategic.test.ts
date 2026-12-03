@@ -12,6 +12,7 @@ import { hasAbility, unitDef, unitPower } from '../src/core/data/units';
 import { CAMPAIGNS } from '../src/core/data/campaigns';
 import { TEMPERAMENT } from '../src/core/data/factions';
 import { chapterGame } from '../src/game/campaigns';
+import { objectiveTowns } from '../src/core/campaign';
 import type { GameState } from '../src/core/types';
 
 /** A campaign chapter with the AI in the player's seat, as the campaign sweep plays it. */
@@ -22,7 +23,7 @@ function standIn(campaign: string, chapter: string, run = 0): { s: GameState; hu
   s.rng = makeRng(ch.map.seed * 97 + run * 7919 + 1);
   const human = s.players.findIndex((p) => !p.isAI);
   const focus = ch.objectives.flatMap((o) => ('player' in o ? [o.player] : []));
-  s.players[human].ai = { roles: {}, targets: {}, aggression: Math.min(1.1, 0.75 * TEMPERAMENT[s.players[human].race].aggression), focus, keepsTreaties: true };
+  s.players[human].ai = { roles: {}, targets: {}, aggression: Math.min(1.1, 0.75 * TEMPERAMENT[s.players[human].race].aggression), focus, goals: objectiveTowns(s), keepsTreaties: true };
   for (const f of focus) for (const id of s.campaign!.startCities[f] ?? []) {
     const town = s.cities[id];
     if (town) s.players[human].explored[town.plane][town.tile] = 1;
@@ -37,7 +38,7 @@ describe('strategic AI', () => {
     const { s, human } = standIn('coming_race', 'vril_ascendant');
     const crossings = new Map<number, number>();
     const plane = new Map<number, number>();
-    while (s.turn <= 40) {
+    while (s.turn <= 40 && s.winner == null) {
       runAITurn(s, s.currentPlayer);
       if (s.currentPlayer === human) for (const a of armiesOf(s, human)) {
         for (const u of a.units) {
@@ -57,7 +58,7 @@ describe('strategic AI', () => {
     const { s, human } = standIn('lightless_sea', 'lamp_oil');
     let ships = 0;
     let fielded = 0;
-    while (s.turn <= 45) {
+    while (s.turn <= 45 && s.winner == null) {
       runAITurn(s, s.currentPlayer);
       endTurn(s);
       ships = Math.max(ships, Object.values(s.units).filter((u) => u.owner === human && hasAbility(unitDef(u.def), 'transport')).length);

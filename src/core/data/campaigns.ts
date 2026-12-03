@@ -509,7 +509,7 @@ export const CAMPAIGNS: CampaignDef[] = [
           { race: 'dragon', name: 'Viceroy Li of the North', human: true, color: ROSE },
           { race: 'electorate', name: 'Margrave von Ketteler', color: GOLD },
         ],
-        setup: [{ op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 0, count: 2 }, { op: 'army', player: 0, units: ['tier1', 'tier1', 'tier1', 'tier1'] }],
+        setup: [{ op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 0, count: 2 }, { op: 'army', player: 0, units: ['tier1', 'tier1', 'tier1'] }],
         objectives: [{ kind: 'take', player: 1, count: 2, text: 'Take two of the Electorate’s towns' }],
         deadline: 45,
         victory: 'The Electorate’s eagle comes down over the bay, and the fishermen go back to not paying for the sea. Berlin protests by telegraph; the Gazette prints the protest in full, beside the price of fish.',
@@ -1045,7 +1045,7 @@ export const CAMPAIGNS: CampaignDef[] = [
           { race: 'agartha', name: 'The Vril-Ya Archon', color: GREEN },
         ],
         setup: [
-          { op: 'cities', player: 2, count: 3 }, { op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 3, count: 1 },
+          { op: 'cities', player: 2, count: 3 }, { op: 'cities', player: 0, count: 3 }, { op: 'cities', player: 1, count: 2 }, { op: 'cities', player: 3, count: 1 },
           { op: 'gold', player: 2, amount: 300 },
         ],
         objectives: [
@@ -1308,7 +1308,7 @@ export const CAMPAIGNS: CampaignDef[] = [
           { race: 'tsardom', name: 'Grand Duchess Irina', color: STEEL },
           { race: 'agartha', name: 'The Vril-Ya Archon', human: true, color: GREEN },
         ],
-        setup: [{ op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 2 }, { op: 'army', player: 1, units: ['tier1', 'tier1', 'tier1', 'tier1'] }, { op: 'gold', player: 1, amount: 150 }],
+        setup: [{ op: 'cities', player: 0, count: 2 }, { op: 'cities', player: 1, count: 2 }, { op: 'army', player: 1, units: ['tier1', 'tier1', 'tier1'] }, { op: 'gold', player: 1, amount: 150 }],
         objectives: [{ kind: 'take', player: 0, count: 2, text: 'Take two of the Tsardom’s towns' }],
         deadline: 45,
         victory: 'Two Cossack forts are crystal now, and the vril-lakes are quiet. The Grand Duchess has sent an embassy with gifts, which the Archon has accepted, and fur hats, which the Archon has not.',

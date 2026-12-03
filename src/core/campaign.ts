@@ -171,17 +171,33 @@ export function startCampaignState(state: GameState, c: Omit<CampaignState, 'don
   state.campaign = { ...c, done: c.objectives.map(() => false), startCities, startCapitals };
 }
 
+/** The capital a 'capital' objective means: the rival's capital when the chapter began. */
+function capitalTarget(state: GameState, player: number): number | undefined {
+  const cs = state.campaign!;
+  const known = cs.startCapitals?.[player];
+  if (known != null) return known;
+  const cap = cs.startCities[player]?.map((id) => state.cities[id]).find((c) => c?.isCapital || c?.id === cs.startCities[player][0]);
+  return cap?.id ?? cs.startCities[player]?.[0];
+}
+
+/** The towns a chapter's orders name, by id (a capital to take, towns of which to take some). */
+export function objectiveTowns(state: GameState): number[] {
+  const cs = state.campaign;
+  if (!cs) return [];
+  return cs.objectives.flatMap((o) => {
+    if (o.kind === 'capital') { const id = capitalTarget(state, o.player); return id != null ? [id] : []; }
+    if (o.kind === 'take') return cs.startCities[o.player] ?? [];
+    return [];
+  });
+}
+
 function met(state: GameState, human: number, o: Objective): boolean {
   switch (o.kind) {
     case 'eliminate':
       return !state.players[o.player]?.alive;
     case 'capital': {
-      const cs = state.campaign!;
-      const known = cs.startCapitals?.[o.player];
-      if (known != null) return !state.cities[known] || state.cities[known].owner === human;
-      const cap = cs.startCities[o.player]?.map((id) => state.cities[id]).find((c) => c?.isCapital || c?.id === cs.startCities[o.player][0]);
-      const first = state.cities[cs.startCities[o.player]?.[0]];
-      const target = cap ?? first;
+      const id = capitalTarget(state, o.player);
+      const target = id != null ? state.cities[id] : undefined;
       return !target || target.owner === human;
     }
     case 'cities':

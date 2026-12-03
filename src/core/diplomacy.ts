@@ -198,8 +198,14 @@ export function aiDiplomacy(state: GameState, p: Player): void {
     if (!r || !r.met) continue;
     const att = attitude(state, p, q);
     const ratio = mine / Math.max(1, militaryPower(state, q.id));
+    // A stand-in with orders: whoever holds a town the orders name is the enemy, and so is a rival they name.
+    const named = !!p.ai.focus?.includes(q.id) || !!p.ai.goals?.some((id) => state.cities[id]?.owner === q.id);
     if (r.stance === 'peace') {
       const free = state.turn >= r.truceUntil;
+      if (named && free && p.ai.goals?.some((id) => state.cities[id]?.owner === q.id)) {
+        declareWar(state, p.id, q.id);
+        continue;
+      }
       const gw = q.greatWork >= 0;
       const fr = friction(state, p.id, q.id);
       // Ambition grows as the age wears on: the world is not big enough for everyone.
@@ -216,7 +222,7 @@ export function aiDiplomacy(state: GameState, p: Player): void {
         state.proposals!.push({ id: state.nextId++, from: p.id, to: q.id, kind: 'tribute', gold, turn: state.turn });
       }
     } else {
-      if (q.greatWork >= 0) continue;
+      if (q.greatWork >= 0 || named) continue;
       const weary = state.turn - r.since;
       const wantPeace = ratio < 0.7 || (weary > 14 && ratio < 1.6 && roll() < 0.2) || (att > 15 && weary > 6);
       if (!wantPeace) continue;

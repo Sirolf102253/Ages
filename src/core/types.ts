@@ -124,6 +124,8 @@ export interface PlayerAIMemory {
    * towns count for more, and so do Rifts that lead to their world.
    */
   focus?: number[];
+  /** Towns the orders name, by id: worth more still, whoever holds them, and they decide which world to go to. */
+  goals?: number[];
   /** Never breaks a peace it has made (a player's way, for a stand-in in the player's seat). */
   keepsTreaties?: boolean;
   /** Goodwill bought with gifts and tribute: player id → points (decays). */

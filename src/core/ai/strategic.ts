@@ -79,6 +79,9 @@ function wantsFerry(state: GameState, p: Player, army: Army): boolean {
   const mass = landMasses(state, army.plane, true);
   const here = mass[army.tile];
   if (here < 0) return false;
+  // Orders that name towns across the water send it there, whatever else is at hand.
+  const goals = p.ai?.goals?.map((id) => state.cities[id]).filter((c) => c && c.plane === army.plane && c.owner !== p.id && atWar(state, p.id, c.owner));
+  if (goals?.length) return !goals.some((c) => mass[c.tile] === here) && goals.some((c) => mass[c.tile] >= 0);
   const targets = warTargets(state, p, army.plane);
   if (!targets.length || targets.some((c) => mass[c.tile] === here)) return false;
   return targets.some((c) => mass[c.tile] >= 0);
@@ -172,7 +175,7 @@ function* actConvoy(state: GameState, p: Player, convoy: Army): Generator<AIStep
     const spots = assault ? [c.tile] : grid.within(c.tile, 8).filter((t) => mass[t] === mass[c.tile] && t !== c.tile && !armyAt(state, convoy.plane, t) && !cityAt(state, convoy.plane, t) && grid.neighbors(t).some((n) => TERRAIN[terr[n]].water));
     for (const t of spots) {
       if (!isFinite(cost[t])) continue;
-      const score = cost[t] + grid.distance(t, c.tile) * 2 + (c.owner === NEUTRAL ? 4 : 0);
+      const score = cost[t] + grid.distance(t, c.tile) * 2 + (c.owner === NEUTRAL ? 4 : 0) - (p.ai?.goals?.includes(c.id) ? 12 : 0);
       if (score < gScore) {
         gScore = score;
         goal = t;
@@ -437,7 +440,8 @@ function gatherTargets(state: GameState, p: Player, army: Army): Target[] {
   const siteValue = (s: Site) => (s.kind === 'keystone' ? 300 : s.kind === 'ruin' ? (s.looted ? 10 : 45 + s.level * 15) : 60 + s.yield * 6) * threat(s.owner);
   for (const c of Object.values(state.cities)) {
     if (c.plane !== plane || !atWar(state, p.id, c.owner) || !explored[c.tile]) continue;
-    out.push({ tile: c.tile, value: ((c.owner === NEUTRAL ? 90 : 120) + c.pop * 10 + (c.isCapital ? 60 : 0)) * threat(c.owner), power: defensePower(state, plane, c.tile), kind: 'city' });
+    const w = p.ai?.goals?.includes(c.id) ? Math.max(2.5, threat(c.owner)) * 1.6 : threat(c.owner);
+    out.push({ tile: c.tile, value: ((c.owner === NEUTRAL ? 90 : 120) + c.pop * 10 + (c.isCapital ? 60 : 0)) * w, power: defensePower(state, plane, c.tile), kind: 'city' });
   }
   for (const a of Object.values(state.armies)) {
     if (a.plane !== plane || !atWar(state, p.id, a.owner)) continue;
@@ -600,7 +604,11 @@ function chooseTarget(state: GameState, p: Player, army: Army, field: Float64Arr
     consider({ tile: a.tile, value: 24, power: 0, kind: 'join' }, (24 * Math.min(2, pow / Math.max(1, myPower)) ** 0.5) / (1 + field[a.tile] / maxMoves));
   }
   // Seams to other planes
-  const soughtIn = (plane: PlaneId) => !!p.ai?.focus?.some((f) => Object.values(state.cities).some((c) => c.owner === f && c.plane === plane));
+  // Where the orders point: the world of the towns they name, or else of the rivals they name.
+  const goals = p.ai?.goals?.map((id) => state.cities[id]).filter((c) => c && c.owner !== p.id);
+  const soughtIn = (plane: PlaneId) => goals?.length
+    ? goals.some((c) => c.plane === plane)
+    : !!p.ai?.focus?.some((f) => Object.values(state.cities).some((c) => c.owner === f && c.plane === plane));
   const focusHere = soughtIn(army.plane);
   // An army fresh through a Rift gives the new world a fair look before it turns back.
   const fresh = army.crossedTurn >= 0 && state.turn - army.crossedTurn < 12;
@@ -852,4 +860,3 @@ export function runAITurn(state: GameState, pid: number): void {
 export function planesWithPresence(state: GameState, pid: number): PlaneId[] {
   return PLANE_IDS.filter((pl) => armiesOf(state, pid).some((a) => a.plane === pl) || citiesOf(state, pid).some((c) => c.plane === pl));
 }
-
