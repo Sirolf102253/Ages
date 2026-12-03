@@ -118,3 +118,41 @@ for a fair but unsubtle player. A chapter it never wins may be too hard or
 too tight for its deadline; one it wins in a handful of seasons may be too
 easy. Without the pointing it wins almost nothing, growing fat on
 independent towns while the orders wait.
+
+The stand-in also plays its diplomacy like a player: it keeps the treaties
+a chapter opens with and accepts peace from Powers its orders don't name.
+Left to the AI's own diplomacy it broke its opening peace in every
+four-Power chapter, fought everyone at once, and was wiped out.
+
+### What it found
+
+Three runs of every chapter (56 chapters, about five minutes), after the
+changes below:
+
+| | Chapters | Won at least once | Mean win rate |
+|---|---|---|---|
+| First chapters | 13 | 13 | 0.95 |
+| Second chapters | 13 | 11 | 0.69 |
+| Third chapters (and the fourth and fifth of the six-chapter campaigns) | 17 | 6 | 0.24 |
+| Finales | 13 | 12 | 0.67 |
+
+- **First chapters** are won nearly always, mostly by turn 10–40 of 45.
+- **The middle chapters** are where it struggles: most ask for a capital,
+  usually walled, often in another world, by turn 95. Taking a walled city
+  through a Rift is what the AI does worst (it was so in the faction
+  sweeps too), so these are left as they are for people to judge; the
+  sweep can't tell a hard chapter from a weak stand-in here.
+- **The Lamp-Oil Wars** (across the Lightless Sea by ship) is never won:
+  the AI rarely ferries an army to a far shore. Also for people to judge.
+- **Finales** are won a third to all of the time.
+
+### Changes
+
+| Chapter | Was | Change | Now |
+|---|---|---|---|
+| The Polar Gate (Agartha's side) | 0/3, the seat fell once; the Tsardom's side 3/3 by turn 13 | Two towns and three regiments | 3/3 by turn 11 |
+| The Bells of Ys | 3/3 by turn 5 | Take three of the Republic's towns (it has three) | 3/3 by turn 35 |
+| The Company's Line (Khem's side) | 0/3, Khem fell once | Three towns and 200 gold | 0–1 in 4, no falls |
+| The Weighing of the Heart | 0/3, one town left every time | Peace with the Tsardom, 400 gold | 1/3, five towns |
+| The Entente | 0/3, Albion fell twice | Two towns and 200 gold | 1/3, no falls |
+| La Dame de Fer (the Republic's side) | 1/3, the Republic fell twice | A walled capital and 400 gold | 2/3, no falls |
