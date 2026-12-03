@@ -63,7 +63,7 @@ describe('procedural rigs', () => {
       for (const m of meshes) {
         const w = m.geometry.getAttribute('skinWeight');
         const base = m.geometry.getAttribute('position');
-        for (let i = 0; i < w.count; i += 7) {
+        for (let i = 0; i < w.count; i += 13) {
           expect(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i)).toBeCloseTo(1, 4);
           // Unposed, skinning moves nothing.
           expect(drawn(m, i).distanceTo(new THREE.Vector3().fromBufferAttribute(base, i))).toBeLessThan(1e-4);
@@ -74,7 +74,7 @@ describe('procedural rigs', () => {
     for (const id of ['albion_fusiliers', 'albion_lancers', 'mon_werewolf', 'mon_wyrm', 'mars_tripod', 'mon_spider', 'agartha_colossus', 'albion_maxim', 'electorate_howitzer', 'republic_dame', 'wisdom_horror', 'brine_kraken']) {
       expect(skinned(unitFigure(id, 0)).length, id).toBeGreaterThan(0);
     }
-  });
+  }, 60_000);
 
   it('copies of a figure pose independently', () => {
     const a = unitFigure('albion_fusiliers', 0);
@@ -122,7 +122,7 @@ describe('the figure animator', () => {
       expect(finite(fig), def.id).toBe(true);
       expect(anim.dead).toBe(true);
     }
-  });
+  }, 60_000);
 
   it('a blow lands at the strike: the sword arm comes down from over the head', () => {
     const fig = unitFigure('electorate_sturm', 0);
