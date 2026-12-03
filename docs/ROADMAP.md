@@ -118,6 +118,11 @@ Milestones are vertical: each ends with something playable.
 - [x] Shots fly as what they are: fletched arrows nosing over at the top of their arc, rifle tracers, shells, tumbling grenades and stones, comet-tailed bolts of fire and sorcery
 - [x] The battle camera leans in a moment on a killing blow or a shell burst (off with reduced motion)
 
+## M15 — Every nation's campaign ✅
+- [x] *The Drowned Tide* (the Brine Court), *Company Time* (the Sidereal Company), *The Deep Engine* (the Morlocks), *The Coming Race* (Agartha), *The Stars Are Right* (the Starry Wisdom) and *The Ninth Cylinder* (the Martians): four chapters each, 1899–1907
+- [x] Where the stories meet the same chapter is fought from both sides (the Polar Gate, Forty Years Below, the Barques of Ra, the Company's Line, the Entente, La Dame de Fer, the Way Home, the Great Work), and two new chapters are shared between the new campaigns (the Cylinders; the Down Line)
+- [x] Thirteen campaigns, fifty-six chapters, every one tested for a sound opening and objectives that can be reached
+
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater
@@ -128,5 +133,4 @@ Milestones are vertical: each ends with something playable.
 - [x] Keep the UI responsive on large maps. Measured first: world generation takes under 100 ms and the worst AI turn under 170 ms (a large map at war, late game), so a Web Worker would buy little. The stall was building all three worlds' scenes at once: worlds are now built when first shown (a third faster to start), and the AI thinks in ~12 ms slices with a frame drawn between them
 
 ## Next
-- **More campaigns** that cross the existing ones (the Brine Court, the Sidereal Company, the Morlocks, Agartha, the Starry Wisdom, the Martians)
 - **Balance**: human playtests (the AI sweeps are done: `docs/BALANCE.md`)

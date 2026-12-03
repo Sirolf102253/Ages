@@ -569,6 +569,25 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   Arcana and a peace with Albion, and ends in the race for the Great Work;
   its briefings come from the *Peking Gazette* and *Shen Bao*. A chapter may
   set the lie of the land.
+  The last six nations have four chapters each, and fight shared chapters
+  from the other side wherever their stories meet (the same map, Powers and
+  date; each side its own opening and objectives): *The Drowned Tide* (the
+  Brine Court, 1900–1907: the Republic's Breton harbours, Albion's islands
+  with the Drowned Galleons, down through the Rifts to claim Undermere as
+  salvage, and *The Way Home* from Ys's side); *Company Time* (the Sidereal
+  Company, 1899–1907: the Wisdom's star-coal, *The Company's Line* from the
+  Company's side, the Down Line into the Hollow Earth against the Morlocks
+  with Agartha at peace, and the Grand Terminus); *The Deep Engine* (the
+  Morlocks, 1900–1907: the Tsar's miners, Undermere's gas-lamps, the Down
+  Line from below and up into the Aether, and the First Engine); *The
+  Coming Race* (Agartha, 1900–1907: *The Polar Gate* and *Forty Years Below*
+  from the Vril-ya's side, the occultists of Essen repaid on the Surface,
+  and the Great Work); *The Stars Are Right* (the Starry Wisdom, 1899–1907:
+  *The Barques of Ra* from the choir's side, the Martian cylinders, the
+  Sunken Star under Ys, and *The Great Work* of *The Iron Century* from the
+  Wisdom's side); *The Ninth Cylinder* (the Martians, 1903–1907: the
+  cylinders, the red weed on the Company's line, the Entente from Mars'
+  side, and La Dame de Fer).
 - **New Game**: a random world with up to three rivals, the lie of the land
   (§4.1), and **hot-seat** play for up to four people at one table. Between
   human turns a veil covers the map and names the next player; each sees

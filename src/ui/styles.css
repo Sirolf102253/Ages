@@ -383,6 +383,9 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .crossing { font-size: 11px; color: #c8a86a; font-style: italic; }
 .newspaper { background: #d9ccb0; color: #1e1810; padding: 18px 26px 22px; font-family: 'IM Fell English', Georgia, serif; box-shadow: inset 0 0 60px rgba(90, 60, 20, 0.35); border-radius: 2px; }
 .newspaper .masthead { font-family: 'IM Fell English SC', 'IM Fell English', serif; text-align: center; font-size: 38px; letter-spacing: 0.04em; border-bottom: 3px double #2a2014; padding-bottom: 4px; }
+/* Long mastheads set smaller, so a title keeps to one line. */
+.newspaper .masthead.long { font-size: 30px; }
+.newspaper .masthead.longer { font-size: 24px; letter-spacing: 0.02em; }
 .newspaper .dateline { display: flex; justify-content: space-between; font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; border-bottom: 1px solid #2a2014; padding: 3px 0; margin-bottom: 10px; }
 .newspaper .headline { text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 0.02em; margin: 6px 0 10px; line-height: 1.15; }
 .newspaper .columns { column-count: 2; column-gap: 22px; column-rule: 1px solid rgba(42, 32, 20, 0.4); font-size: 15px; line-height: 1.45; text-align: justify; }

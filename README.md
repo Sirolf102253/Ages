@@ -36,7 +36,17 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   back. *The Mandate of Heaven* is the Dragon Throne's, 1900–1907: the
   leased territory on its coast, the Beiyang Fleet among the islands, the
   Rift that opens beneath the Forbidden City, and the race for the Great
-  Work. The timeline shows where the campaigns cross. Briefings arrive as the
+  Work. Every nation has its campaign: *The Drowned Tide* (the Brine Court
+  comes in with the tide on Brittany, the Royal Navy and the stolen port of
+  Undermere), *Company Time* (the Sidereal Company lays its lines through a
+  cult's star-coal, the Necropolis of Khem and down into the Hollow Earth),
+  *The Deep Engine* (the Morlocks against lamps of every kind, and the
+  Company's Down Line from below), *The Coming Race* (Agartha against the
+  Cossacks, Undermere and the occultists of Essen), *The Stars Are Right*
+  (the Starry Wisdom against the dead kings, the Martians and the drowned
+  queen over the Sunken Star) and *The Ninth Cylinder* (the Voice of Mars).
+  Where stories meet, the same chapter is fought from both sides: thirteen
+  campaigns, fifty-six chapters. The timeline shows where the campaigns cross. Briefings arrive as the
   morning paper (or the *Undermere Gazette*), each chapter opens on its own
   date, objectives
   sit on the map, and your hero carries everything they gain from chapter to

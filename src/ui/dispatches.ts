@@ -27,7 +27,7 @@ export function dispatchModal(c: Controller): void {
     answers.appendChild(row);
   });
   const paper = h('div', { class: 'newspaper dispatch' },
-    h('div', { class: 'masthead' }, v.paper),
+    h('div', { class: `masthead${v.paper.length > 38 ? ' longer' : v.paper.length > 28 ? ' long' : ''}` }, v.paper),
     h('div', { class: 'dateline' }, h('span', null, gameDate(c.state, c.state.turn)), h('span', null, 'Late Edition'), h('span', null, 'One Penny')),
     h('div', { class: 'headline' }, v.headline),
     h('div', { class: `columns ${v.text.join(' ').length < 420 ? 'single' : ''}` }, v.text.map((p) => h('p', null, p))),

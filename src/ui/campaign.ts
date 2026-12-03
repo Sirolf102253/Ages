@@ -75,7 +75,7 @@ export function briefingModal(hooks: MenuHooks, c: CampaignDef, ch: ChapterDef, 
   const pr = progressOf(c.id);
   const rec = pr.heroId ? getHero(pr.heroId) : undefined;
   const paper = h('div', { class: 'newspaper' },
-    h('div', { class: 'masthead' }, ch.paper),
+    h('div', { class: `masthead${ch.paper.length > 38 ? ' longer' : ch.paper.length > 28 ? ' long' : ''}` }, ch.paper),
     h('div', { class: 'dateline' }, h('span', null, ch.date), h('span', null, 'One Penny'), h('span', null, `No. ${1000 + ch.year % 100 * 7}`)),
     h('div', { class: 'headline' }, ch.headline),
     h('div', { class: 'columns' }, ch.briefing.map((p) => h('p', null, p))),
