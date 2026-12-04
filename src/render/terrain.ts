@@ -41,6 +41,13 @@ export interface TerrainField {
    * cliffs and the edges between terrains wander instead of tracing hexes.
    */
   warp(x: number, z: number): [number, number];
+  /**
+   * In the Aether: the underside of the island rock at (x, z), or null off the islands.
+   * It meets the cliffs at the rim and hangs deepest under the islands' middles.
+   */
+  underside?: (x: number, z: number) => number | null;
+  /** In the Aether: how far inside an island (x, z) lies (the rim is at 0.5). */
+  rimAt?: (x: number, z: number) => number;
   minX: number;
   maxX: number;
   minZ: number;
@@ -98,6 +105,8 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
   // The Surface has its oceans, and the Hollow Earth may have the Lightless Sea.
   const waterLevel = plane === 0 || (plane === 1 && terr.some((t) => t === 'undersea')) ? 0 : null;
   const isWater = (idx: number) => TERRAIN[idx < 0 ? outside : terr[idx]].water;
+  /** What a shore faces: the sea, or in the Aether the void below the islands. */
+  const isOut = plane === 2 ? (idx: number) => (idx < 0 ? outside : terr[idx]) === 'void' : isWater;
   /**
    * Land's share of a wide neighbourhood (two rings of hexes), and the land's and the sea's
    * mean heights there: smooth where the hex blend zigzags along a coast. Near a hex's
@@ -117,25 +126,39 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
       const idx = grid.index(o.col, o.row);
       const h = idx < 0 ? outH : heights[idx];
       wt += w;
-      if (isWater(idx)) hs += h * w;
+      if (isOut(idx)) hs += h * w;
       else { wl += w; hl += h * w; }
     }
     if (!wt) return [0, 0.05, outH];
     const o = axialToOffset(a.q, a.r);
-    const own = isWater(grid.index(o.col, o.row)) ? 0 : 1;
+    const own = isOut(grid.index(o.col, o.row)) ? 0 : 1;
     const rho = Math.hypot(x - SQRT3 * (a.q + a.r / 2), z - 1.5 * a.r);
     const pin = 1 - Math.min(1, Math.max(0, (rho - 0.25) / 0.45));
     const share = wl / wt + (own - wl / wt) * pin * pin * (3 - 2 * pin);
     return [share, wl ? hl / wl : 0.05, wt > wl ? hs / (wt - wl) : 0];
   };
 
+  /** The islands' rim line in the Aether: the share of island about (x, z), roughened. */
+  const rim = (x: number, z: number) => coastAt(x, z)[0] + noise.fbm(x * 1.3 - 7, z * 1.3 + 21, 3) * 0.12;
+  const hang = new Noise2D(seed + 29);
+  const underside = (x: number, z: number): number | null => {
+    const s = rim(x, z);
+    if (s < 0.5) return null;
+    const t = Math.min(1, (s - 0.5) / 0.42);
+    // Deepest under the middle, craggy, with hanging ribs of rock.
+    const depth = Math.pow(t, 0.65) * (2.4 + 1.8 * hang.fbm(x * 0.33, z * 0.33, 3)) + hang.ridged(x * 1.1, z * 1.1, 3) * 0.35 * t;
+    return -0.92 - Math.max(0, depth);
+  };
+
   const heightAt = (x: number, z: number) => {
     let sum = 0;
     let wsum = 0;
     let wm = 0, wh = 0, wb = 0, ws = 0, wv = 0, wwater = 0, wmag = 0;
+    let isleH = 0, isleW = 0;
     sample(x, z, (t, h, w) => {
       sum += h * w;
       wsum += w;
+      if (t !== 'void') { isleH += h * w; isleW += w; }
       if (t === 'mountain') wm += w;
       else if (t === 'hills') wh += w;
       else if (t === 'bedrock') wb += w;
@@ -168,7 +191,14 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
     h += wwater * noise.fbm(x * 0.4, z * 0.4, 2) * 0.15;
     h -= wmag * 0.05;
     h += (1 - wv) * (1 - wwater) * noise.fbm(x * 2.2, z * 2.2, 3) * 0.045;
-    if (wv > 0.5) h -= (wv - 0.5) * 6;
+    if (plane === 2) {
+      // Only the islands' own heights: the void's would drag the rim down hex by hex.
+      if (isleW > 0) h += isleH / isleW - sum / wsum;
+      // The islands' rims: sheer, but along the same smooth, wandering line as a coast.
+      const s = rim(x, z);
+      const drop = Math.min(1, Math.max(0, (0.56 - s) / 0.1));
+      h -= drop * drop * (3 - 2 * drop) * 3;
+    } else if (wv > 0.5) h -= (wv - 0.5) * 6;
     return h;
   };
 
@@ -190,6 +220,8 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
     standAt: (x, z) => (waterLevel == null ? heightAt(x, z) : Math.max(waterLevel, heightAt(x, z))),
     weightOf,
     warp,
+    underside: plane === 2 ? underside : undefined,
+    rimAt: plane === 2 ? rim : undefined,
     minX: -MARGIN,
     maxX: grid.worldWidth() + MARGIN,
     minZ: -MARGIN,
@@ -342,5 +374,73 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
   mesh.receiveShadow = true;
   mesh.castShadow = plane === 1;
   mesh.name = 'terrain';
+  return mesh;
+}
+
+/** The rock the Aether's islands hang from: one craggy mass under each island, meeting its cliffs at the rim. */
+export function buildUndersideMesh(field: TerrainField, u: WorldUniforms, step = 0.3): THREE.Mesh | null {
+  const under = field.underside;
+  const rimAt = field.rimAt;
+  if (!under || !rimAt) return null;
+  const nx = Math.ceil((field.maxX - field.minX) / step) + 1;
+  const nz = Math.ceil((field.maxZ - field.minZ) / step) + 1;
+  const pos = new Float32Array(nx * nz * 3);
+  const col = new Float32Array(nx * nz * 3);
+  const hexIdx = new Float32Array(nx * nz);
+  const rimS = new Float32Array(nx * nz);
+  const top = new THREE.Color(0x5a547e);
+  const deep = new THREE.Color(0x2c2846);
+  const c = new THREE.Color();
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    const x = field.minX + i * step;
+    const z = field.minZ + j * step;
+    const y = under(x, z) ?? -0.92;
+    rimS[k] = rimAt(x, z);
+    pos[k * 3] = x;
+    pos[k * 3 + 1] = y;
+    pos[k * 3 + 2] = z;
+    c.copy(top).lerp(deep, Math.min(1, (y + 0.92) / -3.5));
+    const n = 0.88 + hash2(i, j, 41) * 0.24;
+    col[k * 3] = c.r * n;
+    col[k * 3 + 1] = c.g * n;
+    col[k * 3 + 2] = c.b * n;
+    hexIdx[k] = clampedHex(field.grid, x, z);
+  }
+  // Any triangle touching the rock; the outline itself is cut per pixel where the rim value crosses 0.5.
+  const index: number[] = [];
+  const near = (k: number) => rimS[k] >= 0.5;
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, cc = a + nx, d = cc + 1;
+    // Wound to face down.
+    if (near(a) || near(b) || near(cc)) index.push(a, b, cc);
+    if (near(b) || near(d) || near(cc)) index.push(b, d, cc);
+  }
+  if (!index.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('hexIdx', new THREE.BufferAttribute(hexIdx, 1));
+  geo.setAttribute('rimS', new THREE.BufferAttribute(rimS, 1));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  // Faintly lit from below by the aether itself.
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: new THREE.Color(0x0e2026) });
+  patchWorldMaterial(mat, u, {});
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    base.call(mat, sh, r);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float rimS;\nvarying float vRimS;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRimS = rimS;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vRimS;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vRimS < 0.5) discard;');
+  };
+  mat.customProgramCacheKey = () => 'island-underside';
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = 'underside';
   return mesh;
 }

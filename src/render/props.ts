@@ -100,10 +100,34 @@ export const PropGeo = {
     return colored(jitterGeo(new THREE.DodecahedronGeometry(0.34, 1), 0.14, 11).scale(1, 0.85, 1), 0xffffff, 0.2);
   },
   mushroom(): THREE.BufferGeometry {
-    return mergeGeometries([
-      colored(T(new THREE.CylinderGeometry(0.04, 0.06, 0.34, 6), 0, 0.17, 0), 0x7a7062),
-      colored(T(new THREE.SphereGeometry(0.2, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1), 0, 0.32, 0), 0xffffff),
-    ])!;
+    // A clump: one tall cap and two small ones, leaning, with pale stems, dark gills and glowing spots,
+    // so they read as a fungus forest from above rather than as discs.
+    const parts: THREE.BufferGeometry[] = [];
+    const one = (x: number, z: number, h: number, r: number, lean: number, turn: number, seed: number) => {
+      const bits: THREE.BufferGeometry[] = [];
+      const stem = new THREE.LatheGeometry([[0.05, 0], [0.065, 0.03], [0.045, 0.1], [0.036, h * 0.6], [0.03, h]].map(([a, b]) => new THREE.Vector2(a * (0.5 + r * 2.5), b)), 6);
+      bits.push(colored(stem, 0xc8bca2));
+      const cap = new THREE.LatheGeometry([[r * 0.94, h - r * 0.04], [r, h + r * 0.1], [r * 0.8, h + r * 0.36], [r * 0.45, h + r * 0.56], [0.001, h + r * 0.62]].map(([a, b]) => new THREE.Vector2(a, b)), 9);
+      bits.push(colored(cap, 0xffffff, 0.12));
+      bits.push(colored(new THREE.CircleGeometry(r * 0.94, 9).rotateX(Math.PI / 2).translate(0, h - r * 0.04, 0), 0x4a3a34));
+      for (let i = 0; i < 5; i++) {
+        const a = hash2(i, seed, 1) * Math.PI * 2;
+        const d = r * (0.25 + hash2(i, seed, 2) * 0.45);
+        const y = h + r * 0.62 - (d / r) * (d / r) * r * 0.45;
+        // The spots glow brightest: their colour is lifted above white.
+        const spot = colored(new THREE.IcosahedronGeometry(r * (0.08 + hash2(i, seed, 3) * 0.05), 0).translate(Math.cos(a) * d, y, Math.sin(a) * d), 0xffffff);
+        const c = spot.getAttribute('color') as THREE.BufferAttribute;
+        for (let k = 0; k < c.array.length; k++) (c.array as Float32Array)[k] *= 2.2;
+        bits.push(spot);
+      }
+      const g = mergeGeometries(bits)!;
+      g.rotateZ(lean).rotateY(turn).translate(x, 0, z);
+      parts.push(g);
+    };
+    one(0, 0, 0.44, 0.2, 0.12, 0, 1);
+    one(0.17, 0.08, 0.22, 0.1, -0.35, 1.3, 2);
+    one(-0.12, 0.15, 0.16, 0.075, 0.4, 2.6, 3);
+    return mergeGeometries(parts)!;
   },
   crystal(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
@@ -243,7 +267,7 @@ const SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
   cavern: [{ geo: PropGeo.rock, material: 'std', perTile: [1, 2], scale: [0.6, 1.2], tint: [0x6a5a50, 0x5a4c44] }],
   fungal: [
     // Sickly bioluminescence: bone, bruise and gangrene rather than candy colours.
-    { geo: PropGeo.mushroom, material: 'glow', perTile: [1, 3], scale: [0.8, 1.8], tint: [0x9a8a62, 0x6e5a80, 0x6a8a5a, 0x8a5a4a], emissive: 0.32, castShadow: true },
+    { geo: PropGeo.mushroom, material: 'glow', perTile: [1, 3], scale: [0.8, 1.8], tint: [0xa08e66, 0x7c6290, 0x6e905e, 0x98644e], emissive: 0.36, castShadow: true },
   ],
   crystal: [{ geo: PropGeo.crystal, material: 'glow', perTile: [2, 4], scale: [0.8, 1.5], tint: [0x4a8aa0, 0x6a9aa8, 0x7a6aa0], emissive: 0.75 }],
   bedrock: [{ geo: PropGeo.stalagmite, material: 'std', perTile: [1, 3], scale: [0.8, 1.6], tint: [0xffffff, 0xd0c0b0], castShadow: true }],
@@ -343,49 +367,27 @@ export class PropLayer {
     this.meshes.push({ mesh, tiles: Int32Array.from(tiles) });
   }
 
+  /** Glowing crystals hanging from the rock under the islands (the rock itself is the terrain's underside mesh). */
   private buildUndersides(field: TerrainField, mat: THREE.Material) {
     const { grid, terrain } = field;
-    const mats: THREE.Matrix4[] = [];
-    const tiles: number[] = [];
-    const colors: THREE.Color[] = [];
     const crystalM: THREE.Matrix4[] = [];
     const crystalT: number[] = [];
     const crystalC: THREE.Color[] = [];
-    // depth from island edge
-    const depth = new Map<number, number>();
     for (let t = 0; t < grid.size; t++) {
-      if (terrain[t] === 'void') continue;
-      let d = 0;
-      for (let r = 1; r <= 3; r++) {
-        if (grid.ring(t, r).every((n) => terrain[n] !== 'void')) d = r;
-        else break;
-      }
-      depth.set(t, d);
-    }
-    for (const [t, d] of depth) {
+      if (terrain[t] === 'void' || hash2(t, 5, 3) >= 0.35) continue;
       const c = grid.center(t);
-      const top = Math.min(-0.25, field.heightAt(c.x, c.z) - 0.3);
-      const h = 1.2 + d * 1.3 + hash2(t, 1, 3) * 0.8;
-      const m = new THREE.Matrix4().compose(
-        new THREE.Vector3(c.x + (hash2(t, 2, 3) - 0.5) * 0.2, top, c.z + (hash2(t, 3, 3) - 0.5) * 0.2),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, hash2(t, 4, 3) * 6, 0)),
-        new THREE.Vector3(1, h, 1),
-      );
-      mats.push(m);
-      tiles.push(t);
-      colors.push(new THREE.Color(0xffffff));
-      if (hash2(t, 5, 3) < 0.35) {
-        const cm = new THREE.Matrix4().compose(
-          new THREE.Vector3(c.x + (hash2(t, 6, 3) - 0.5) * 0.8, top - h * 0.55, c.z + (hash2(t, 7, 3) - 0.5) * 0.8),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)),
-          new THREE.Vector3(1.4, 1.6, 1.4),
-        );
-        crystalM.push(cm);
-        crystalT.push(t);
-        crystalC.push(new THREE.Color(hash2(t, 8, 3) < 0.5 ? 0x70e0ff : 0xc080ff));
-      }
+      const x = c.x + (hash2(t, 6, 3) - 0.5) * 0.8;
+      const z = c.z + (hash2(t, 7, 3) - 0.5) * 0.8;
+      const y = field.underside?.(x, z);
+      if (y == null || y > -1.3) continue;
+      crystalM.push(new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y + 0.1, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)),
+        new THREE.Vector3(1.4, 1.6, 1.4),
+      ));
+      crystalT.push(t);
+      crystalC.push(new THREE.Color(hash2(t, 8, 3) < 0.5 ? 0x70e0ff : 0xc080ff));
     }
-    this.addInstanced(PropGeo.underside(), mat, mats, tiles, colors, false);
     if (crystalM.length) {
       const glow = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.3, flatShading: true });
       const u = (mat as THREE.MeshStandardMaterial).onBeforeCompile;

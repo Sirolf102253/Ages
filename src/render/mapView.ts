@@ -10,7 +10,7 @@ import { armyUnits, gridOf } from '../core/state';
 import type { Army, GameState } from '../core/types';
 import type { BattleOutcome, Engagement } from '../core/engagement';
 import type { Engine, SceneLook } from './engine';
-import { buildField, buildTerrainMesh, type TerrainField } from './terrain';
+import { buildField, buildTerrainMesh, buildUndersideMesh, type TerrainField } from './terrain';
 import { buildWater } from './water';
 import { PropLayer } from './props';
 import { makeWorldUniforms, revealAll, writeFog, type WorldUniforms } from './shaders';
@@ -173,6 +173,8 @@ export class MapView {
     const terrain = buildTerrainMesh(field, u);
     scene.add(terrain);
     if (field.waterLevel != null) scene.add(buildWater(terrain, u, plane === 1 ? 'lightless' : 'sea'));
+    const under = buildUndersideMesh(field, u);
+    if (under) scene.add(under);
     const props = new PropLayer(state, field, u);
     scene.add(props.group);
 
@@ -200,10 +202,10 @@ export class MapView {
     } else if (plane === 1) {
       // Lit from above by the dim red Smoky God at the world's heart.
       scene.background = new THREE.Color(0x0a0404);
-      scene.fog = new THREE.Fog(0x120605, 24, 78);
+      scene.fog = new THREE.Fog(0x1a0a07, 36, 95);
       sun.color.set(0xd86848);
       sun.intensity = 1.8;
-      scene.add(new THREE.HemisphereLight(0x8a4434, 0x1c1018, 1.4));
+      scene.add(new THREE.HemisphereLight(0x9a5440, 0x2a1a22, 2.0));
       scene.add(this.embers(field));
     } else {
       // The luminiferous aether: teal and violet light from everywhere at once.
@@ -734,7 +736,9 @@ export class MapView {
     this.emitAmbient(ps, dt);
     // shadow follows the camera target
     const tgt = this.engine.rig.target;
-    ps.sun.position.set(tgt.x - 26, 24, tgt.z + 14);
+    // Below, the Smoky God hangs nearly overhead: short shadows, or the pillars would black out the floor.
+    if (ps.plane === 1) ps.sun.position.set(tgt.x - 7, 32, tgt.z + 6);
+    else ps.sun.position.set(tgt.x - 26, 24, tgt.z + 14);
     ps.sun.target.position.set(tgt.x, 0, tgt.z);
     this.bob += dt;
     for (const m of ps.seams.values()) {
