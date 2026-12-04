@@ -26,7 +26,8 @@ export class Hud {
   private top = h('div', { class: 'topbar panel' });
   private planes = h('div', { class: 'planes panel' });
   private mini = h('div', { class: 'minimap panel' });
-  private miniCanvas = h('canvas', { width: 220, height: 150 });
+  /** Drawn at twice its size on screen, so the chart stays crisp. */
+  private miniCanvas = h('canvas', { width: 440, height: 300 });
   private end = h('div', { class: 'endturn' });
   private notes = h('div', { class: 'notes' });
   private corner = h('div', { class: 'corner-tl' });
@@ -187,7 +188,9 @@ export class Hud {
     const H = cv.height;
     const sx = W / (s.width + 0.5);
     const sy = H / s.height;
-    ctx.fillStyle = '#07060a';
+    const u = W / 220;
+    // Terra incognita: an old chart's dark, hatched paper, tinted by the world.
+    ctx.fillStyle = chartPaper(ctx, plane);
     ctx.fillRect(0, 0, W, H);
     const terr = s.planes[plane].terrain;
     for (let t = 0; t < grid.size; t++) {
@@ -197,42 +200,63 @@ export class Hud {
       const row = grid.row(t);
       const vis = c.view.revealMap || p.visible[plane][t];
       const base = TERRAIN[terr[t]].color;
-      const r = (base >> 16) & 255;
-      const g = (base >> 8) & 255;
-      const b = base & 255;
-      const k = vis ? 1 : 0.55;
-      ctx.fillStyle = `rgb(${r * k | 0},${g * k | 0},${b * k | 0})`;
+      // The map's palette is dark and muddy; lift it a little so the land reads at this size,
+      // and tint it with the world's own light (the red of the Hollow Earth, the Aether's teal).
+      const k = (vis ? 1.3 : 0.8) * (TERRAIN[terr[t]].water ? 0.9 : 1);
+      const [tr, tg, tb] = MINI_TINT[plane];
+      const r = Math.min(255, ((base >> 16) & 255) * k * tr + 4);
+      const g = Math.min(255, ((base >> 8) & 255) * k * tg + 3);
+      const b = Math.min(255, (base & 255) * k * tb + 3);
+      ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
       ctx.fillRect((col + (row & 1) * 0.5) * sx, row * sy, sx + 0.6, sy + 0.6);
+    }
+    const at = (tile: number) => {
+      const col = grid.col(tile), row = grid.row(tile);
+      return [(col + (row & 1) * 0.5) * sx + sx / 2, row * sy + sy / 2] as const;
+    };
+    ctx.lineWidth = u;
+    for (const seam of s.seams) {
+      if (!seam.planes.includes(plane) || !(c.view.revealMap || p.explored[plane][seam.tile])) continue;
+      const [x, y] = at(seam.tile);
+      ctx.strokeStyle = seam.closing ? '#ff7ab0' : '#c89aff';
+      ctx.beginPath();
+      ctx.arc(x, y, 3.2 * u, 0, Math.PI * 2);
+      ctx.stroke();
     }
     for (const city of Object.values(s.cities)) {
       if (city.plane !== plane || !(c.view.revealMap || p.explored[plane][city.tile])) continue;
-      const col = grid.col(city.tile);
-      const row = grid.row(city.tile);
-      ctx.fillStyle = city.owner === -1 ? '#aaa' : hex(s.players[city.owner].color);
-      ctx.strokeStyle = '#000';
-      ctx.fillRect((col + (row & 1) * 0.5) * sx - 2, row * sy - 2, 6, 6);
-      ctx.strokeRect((col + (row & 1) * 0.5) * sx - 2, row * sy - 2, 6, 6);
+      const [x, y] = at(city.tile);
+      const r = 3.4 * u;
+      // A diamond for a town, ringed in black.
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fillStyle = city.owner === -1 ? '#b0aa9c' : hex(s.players[city.owner].color);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(10,8,6,0.9)';
+      ctx.stroke();
     }
     for (const a of Object.values(s.armies)) {
       if (a.plane !== plane) continue;
       if (a.owner !== c.human && !(c.view.revealMap || p.visible[plane][a.tile])) continue;
       if (a.guard && a.owner === -1) continue;
-      const col = grid.col(a.tile);
-      const row = grid.row(a.tile);
+      const [x, y] = at(a.tile);
       ctx.fillStyle = a.owner === -1 ? '#ccc' : hex(s.players[a.owner].color);
+      ctx.strokeStyle = 'rgba(10,8,6,0.85)';
       ctx.beginPath();
-      ctx.arc((col + (row & 1) * 0.5) * sx + sx / 2, row * sy + sy / 2, 2.2, 0, Math.PI * 2);
+      ctx.arc(x, y, 2.2 * u, 0, Math.PI * 2);
       ctx.fill();
-    }
-    for (const seam of s.seams) {
-      if (!seam.planes.includes(plane) || !(c.view.revealMap || p.explored[plane][seam.tile])) continue;
-      const col = grid.col(seam.tile);
-      const row = grid.row(seam.tile);
-      ctx.strokeStyle = seam.closing ? '#ff7ab0' : '#c89aff';
-      ctx.beginPath();
-      ctx.arc((col + (row & 1) * 0.5) * sx + sx / 2, row * sy + sy / 2, 3, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // A worn edge, as if the chart had been handled.
+    const edge = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.62);
+    edge.addColorStop(0, 'rgba(0,0,0,0)');
+    edge.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, W, H);
     // camera rectangle
     const tgt = c.engine.rig.target;
     const cx = (tgt.x / grid.worldWidth()) * W;
@@ -240,6 +264,7 @@ export class Hud {
     const vw = (c.engine.rig.distance / grid.worldWidth()) * W * 1.3;
     const vh = (c.engine.rig.distance / grid.worldHeight()) * H * 0.75;
     ctx.strokeStyle = 'rgba(246,220,156,.85)';
+    ctx.lineWidth = 1.5 * u;
     ctx.strokeRect(cx - vw / 2, cz - vh * 0.9, vw, vh);
   }
 
@@ -296,4 +321,38 @@ export class Hud {
   destroy() {
     this.root.remove();
   }
+}
+
+const MINI_TINT: Record<PlaneId, [number, number, number]> = { 0: [1, 1, 0.96], 1: [1.12, 0.78, 0.7], 2: [0.82, 0.98, 1.02] };
+
+const papers = new Map<number, CanvasPattern | string>();
+/** Dark chart paper with faint hatching, in each world's own tint, for unexplored country. */
+function chartPaper(ctx: CanvasRenderingContext2D, plane: PlaneId): CanvasPattern | string {
+  const have = papers.get(plane);
+  if (have) return have;
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 48;
+  const g = tile.getContext('2d')!;
+  g.fillStyle = ['#1b1812', '#1c100c', '#0e1618'][plane];
+  g.fillRect(0, 0, 48, 48);
+  // Blotches of age.
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 37) % 48, y = (i * 23 + (i >> 2) * 11) % 48;
+    g.fillStyle = `rgba(${['120,100,70', '120,60,40', '60,100,110'][plane]},${0.03 + (i % 5) * 0.008})`;
+    g.beginPath();
+    g.arc(x, y, 3 + (i % 7), 0, Math.PI * 2);
+    g.fill();
+  }
+  // Cartographer's hatching.
+  g.strokeStyle = ['rgba(170,150,110,0.09)', 'rgba(170,100,70,0.09)', 'rgba(110,160,170,0.09)'][plane];
+  g.lineWidth = 1;
+  for (let k = -48; k < 96; k += 6) {
+    g.beginPath();
+    g.moveTo(k, 0);
+    g.lineTo(k + 48, 48);
+    g.stroke();
+  }
+  const pat = ctx.createPattern(tile, 'repeat') ?? '#07060a';
+  papers.set(plane, pat);
+  return pat;
 }

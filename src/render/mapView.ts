@@ -165,6 +165,7 @@ export class MapView {
     const unexplored = [0x3a3b3c, 0x1a0b08, 0x0a1c20][plane];
     const glow = [0x000000, 0xff5a10, 0x4affc8][plane];
     const u = makeWorldUniforms(state.width, state.height, unexplored, glow);
+    u.memoryLift.value = [0, 2.2, 1][plane];
     u.cloudShadow.value = plane === 0 ? 1 : 0;
     u.texDetail.value = this.engine.quality === 'low' ? 0 : 1;
     // Mud on the Surface, ash and cinders below.

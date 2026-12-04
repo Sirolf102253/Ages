@@ -14,6 +14,7 @@ interface WaterLook {
   skyHigh: [number, number, number];
   skyCloud: [number, number, number];
   reflect: number;
+  roughness: number;
   glint: [number, number, number];
   foam: [number, number, number];
 }
@@ -26,6 +27,7 @@ const LOOKS: Record<'sea' | 'lightless', WaterLook> = {
     skyHigh: [0.2, 0.23, 0.26],
     skyCloud: [0.5, 0.5, 0.49],
     reflect: 1,
+    roughness: 0.32,
     glint: [1.6, 1.45, 1.2],
     foam: [0.66, 0.66, 0.62],
   },
@@ -36,7 +38,9 @@ const LOOKS: Record<'sea' | 'lightless', WaterLook> = {
     skyHigh: [0.05, 0.02, 0.02],
     skyCloud: [0.3, 0.1, 0.05],
     reflect: 0.8,
-    glint: [1.2, 0.45, 0.25],
+    // Rougher, so the lava-light spreads into a sheen instead of hot blotches.
+    roughness: 0.55,
+    glint: [0.62, 0.24, 0.13],
     foam: [0.32, 0.34, 0.33],
   },
 };
@@ -73,7 +77,7 @@ export function buildWater(terrain: THREE.Mesh, u: WorldUniforms, kind: 'sea' | 
   geo.setIndex(idx);
   geo.computeVertexNormals();
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.0, transparent: true });
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: look.roughness, metalness: 0.0, transparent: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -89,7 +93,7 @@ transformed.y += (sin(position.x * 0.7 + position.z * 0.3 + time * 0.9) * 0.022 
 vDepth = depth; vFog = fetchFog(hexIdx); vWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float time; uniform vec3 unexplored;
+uniform float time; uniform vec3 unexplored; uniform float memoryLift;
 varying float vDepth; varying float vFog; varying vec3 vWorldP;
 ${NOISE_GLSL}
 vec3 waterN;
@@ -133,10 +137,14 @@ vec2 waveSlope(vec2 p, vec2 d, float len, float speed, float steep) {
   float gust = fbm2(p * 0.35 + vec2(time * 0.06, -time * 0.04));
   s *= 0.55 + 0.9 * gust;
   // Fine chop on top.
-  float e = 0.06;
   vec2 q = p * 3.4 + vec2(time * 0.35, time * 0.22);
-  float h0 = vnoise(q);
-  s += vec2(vnoise(q + vec2(e, 0.0)) - h0, vnoise(q + vec2(0.0, e)) - h0) * 0.9;
+  // Central differences a texel wide (0.5 lattice units). Narrower ones fall inside a single
+  // bilinear texel, where the slope is constant, and facet the water into visible squares.
+  vec2 ex = vec2(0.5, 0.0);
+  s += vec2(vnoise(q + ex) - vnoise(q - ex), vnoise(q + ex.yx) - vnoise(q - ex.yx)) * 0.07;
+  // A finer, faster octave breaks highlights into glitter (and fades with the mips at a distance).
+  vec2 q2 = p * 8.5 + vec2(-time * 0.5, time * 0.42);
+  s += vec2(vnoise(q2 + ex) - vnoise(q2 - ex), vnoise(q2 + ex.yx) - vnoise(q2 - ex.yx)) * 0.05;
   // Calmer right on the beach.
   s *= smoothstep(0.0, 0.25, vDepth) * 0.7 + 0.3;
   waterN = normalize(vec3(-s.x, 1.0, -s.y));
@@ -151,7 +159,10 @@ vec2 waveSlope(vec2 p, vec2 d, float len, float speed, float steep) {
   float ndv = max(dot(waterN, V), 0.0);
   float fres = 0.1 + 0.55 * pow(1.0 - ndv, 3.0);
   vec3 sky = mix(${v3(look.skyLow)}, ${v3(look.skyHigh)}, smoothstep(0.0, 0.9, R.y));
-  float cl = fbm5(R.xz / max(R.y, 0.2) * 2.2 + vec2(time * 0.02, time * 0.012));
+  // Clouds reflect off a softened surface: the full ripple normal makes the lookup jump
+  // between neighbouring pixels, and the texture then drops to a coarse, blocky mip.
+  vec3 Rc = reflect(-V, normalize(mix(vec3(0.0, 1.0, 0.0), waterN, 0.3)));
+  float cl = fbm5(Rc.xz / max(Rc.y, 0.25) * 1.8 + vec2(time * 0.02, time * 0.012));
   sky = mix(sky, ${v3(look.skyCloud)}, smoothstep(0.42, 0.75, cl) * 0.8);
   c = mix(c, sky, fres * ${look.reflect.toFixed(2)} * (1.0 - wFoam * 0.7));
   // Glints where the ripples catch the bright sky ahead (the sun itself is behind the onlooker).
@@ -162,7 +173,7 @@ vec2 waveSlope(vec2 p, vec2 d, float len, float speed, float steep) {
   // Fog of war.
   float fv = vFog;
   float lum = dot(c, vec3(0.299, 0.587, 0.114));
-  vec3 dim = mix(vec3(lum), c, 0.3) * 0.42;
+  vec3 dim = mix(vec3(lum), c, 0.3) * 0.42 * (1.0 + 0.1 * memoryLift) + unexplored * memoryLift * 0.8 * (1.0 - smoothstep(0.0, 0.07, lum));
   float cloud = fbm2(vWorldP.xz * 0.35 + vec2(time * 0.03, time * 0.017));
   vec3 mist = unexplored * (0.7 + 0.6 * cloud);
   c = fv < 0.5 ? mix(mist, dim, smoothstep(0.0, 0.5, fv)) : mix(dim, c, smoothstep(0.5, 1.0, fv));

@@ -613,10 +613,14 @@ vec2 waveSlope(vec2 p, vec2 d, float len, float speed, float steep) {
   s += waveSlope(p, normalize(vec2(-0.6, 0.8)), 0.9, 0.36, 0.08);
   s += waveSlope(p, normalize(vec2(0.95, -0.3)), 0.55, 0.3, 0.07);
   s *= 0.55 + 0.9 * fbm2(p * 0.35 + vec2(time * 0.06, -time * 0.04));
-  float e = 0.06;
   vec2 q = p * 3.4 + vec2(time * 0.35, time * 0.22);
-  float h0 = vnoise(q);
-  s += vec2(vnoise(q + vec2(e, 0.0)) - h0, vnoise(q + vec2(0.0, e)) - h0) * 0.9;
+  // Central differences a texel wide (0.5 lattice units). Narrower ones fall inside a single
+  // bilinear texel, where the slope is constant, and facet the water into visible squares.
+  vec2 ex = vec2(0.5, 0.0);
+  s += vec2(vnoise(q + ex) - vnoise(q - ex), vnoise(q + ex.yx) - vnoise(q - ex.yx)) * 0.07;
+  // A finer, faster octave breaks highlights into glitter (and fades with the mips at a distance).
+  vec2 q2 = p * 8.5 + vec2(-time * 0.5, time * 0.42);
+  s += vec2(vnoise(q2 + ex) - vnoise(q2 - ex), vnoise(q2 + ex.yx) - vnoise(q2 - ex.yx)) * 0.05;
   waterN = normalize(vec3(-s.x, 1.0, -s.y));
   normal = normalize((viewMatrix * vec4(waterN, 0.0)).xyz);
 }`,
@@ -630,7 +634,10 @@ vec2 waveSlope(vec2 p, vec2 d, float len, float speed, float steep) {
   vec3 R = reflect(-V, waterN);
   float fres = 0.1 + 0.55 * pow(1.0 - max(dot(waterN, V), 0.0), 3.0);
   vec3 sky = mix(${v3(w.skyLow)}, ${v3(w.skyHigh)}, smoothstep(0.0, 0.9, R.y));
-  float cl = fbm5(R.xz / max(R.y, 0.2) * 2.2 + vec2(time * 0.02, time * 0.012));
+  // Clouds reflect off a softened surface: the full ripple normal makes the lookup jump
+  // between neighbouring pixels, and the texture then drops to a coarse, blocky mip.
+  vec3 Rc = reflect(-V, normalize(mix(vec3(0.0, 1.0, 0.0), waterN, 0.3)));
+  float cl = fbm5(Rc.xz / max(Rc.y, 0.25) * 1.8 + vec2(time * 0.02, time * 0.012));
   sky = mix(sky, ${v3(w.skyCloud)}, smoothstep(0.42, 0.75, cl) * 0.8);
   c = mix(c, sky, fres * 0.55);
   vec3 L = normalize(vec3(-0.25, 0.42, -0.87));

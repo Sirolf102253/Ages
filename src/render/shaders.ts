@@ -18,6 +18,11 @@ export interface WorldUniforms {
   time: { value: number };
   gridAlpha: { value: number };
   unexplored: { value: THREE.Color };
+  /**
+   * How much remembered (explored, out of sight) ground is lifted towards the unexplored colour,
+   * so dark worlds stay legible from memory: 0 on the Surface.
+   */
+  memoryLift: { value: number };
   glowColor: { value: THREE.Color };
   /** 1 on worlds with a sky: drifting cloud shadows darken the ground. */
   cloudShadow: { value: number };
@@ -54,6 +59,7 @@ export function makeWorldUniforms(w: number, h: number, unexplored: number, glow
     time: { value: 0 },
     gridAlpha: { value: 0.35 },
     unexplored: { value: new THREE.Color(unexplored) },
+    memoryLift: { value: 0 },
     glowColor: { value: new THREE.Color(glow) },
     cloudShadow: { value: 0 },
     detail: { value: 1 },
@@ -116,7 +122,8 @@ const FOG_APPLY = /* glsl */ `
     c *= 1.0 - 0.3 * cs;
   }
   float lum = dot(c, vec3(0.299, 0.587, 0.114));
-  vec3 dim = mix(vec3(lum), c, 0.3) * 0.5;
+  // Remembered ground: grey and dim, but never lost in the dark of an unlit world.
+  vec3 dim = mix(vec3(lum), c, 0.3) * 0.5 * (1.0 + 0.1 * memoryLift) + unexplored * memoryLift * (1.0 - smoothstep(0.0, 0.07, lum));
   if (fv < 0.5) {
     float cloud = fbm2(vWorldP.xz * 0.35 + vec2(time * 0.03, time * 0.017));
     vec3 mist = unexplored * (0.7 + 0.6 * cloud);
@@ -174,6 +181,7 @@ uniform vec2 mapSize;
 uniform float time;
 uniform float gridAlpha;
 uniform vec3 unexplored;
+uniform float memoryLift;
 uniform vec3 glowColor;
 uniform float cloudShadow;
 uniform float detail;
@@ -308,11 +316,9 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
         `#include <normal_fragment_maps>
 {
   vec2 bp = vWorldP.xz * 5.0;
-  float e = 0.06;
-  float b0 = vnoise(bp);
-  float bx = vnoise(bp + vec2(e * 5.0, 0.0));
-  float bz = vnoise(bp + vec2(0.0, e * 5.0));
-  vec3 pert = vec3(b0 - bx, 0.0, b0 - bz) * 0.9 * detail;
+  // Central differences a texel wide, so the bumps don't facet into texel squares.
+  vec2 ex = vec2(0.5, 0.0);
+  vec3 pert = vec3(vnoise(bp - ex) - vnoise(bp + ex), 0.0, vnoise(bp - ex.yx) - vnoise(bp + ex.yx)) * 0.27 * detail;
   normal = normalize(normal + (viewMatrix * vec4(pert, 0.0)).xyz);
   if (texDetail > 0.0) {
     // Planar normal maps (u = +x, v = -z) for ground and dirt; tri-planar for rock.

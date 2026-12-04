@@ -238,10 +238,13 @@ export class App {
       this.engine.rig.goal.set(start.x + Math.sin(t * 0.05) * 6 - 4, 0, start.z + Math.cos(t * 0.04) * 3);
     });
     const close = mainMenu(this.ui, this.hooks);
+    // The backdrop is scenery: no town names or army badges over it.
+    document.body.classList.add('in-menu');
     this.closeMenu = () => {
       close();
       drift();
       view.dispose();
+      document.body.classList.remove('in-menu');
     };
   }
 
