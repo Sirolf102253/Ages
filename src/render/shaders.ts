@@ -210,7 +210,8 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
         `#include <color_fragment>
 {
   vec3 gn = normalize(cross(dFdx(vWorldP), dFdy(vWorldP)));
-  float slope = 1.0 - abs(gn.y);
+  // Slope from the smooth normal: the facets' own would switch masks on and off triangle by triangle.
+  float slope = 1.0 - abs(normalize((vec4(vNormal, 0.0) * viewMatrix).xyz).y);
   float fine = vnoise(vWorldP.xz * 9.0);
   float broad = fbm2(vWorldP.xz * 1.6 + 7.3);
   diffuseColor.rgb *= mix(1.0, 0.88 + 0.16 * fine + 0.12 * (broad - 0.5), detail);
@@ -221,7 +222,8 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   float m = fbm2(vWorldP.xz * 0.75 + 3.1) + 0.35 * vnoise(vWorldP.xz * 4.0);
   float flatGround = 1.0 - smoothstep(0.15, 0.4, slope);
   float low = 1.0 - smoothstep(0.05, 0.6, vWorldP.y);
-  float mudMask = smoothstep(0.62, 0.95, m + 0.25 * low) * flatGround * mudAmount;
+  // Not on the beach or the sea-bed, though.
+  float mudMask = smoothstep(0.62, 0.95, m + 0.25 * low) * flatGround * mudAmount * smoothstep(0.06, 0.2, vWorldP.y);
   diffuseColor.rgb = mix(diffuseColor.rgb, mud * (0.85 + 0.3 * fine), mudMask);
   // Photographic ground: grass worn to dirt, churned earth, and rock on the steeps.
   gSurfW = vec3(0.0, 1.0, 0.0);

@@ -36,6 +36,11 @@ export interface TerrainField {
   standAt(x: number, z: number): number;
   /** Fraction of a given terrain in the blend at (x, z). */
   weightOf(x: number, z: number, t: TerrainId): number;
+  /**
+   * Where (x, z) looks up the hex blend: a gentle noise warp, so coasts,
+   * cliffs and the edges between terrains wander instead of tracing hexes.
+   */
+  warp(x: number, z: number): [number, number];
   minX: number;
   maxX: number;
   minZ: number;
@@ -61,8 +66,15 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
   const heights = terr.map((t, i) => tileHeight(t, i, seed));
   const outside = OUTSIDE[plane];
   const outH = TERRAIN[outside].height;
+  // Small enough that a hex's middle never strays across a coast (a neighbour's centre is 1.73 away).
+  const wn = new Noise2D(seed + 17);
+  const warp = (x: number, z: number): [number, number] => [
+    x + wn.fbm(x * 0.42 + 11.3, z * 0.42 - 7.1, 2) * 0.25 + wn.fbm(x * 0.95 - 3.7, z * 0.95 + 9.2, 2) * 0.26 + wn.fbm(x * 2.1 + 5.3, z * 2.1 - 1.9, 2) * 0.1,
+    z + wn.fbm(x * 0.42 - 31.7, z * 0.42 + 5.9, 2) * 0.25 + wn.fbm(x * 0.95 + 17.1, z * 0.95 - 2.3, 2) * 0.26 + wn.fbm(x * 2.1 - 8.8, z * 2.1 + 4.4, 2) * 0.1,
+  ];
 
-  const sample = (x: number, z: number, fn: (t: TerrainId, h: number, w: number) => void) => {
+  const sample = (x0: number, z0: number, fn: (t: TerrainId, h: number, w: number) => void) => {
+    const [x, z] = warp(x0, z0);
     const a = worldToAxial(x, z);
     for (let dq = -1; dq <= 1; dq++) {
       for (let dr = -1; dr <= 1; dr++) {
@@ -83,6 +95,40 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
     }
   };
 
+  // The Surface has its oceans, and the Hollow Earth may have the Lightless Sea.
+  const waterLevel = plane === 0 || (plane === 1 && terr.some((t) => t === 'undersea')) ? 0 : null;
+  const isWater = (idx: number) => TERRAIN[idx < 0 ? outside : terr[idx]].water;
+  /**
+   * Land's share of a wide neighbourhood (two rings of hexes), and the land's and the sea's
+   * mean heights there: smooth where the hex blend zigzags along a coast. Near a hex's
+   * middle the share leans to the hex's own kind, so a lone islet or pool still shows.
+   */
+  const coastAt = (x0: number, z0: number): [number, number, number] => {
+    const [x, z] = warp(x0, z0);
+    const a = worldToAxial(x, z);
+    let wl = 0, wt = 0, hl = 0, hs = 0;
+    for (let dq = -2; dq <= 2; dq++) for (let dr = -2; dr <= 2; dr++) {
+      if (dq + dr > 2 || dq + dr < -2) continue;
+      const q = a.q + dq;
+      const r = a.r + dr;
+      const w = 3 - Math.hypot(x - SQRT3 * (q + r / 2), z - 1.5 * r);
+      if (w <= 0) continue;
+      const o = axialToOffset(q, r);
+      const idx = grid.index(o.col, o.row);
+      const h = idx < 0 ? outH : heights[idx];
+      wt += w;
+      if (isWater(idx)) hs += h * w;
+      else { wl += w; hl += h * w; }
+    }
+    if (!wt) return [0, 0.05, outH];
+    const o = axialToOffset(a.q, a.r);
+    const own = isWater(grid.index(o.col, o.row)) ? 0 : 1;
+    const rho = Math.hypot(x - SQRT3 * (a.q + a.r / 2), z - 1.5 * a.r);
+    const pin = 1 - Math.min(1, Math.max(0, (rho - 0.25) / 0.45));
+    const share = wl / wt + (own - wl / wt) * pin * pin * (3 - 2 * pin);
+    return [share, wl ? hl / wl : 0.05, wt > wl ? hs / (wt - wl) : 0];
+  };
+
   const heightAt = (x: number, z: number) => {
     let sum = 0;
     let wsum = 0;
@@ -100,6 +146,19 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
     });
     if (wsum === 0) return outH;
     let h = sum / wsum;
+    if (waterLevel != null) {
+      // On a coast, the shoreline follows a wide, noisy land share instead of the hexes' zigzag,
+      // faded into the plain blend well away from it so there is no seam where the coast begins.
+      const [share, landH, seaH] = coastAt(x, z);
+      const g = Math.min(1, Math.min(share, 1 - share) * 5);
+      if (g > 0) {
+        const s = share + noise.fbm(x * 1.1 + 40, z * 1.1 - 13, 3) * 0.1;
+        // A sloping beach, not a step: the share runs from sea to land over most of a hex.
+        const t = Math.min(1, Math.max(0, (s - 0.1) / 0.68));
+        const coast = seaH + (Math.max(landH, 0.05) - seaH) * t * t * (3 - 2 * t);
+        h += (coast - h) * g;
+      }
+    }
     wm /= wsum; wh /= wsum; wb /= wsum; ws /= wsum; wv /= wsum; wwater /= wsum; wmag /= wsum;
     const ridge = noise.ridged(x * 0.55, z * 0.55, 4);
     h += Math.pow(wm, 1.5) * (ridge * 1.9 - 0.3);
@@ -123,8 +182,6 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
     return wsum ? wt / wsum : 0;
   };
 
-  // The Surface has its oceans, and the Hollow Earth may have the Lightless Sea.
-  const waterLevel = plane === 0 || (plane === 1 && terr.some((t) => t === 'undersea')) ? 0 : null;
   return {
     plane,
     grid,
@@ -132,6 +189,7 @@ export function buildField(state: GameState, plane: PlaneId): TerrainField {
     heightAt,
     standAt: (x, z) => (waterLevel == null ? heightAt(x, z) : Math.max(waterLevel, heightAt(x, z))),
     weightOf,
+    warp,
     minX: -MARGIN,
     maxX: grid.worldWidth() + MARGIN,
     minZ: -MARGIN,
@@ -182,14 +240,17 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
       pos[k * 3 + 1] = h;
       pos[k * 3 + 2] = z;
       hexIdx[k] = clampedHex(grid, x, z);
-      // colour blend with sharper weights
-      const a = worldToAxial(x, z);
+      // colour blend with sharper weights, on the same warped lattice as the heights
+      const [wx, wz] = field.warp(x, z);
+      const a = worldToAxial(wx, wz);
       let r = 0, g = 0, b = 0, ws = 0, wGlow = 0, sVeg = 0, sRock = 0;
+      // Land and sea-bed colours kept apart: on a coast the height, not the hexes, says which shows.
+      let rW = 0, gW = 0, bW = 0, wsW = 0, vW = 0, kW = 0;
       for (let dq = -1; dq <= 1; dq++) for (let dr = -1; dr <= 1; dr++) {
         if (dq + dr > 1 || dq + dr < -1) continue;
         const q = a.q + dq;
         const rr = a.r + dr;
-        const d = Math.hypot(x - SQRT3 * (q + rr / 2), z - 1.5 * rr);
+        const d = Math.hypot(wx - SQRT3 * (q + rr / 2), wz - 1.5 * rr);
         const kk = 1.15 - d;
         if (kk <= 0) continue;
         const w = Math.pow(kk, 3.2);
@@ -199,6 +260,15 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
         const def = TERRAIN[t];
         const n = cnoise.fbm(x * 0.8 + q * 0.1, z * 0.8, 3) * 0.5 + 0.5;
         tmp.setHex(def.color).lerp(tmp2.setHex(def.color2), n);
+        if (def.water && field.waterLevel != null) {
+          rW += tmp.r * w;
+          gW += tmp.g * w;
+          bW += tmp.b * w;
+          wsW += w;
+          vW += SURFACE[t][0] * w;
+          kW += SURFACE[t][1] * w;
+          continue;
+        }
         r += tmp.r * w;
         g += tmp.g * w;
         b += tmp.b * w;
@@ -208,11 +278,22 @@ export function buildTerrainMesh(field: TerrainField, u: WorldUniforms, step = 0
         if (t === 'magma') wGlow += w;
         else if (t === 'crystal') wGlow += w * 0.12;
       }
+      if (wsW > 0) {
+        // Sea-bed below the waterline, the land's own colours above it.
+        const sea = ws === 0 ? 1 : Math.min(1, Math.max(0, (0.04 - h) / 0.12));
+        const fl = ws === 0 ? 0 : (1 - sea) / ws;
+        const fw = sea / wsW;
+        r = r * fl + rW * fw; g = g * fl + gW * fw; b = b * fl + bW * fw;
+        sVeg = sVeg * fl + vW * fw; sRock = sRock * fl + kW * fw;
+        wGlow *= fl;
+        ws = 1;
+      }
       tmp.setRGB(r / ws, g / ws, b / ws);
       // altitude-based tints
       if (plane === 0 && h > 1.5) tmp.lerp(SNOW, Math.min(1, (h - 1.5) * 1.4));
       if (plane === 1 && h > 1.6) tmp.lerp(ROCK[1], Math.min(1, (h - 1.6) * 0.8));
-      if (plane === 0 && h < 0.08 && h > -0.25) tmp.lerp(new THREE.Color(0xcfc08a), 0.55 * (1 - Math.abs(h + 0.08) / 0.17));
+      // A strip of sand and shingle at the water's edge.
+      if (plane === 0 && h < 0.12 && h > -0.1) tmp.lerp(new THREE.Color(0xb8ab80), 0.5 * (1 - Math.abs(h - 0.02) / 0.1));
       if (plane === 2 && h < -0.2) tmp.lerp(ROCK[2], Math.min(1, -h * 0.6));
       col[k * 3] = tmp.r;
       col[k * 3 + 1] = tmp.g;
