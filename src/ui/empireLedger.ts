@@ -3,7 +3,7 @@
  * power's lands, purse, troops and ruler side by side, and a chart of the
  * provinces each has held, season by season.
  */
-import { activeHero, forceStrength, incomeOf, provincesOf, seasonName, type EmpireState } from '../core/empire';
+import { activeHero, atWar, canDeclareWar, forceStrength, incomeOf, provincesOf, relationOf, seasonName, type EmpireState } from '../core/empire';
 import { HERO_CLASSES } from '../core/data/heroes';
 import { RACES } from '../core/data/races';
 import { EPLANES } from '../core/empireMap';
@@ -18,29 +18,71 @@ function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, s
   return el;
 }
 
-export function ledgerModal(es: EmpireState): void {
-  const body = h('div', { class: 'ledger' });
-  body.appendChild(ledgerTable(es));
-  body.appendChild(h('div', { class: 'ledger-sub' }, 'Provinces held, season by season'));
-  body.appendChild(ledgerChart(es));
-  openModal('The Great Powers', body, [{ label: 'Close', primary: true }], { width: '820px' });
+/** What the ledger's buttons do (war and peace with you, and the chronicle). */
+export interface LedgerActions {
+  declare(pid: number): void;
+  sue(pid: number): void;
+  chronicle(): void;
 }
 
-function ledgerTable(es: EmpireState): HTMLElement {
+export function ledgerModal(es: EmpireState, act?: LedgerActions): void {
+  const body = h('div', { class: 'ledger' });
+  let m: { close(): void } | null = null;
+  const then = (f: () => void) => () => {
+    m?.close();
+    f();
+  };
+  body.appendChild(ledgerTable(es, act && { declare: (pid) => then(() => act.declare(pid))(), sue: (pid) => then(() => act.sue(pid))(), chronicle: then(act.chronicle) }));
+  body.appendChild(h('div', { class: 'ledger-sub' }, 'Provinces held, season by season'));
+  body.appendChild(ledgerChart(es));
+  const buttons: { label: string; primary?: boolean; onClick?: () => void }[] = [{ label: 'Close', primary: true }];
+  if (act) buttons.unshift({ label: '⏳ The chronicle', onClick: () => setTimeout(act.chronicle, 0) });
+  m = openModal('The Great Powers', body, buttons, { width: '1060px' });
+}
+
+/** Where a power stands with you: at war, at peace, or under a truce; and what you can do about it. */
+function stanceCell(es: EmpireState, pid: number, act?: LedgerActions): HTMLElement {
+  const td = h('td', { class: 'ledger-stance' });
+  if (pid === es.human || !es.powers[pid].alive) return td;
+  const rel = relationOf(es, es.human, pid);
+  if (rel.war) {
+    td.append(h('b', { class: 'bad' }, '⚔ War'));
+    if (act) td.append(h('button', { class: 'btn small', onclick: () => act.sue(pid) }, 'Sue for peace'));
+  } else {
+    const truce = rel.truce && rel.truce > es.turn;
+    td.append(h('span', { class: 'good' }, 'Peace'), truce ? h('span', { class: 'muted' }, ` · truce to ${seasonName(rel.truce!)}`) : '');
+    if (act && canDeclareWar(es, es.human, pid)) td.append(h('button', { class: 'btn small danger', onclick: () => act.declare(pid) }, 'Declare war'));
+  }
+  return td;
+}
+
+/** The powers a power is at war with, as banner chips. */
+function warsCell(es: EmpireState, pid: number): HTMLElement {
+  const td = h('td', { class: 'ledger-wars' });
+  if (!es.powers[pid].alive) return td;
+  const foes = es.powers.filter((o) => o.alive && o.id !== pid && atWar(es, pid, o.id));
+  if (!foes.length) td.append(h('span', { class: 'muted' }, '—'));
+  for (const o of foes) td.append(h('i', { title: `At war with ${o.name}`, style: { background: hex(o.color) } }));
+  return td;
+}
+
+function ledgerTable(es: EmpireState, act?: LedgerActions): HTMLElement {
   const rows = [...es.powers].sort((a, b) => Number(b.alive) - Number(a.alive) || provincesOf(es, b.id).length - provincesOf(es, a.id).length);
-  const head = h('tr', null, h('th', null, 'Power'), h('th', { class: 'num' }, 'Provinces'), ...EPLANES.map((pl) => h('th', { class: 'num', title: PLANES[pl].name }, PLANES[pl].name.replace(/^The /, ''))), h('th', { class: 'num' }, 'Income'), h('th', { class: 'num' }, 'Troops'), h('th', null, 'Ruler'), h('th', null, 'Capital'));
+  const head = h('tr', null, h('th', null, 'Power'), h('th', { class: 'num' }, 'Provinces'), ...EPLANES.map((pl) => h('th', { class: 'num', title: PLANES[pl].name }, PLANES[pl].name.replace(/^The /, '').replace(/ Earth$/, ''))), h('th', { class: 'num' }, 'Income'), h('th', { class: 'num' }, 'Troops'), h('th', null, 'Ruler'), h('th', null, 'Capital'), h('th', null, 'At war with'), h('th', null, 'With you'));
   const body = rows.map((pw) => {
     const mine = provincesOf(es, pw.id);
     const inc = incomeOf(es, pw.id);
     const net = inc.gold - inc.upkeep;
     const units = mine.flatMap((p) => p.garrison).concat(pw.id === es.human ? es.retinue.map((u) => ({ def: u.def, hp: u.hp })) : []);
     let ruler = '—';
+    let rulerTip = '';
     if (pw.id === es.human) {
       const hh = es.retinue.find((u) => u.hero)?.hero;
       if (hh) ruler = `${hh.name}, ${HERO_CLASSES[hh.cls].name} ${hh.level}`;
     } else if (pw.hero) {
       const rh = pw.hero;
-      ruler = activeHero(es, pw.id) ? `${HERO_CLASSES[rh.data.cls].name} ${rh.data.level}` : rh.back ? `Wounded, back ${seasonName(rh.back)}` : '—';
+      ruler = activeHero(es, pw.id) ? `${HERO_CLASSES[rh.data.cls].name} ${rh.data.level}` : rh.back ? 'Wounded' : '—';
+      if (rh.back && !activeHero(es, pw.id)) rulerTip = `Back in the field ${seasonName(rh.back)}`;
     }
     const cap = pw.alive ? es.provinces[pw.capital]?.name ?? '—' : 'Fallen';
     return h('tr', { class: `${pw.id === es.human ? 'you' : ''}${pw.alive ? '' : ' dead'}` },
@@ -49,10 +91,12 @@ function ledgerTable(es: EmpireState): HTMLElement {
       ...EPLANES.map((pl) => h('td', { class: 'num muted' }, String(mine.filter((p) => (p.plane ?? 0) === pl).length || '·'))),
       h('td', { class: `num ${net >= 0 ? '' : 'bad'}` }, `${net >= 0 ? '+' : ''}${net}`),
       h('td', { class: 'num', title: `Strength ${Math.round(forceStrength(units))}` }, String(units.length)),
-      h('td', null, ruler),
-      h('td', null, cap));
+      h('td', { title: rulerTip }, ruler),
+      h('td', null, cap),
+      warsCell(es, pw.id),
+      stanceCell(es, pw.id, act));
   });
-  return h('table', { class: 'ledger-table' }, h('thead', null, head), h('tbody', null, ...body));
+  return h('div', { class: 'ledger-scroll' }, h('table', { class: 'ledger-table' }, h('thead', null, head), h('tbody', null, ...body)));
 }
 
 /** Provinces held over the seasons: one line per power, in its banner colour, named at its end. */

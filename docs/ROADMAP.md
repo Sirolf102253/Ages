@@ -131,6 +131,10 @@ Milestones are vertical: each ends with something playable.
 - [x] The season's campaigns play back on the map: each power in turn, its attacks drawn as arrows, the provinces it takes flushing with its colour, attacks beaten off crossed out; click to skip
 - [x] Dispatches: last season's campaigns, your losses first, each a click away on the map
 - [x] The Great Powers ledger (L): lands in each world, income, troops and rulers, and a chart of the provinces each power has held, season by season
+- [x] War and peace: the powers begin at peace, declare war on weak neighbours, sue for peace with tribute (or ask it) and keep a two-year truce; you declare war and make peace from a province's panel or the ledger, and answer the peace a rival offers
+- [x] The fronts between realms at war drawn in red on the map; who is at war with whom in the ledger
+- [x] Unrest: ungarrisoned conquests, far provinces and overgrown empires grow restless and rise, back to the nation they were taken from or free; marked on your provinces and played back with the season
+- [x] The chronicle (C): the map season by season from the first spring, played back with a slider
 
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test

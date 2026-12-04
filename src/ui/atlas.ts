@@ -9,7 +9,7 @@
 import { contours } from 'd3-contour';
 import { LAKE_DEPTH, borderLines, drainage, fbm, geography, provinceRegions, ranges, riversOf, sheetOf, type BorderLine, type EPlane, type Geography } from '../core/empireMap';
 import { hash2 } from '../core/rng';
-import { NEUTRAL_POWER, type EmpireState, type Province } from '../core/empire';
+import { NEUTRAL_POWER, atWar, type EmpireState, type Province } from '../core/empire';
 import { RACES } from '../core/data/races';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -627,7 +627,7 @@ const hexCol = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
  * in flat colour (the map mode of a grand-strategy game); `owners` overrides who holds what (to
  * show the map as it stood earlier in the season).
  */
-export function atlasPolitics(es: EmpireState, plane: EPlane = 0, political = false, owners?: number[]): SVGGElement {
+export function atlasPolitics(es: EmpireState, plane: EPlane = 0, political = false, owners?: number[], fronts = true): SVGGElement {
   const art = { coast: coastCache.get(`${es.seed}:${plane}`) ?? atlasArt(es.seed, plane).coast };
   const st = STYLE[plane];
   const SHEET = sheetOf(plane);
@@ -662,6 +662,21 @@ export function atlasPolitics(es: EmpireState, plane: EPlane = 0, political = fa
   for (const e of edges) (owner(e.a) === owner(e.b) ? inner : outer).push(line(e.pts));
   g.appendChild(svgEl('path', { d: inner.join(''), fill: 'none', stroke: INK, 'stroke-width': 0.8, 'stroke-dasharray': '1.2 2.2', opacity: 0.75, 'stroke-linecap': 'round' }));
   g.appendChild(svgEl('path', { d: outer.join(''), fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-dasharray': '7 2.5 1.5 2.5', opacity: 0.85 }));
+  // The fronts: borders between two realms at war, hatched in red.
+  if (fronts) {
+    const war: string[] = [];
+    for (const e of edges) {
+      const a = owner(e.a);
+      const b = owner(e.b);
+      if (a !== b && a >= 0 && b >= 0 && atWar(es, a, b)) war.push(line(e.pts));
+    }
+    if (war.length) {
+      const d = war.join('');
+      // A red-and-ink dashed line, as on the war maps in the papers.
+      g.appendChild(svgEl('path', { d, fill: 'none', stroke: '#1e0a06', 'stroke-width': 5.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      g.appendChild(svgEl('path', { d, fill: 'none', stroke: '#ee4a2c', 'stroke-width': 3, 'stroke-dasharray': '6 3.5', 'stroke-linejoin': 'round' }));
+    }
+  }
   // Roads between neighbouring towns; railways where both ends have a depot.
   const roads: string[] = [];
   const rails: string[] = [];

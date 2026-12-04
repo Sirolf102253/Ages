@@ -661,7 +661,37 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   when the season turns, and the balance of power is kept season by season
   (`EmpireState.history`) for the Great Powers ledger and its chart. The map
   has two modes: political (realms in flat colour, the default) and the
-  plain atlas. Sites, after the
+  plain atlas.
+
+  *War and peace* (`EmpireState.relations`, after the grand-strategy
+  games): the powers begin at peace, and the independents are fair game to
+  all. A power fights only those it is at war with. Each season a rival
+  weighs its wars: one going badly (it has lost more provinces than it has
+  taken in the last six seasons, or is outmatched) sues for peace and pays
+  tribute; one won handsomely ends only for a price; an old stalemate ends
+  on even terms (`peaceTerms`). A peace between rivals is made when the
+  other side would take it; a peace offered to you is yours to accept. With
+  fewer than two wars, a rival may declare war on a neighbour, likelier the
+  weaker that neighbour is (`powerStrength`), but not on you in the first
+  two years. Peace brings a truce of eight seasons. You declare war from a
+  province's panel or the ledger, and sue for peace there on the rival's
+  terms. Saves from before diplomacy load with every power at war.
+
+  *Unrest* (`worldSeason`): each season every province but a capital and the
+  one your hero stands in feels a pressure: an empty garrison (+1), one unit
+  (0) or two or more (−1); conquered from a nation in the last eight seasons
+  (+1), or taken in the last four (+½); an empire of over 24 provinces (+½),
+  over 40 (+½ more); more than five provinces from the capital (+½); walls
+  (−½). At 2 or more unrest grows a step, else it eases. A province twice
+  restless may rise (three chances in five): it returns to the nation it was
+  taken from if that nation holds land next door (with two of its soldiers),
+  or declares itself free (a level-2 independent). Rivals garrison their
+  restless provinces first, and keep a soldier back where the land is not
+  settled. Your restless provinces are marked and reported.
+
+  *The chronicle* (`EmpireState.start`, `EmpireState.changes`): every change
+  of hands is noted with its season (`setOwner`), so who held what in any
+  season can be rebuilt (`ownersAt`) and played back on the map. Sites, after the
   Warlords Battlecry campaign map: ruins (a stronger guard; a relic, perhaps
   an artifact), shrines (an attribute point, then experience every season),
   academies (a skill point, then experience for the retinue) and free

@@ -79,14 +79,26 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   when beaten. Provinces pay every season and may hold coal, iron,
   horses, aetherium, silver or libraries; build earthworks, bastions,
   barracks, war colleges, mines, exchanges and railway depots; recruit,
-  garrison, and buy relics. Rival empires expand, war on each other and
-  strike back: they march troops from their quiet interior to the front, and
-  a great power fights on several fronts at once. At the end of each season
-  their campaigns play back on the map (arrows, provinces changing colour,
-  attacks beaten off) and the dispatches list them. The map paints every
-  realm in its colours (⚑ or P for the plain atlas), and the Great Powers
-  ledger (L, or click the powers in the top bar) compares lands, income,
-  troops and rulers, with a chart of the provinces each has held.
+  garrison, and buy relics. The Great Powers begin at peace: they declare
+  war on a neighbour that looks weak, sue for peace when a war goes badly
+  (paying tribute, or asking it), and keep a two-year truce after; none
+  declares war on you in the first two years. You may declare war yourself,
+  from a province's panel or the ledger, sue for peace on the terms a rival
+  names, or accept the peace it offers. Rival empires expand and fight the
+  powers they are at war with: they march troops from their quiet interior
+  to the front, and a great power fights on several fronts at once. An
+  ungarrisoned conquest, a far-flung province or an overgrown empire grows
+  restless (marked **!**): garrison it, or it rises, returning to the nation
+  it was taken from or declaring itself free; rivals' provinces rise too. At
+  the end of each season the campaigns and risings play back on the map
+  (arrows, provinces changing colour, attacks beaten off, flames) and the
+  dispatches list them with the season's wars and peaces. The map paints
+  every realm in its colours (⚑ or P for the plain atlas), with the fronts
+  between realms at war in red; the Great Powers ledger (L, or click the
+  powers in the top bar) compares lands, income, troops and rulers, who is
+  at war with whom, and a chart of the provinces each has held. The
+  chronicle (⏳ or C) plays the whole map back season by season, from the
+  first spring to now, with a slider.
 - **Scenarios** — maps of your own making: start from a drawn world of any
   size and lie, then paint the ground in all three worlds, found towns and
   hand them over, place armies and monsters, choose who plays each Power,

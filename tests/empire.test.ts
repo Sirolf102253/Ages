@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activeHero, aiSeason, build, createEmpire, defendersOf, incomeOf, invasionTargets, marchTargets, provincesOf, recruit, recruitOptions, retinueCap,
   settleInvasion, startSeason, NEUTRAL_POWER, type EmpireState,
+  acceptPeace, atWar, canDeclareWar, declareWar, makePeace, migrateEmpire, ownersAt, peaceTerms, setOwner, worldSeason, GRACE, TRUCE,
 } from '../src/core/empire';
 import { ARTIFACTS, ITEMS, itemLevel } from '../src/core/data/items';
 import { rollArtifact } from '../src/core/heroes';
@@ -230,6 +231,148 @@ describe('empire mode', () => {
     expect(last.provinces).toEqual(es.powers.map((p) => provincesOf(es, p.id).length));
     for (const p of es.provinces) expect(p.garrison.length).toBeLessThanOrEqual(8);
   }, 60000);
+
+  it('war and peace: the powers begin at peace, declare war, and make peace with a truce', () => {
+    const es = empire(23);
+    for (const a of es.powers) for (const b of es.powers) if (a.id !== b.id) expect(atWar(es, a.id, b.id)).toBe(false);
+    // The independents are fair game to everyone.
+    expect(atWar(es, 0, NEUTRAL_POWER)).toBe(true);
+    // At peace, a rival's provinces are not yours to invade.
+    const rival = es.provinces.find((p) => p.owner === 1 && p.neighbors.length)!;
+    es.at = rival.neighbors[0];
+    es.provinces[es.at].owner = 0;
+    expect(invasionTargets(es)).not.toContain(rival.id);
+    expect(canDeclareWar(es, 0, 1)).toBe(true);
+    declareWar(es, 0, 1);
+    expect(atWar(es, 1, 0)).toBe(true);
+    expect(es.news?.[0]).toMatchObject({ kind: 'war', a: 0, b: 1 });
+    expect(invasionTargets(es)).toContain(rival.id);
+    expect(canDeclareWar(es, 0, 1)).toBe(false);
+    // Too young a war, with nothing taken: no terms yet.
+    expect(peaceTerms(es, 1, 0)).toBeNull();
+    // You take three of theirs: they will pay for peace.
+    const theirs = provincesOf(es, 1).filter((p) => !p.capital).slice(0, 3);
+    es.turn++;
+    for (const p of theirs) setOwner(es, p, 0);
+    const terms = peaceTerms(es, 1, 0)!;
+    expect(terms.tribute).toBeGreaterThan(0);
+    const gold = es.powers[0].gold;
+    es.powers[1].gold = 500;
+    expect(acceptPeace(es, terms).ok).toBe(true);
+    expect(es.powers[0].gold).toBe(gold + terms.tribute);
+    expect(atWar(es, 0, 1)).toBe(false);
+    // A truce: no war for TRUCE seasons.
+    expect(canDeclareWar(es, 0, 1)).toBe(false);
+    expect(canDeclareWar(es, 1, 0)).toBe(false);
+    es.turn += TRUCE;
+    expect(canDeclareWar(es, 1, 0)).toBe(true);
+    // Peace asked of you costs gold you must have.
+    declareWar(es, 1, 0);
+    es.powers[0].gold = 10;
+    expect(acceptPeace(es, { from: 1, tribute: -50 }).ok).toBe(false);
+    expect(atWar(es, 0, 1)).toBe(true);
+    makePeace(es, 0, 1);
+    expect(atWar(es, 0, 1)).toBe(false);
+  });
+
+  it('rivals leave you be in the first years, and fight only those they are at war with', () => {
+    // A map where the two rivals soon share a border.
+    const es = empire(11);
+    const resolve = (pid: number) => (att: Parameters<Parameters<typeof aiSeason>[2]>[0], p: (typeof es.provinces)[number]) => {
+      const st = stageBattle(es, p, pid, att, p.owner, defendersOf(es, p));
+      const o = autoResolve(st.state, st.e);
+      const r = battleResults(st, o.hp, o.xp);
+      return { won: o.attackerWon, attHp: r.attHp, defHp: r.defHp };
+    };
+    let wars = 0;
+    for (let t = 0; t < 40; t++) {
+      es.events = [];
+      es.news = [];
+      for (const p of es.powers) if (p.isAI && p.alive) {
+        const before = es.events.length;
+        const threat = aiSeason(es, p.id, resolve(p.id));
+        if (threat) {
+          expect(atWar(es, p.id, es.human)).toBe(true);
+          es.threat = null;
+        }
+        for (const e of es.events.slice(before)) {
+          if (e.prev >= 0) expect(atWar(es, e.power, e.prev)).toBe(true);
+          if (es.turn < GRACE) expect(e.prev).not.toBe(es.human);
+        }
+      }
+      worldSeason(es);
+      es.offers = [];
+      wars += es.news.filter((n) => n.kind === 'war').length;
+      if (es.turn < GRACE) expect(es.news.some((n) => n.kind === 'war' && n.b === es.human)).toBe(false);
+      es.turn++;
+      startSeason(es);
+    }
+    expect(wars).toBeGreaterThan(0);
+  }, 60000);
+
+  it('an ungarrisoned conquest grows restless and rises; a garrisoned one keeps the peace', () => {
+    const es = empire(23);
+    // Two of the Margrave's provinces next to the Margrave's lands, taken by you, far from your hero.
+    const taken = provincesOf(es, 1).filter((p) => !p.capital && p.neighbors.some((n) => es.provinces[n].owner === 1)).slice(0, 2);
+    expect(taken).toHaveLength(2);
+    for (const p of taken) setOwner(es, p, 0);
+    const [bare, held] = taken;
+    bare.garrison = [];
+    held.garrison = [{ def: 'albion_riflemen', hp: 10 }, { def: 'albion_riflemen', hp: 10 }];
+    expect(bare.from).toBe(1);
+    let rose = false;
+    for (let t = 0; t < 6 && !rose; t++) {
+      es.news = [];
+      worldSeason(es);
+      if (t === 0) {
+        expect(bare.unrest).toBe(1);
+        expect(es.news.some((n) => n.kind === 'unrest' && n.prov === bare.id)).toBe(true);
+      }
+      expect(held.unrest ?? 0).toBe(0);
+      rose = bare.owner !== 0;
+      if (rose) expect(es.news.find((n) => n.kind === 'revolt')).toMatchObject({ a: 0, prov: bare.id });
+      es.turn++;
+    }
+    expect(rose).toBe(true);
+    // It returns to the Margrave, who still holds the land next door, or declares itself free.
+    expect([1, NEUTRAL_POWER]).toContain(bare.owner);
+    expect(bare.garrison.length).toBeGreaterThan(0);
+    expect(held.owner).toBe(0);
+  });
+
+  it('the chronicle can say who held what in any season', () => {
+    const es = empire(23);
+    const start = es.provinces.map((p) => p.owner);
+    const resolve = (pid: number) => (att: Parameters<Parameters<typeof aiSeason>[2]>[0], p: (typeof es.provinces)[number]) => {
+      const st = stageBattle(es, p, pid, att, p.owner, defendersOf(es, p));
+      const o = autoResolve(st.state, st.e);
+      const r = battleResults(st, o.hp, o.xp);
+      return { won: o.attackerWon, attHp: r.attHp, defHp: r.defHp };
+    };
+    const snaps: number[][] = [];
+    for (let t = 0; t < 12; t++) {
+      for (const p of es.powers) if (p.isAI && p.alive) if (aiSeason(es, p.id, resolve(p.id))) es.threat = null;
+      worldSeason(es);
+      snaps.push(es.provinces.map((p) => p.owner));
+      es.turn++;
+      startSeason(es);
+    }
+    expect(es.changes!.length).toBeGreaterThan(0);
+    expect(ownersAt(es, es.start!.turn - 1)).toEqual(start);
+    snaps.forEach((owners, i) => expect(ownersAt(es, es.start!.turn + i)).toEqual(owners));
+  }, 60000);
+
+  it('an empire saved before diplomacy loads at war with everyone, its chronicle starting then', () => {
+    const es = empire(23);
+    delete es.relations;
+    delete es.start;
+    delete es.changes;
+    es.turn = 9;
+    migrateEmpire(es);
+    for (const a of es.powers) for (const b of es.powers) if (a.id !== b.id) expect(atWar(es, a.id, b.id)).toBe(true);
+    expect(es.start!.turn).toBe(9);
+    expect(ownersAt(es, 9)).toEqual(es.provinces.map((p) => p.owner));
+  });
 
   it('the map holds ruins, shrines, academies and free companies', () => {
     const es = empire();

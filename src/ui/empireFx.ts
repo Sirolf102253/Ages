@@ -58,3 +58,11 @@ export function repulseMark(p: Province, k = 1): SVGGElement {
   g.appendChild(s('path', { d: 'M-8,-8L8,8M8,-8L-8,8', stroke: '#f2e6c8', 'stroke-width': 3, 'stroke-linecap': 'round' }));
   return g;
 }
+
+/** The province rises against its masters: a flame over the town. */
+export function risingMark(p: Province, k = 1): SVGGElement {
+  const g = s('g', { class: 'emp-repulse', transform: `translate(${p.x},${p.y - 10}) scale(${k})` });
+  g.appendChild(s('path', { d: 'M0,-14C6,-7 9,-2 7,4C6,8 3,10 0,10C-3,10 -6,8 -7,4C-9,-2 -4,-5 -2,-9C-1,-6 0,-5 1,-4C2,-7 1,-11 0,-14Z', fill: '#e8602a', stroke: INK, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  g.appendChild(s('path', { d: 'M0,-3C3,0 4,3 3,6C2,8 1,8.5 0,8.5C-1,8.5 -2.5,8 -3,6C-3.5,3 -1.5,1 0,-3Z', fill: '#ffd070' }));
+  return g;
+}

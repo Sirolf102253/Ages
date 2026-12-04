@@ -97,6 +97,11 @@ export interface Province {
   desc: string;
   /** The lie of its land (for the scenario map fought over it). */
   geo?: { coastal: boolean; island: boolean; lake: boolean; river: boolean; range: boolean };
+  /** Seasons of unrest: restless at 1, ready to rise at 2. */
+  unrest?: number;
+  /** The season it last changed hands, and who held it before. */
+  taken?: number;
+  from?: number;
 }
 
 /** The ruler of a rival empire, leading its armies in person. */
@@ -175,6 +180,267 @@ export interface EmpireState {
   events?: SeasonEvent[];
   /** Provinces held by each power, season by season (the ledger's chart). */
   history?: { turn: number; provinces: number[] }[];
+  /** War and peace between the powers (absent in empires from before diplomacy: all at war). */
+  relations?: Record<string, Relation>;
+  /** The season's other news: wars declared, peace made, unrest and risings. */
+  news?: NewsItem[];
+  /** Rivals suing you for peace, to be answered at the start of your season. */
+  offers?: PeaceOffer[];
+  /** The chronicle: who held what when it began, and every change of hands since. */
+  start?: { turn: number; owners: number[] };
+  changes?: [turn: number, prov: number, owner: number, prev: number][];
+}
+
+export interface Relation {
+  war: boolean;
+  /** The season war was declared or peace made. */
+  since: number;
+  /** No war may be declared before this season. */
+  truce?: number;
+}
+
+export interface NewsItem {
+  kind: 'war' | 'peace' | 'unrest' | 'revolt';
+  /** War: the power declaring it; peace: one side; unrest and revolt: the holder. */
+  a: number;
+  /** War and peace: the other side; revolt: who the province goes to. */
+  b: number;
+  prov?: number;
+}
+
+/** A rival sues for peace: it pays `tribute` (or, if negative, asks it of you). */
+export interface PeaceOffer {
+  from: number;
+  tribute: number;
+}
+
+/** Seasons of truce after a peace. */
+export const TRUCE = 8;
+/** No rival declares war on you before this season (the first two years). */
+export const GRACE = 9;
+
+const relKey = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+
+/** War or peace between two powers. The independents are fair game to all. */
+export function relationOf(state: EmpireState, a: number, b: number): Relation {
+  if (a < 0 || b < 0 || a === b || !state.relations) return { war: a !== b, since: 0 };
+  return state.relations[relKey(a, b)] ?? { war: false, since: 0 };
+}
+
+export function atWar(state: EmpireState, a: number, b: number): boolean {
+  return relationOf(state, a, b).war;
+}
+
+/** Can `a` declare war on `b` now (not already at war, and no truce)? */
+export function canDeclareWar(state: EmpireState, a: number, b: number): boolean {
+  if (a < 0 || b < 0 || a === b || !state.powers[b]?.alive) return false;
+  const r = relationOf(state, a, b);
+  return !r.war && !(r.truce && r.truce > state.turn);
+}
+
+export function declareWar(state: EmpireState, a: number, b: number): void {
+  if (!canDeclareWar(state, a, b)) return;
+  (state.relations ??= {})[relKey(a, b)] = { war: true, since: state.turn };
+  (state.news ??= []).push({ kind: 'war', a, b });
+  note(state, a === state.human ? `You declare war on ${state.powers[b].name}.` : `${state.powers[a].name} declares war on ${b === state.human ? 'you' : state.powers[b].name}.`);
+}
+
+export function makePeace(state: EmpireState, a: number, b: number): void {
+  if (!atWar(state, a, b) || a < 0 || b < 0) return;
+  (state.relations ??= {})[relKey(a, b)] = { war: false, since: state.turn, truce: state.turn + TRUCE };
+  (state.news ??= []).push({ kind: 'peace', a, b });
+  note(state, `${state.powers[a].name} and ${b === state.human ? 'you' : state.powers[b].name} make peace, with a truce until ${seasonName(state.turn + TRUCE)}.`);
+}
+
+/** Bring an empire saved before diplomacy and the chronicle up to date: everyone at war, as it was; the chronicle starts now. */
+export function migrateEmpire(state: EmpireState): void {
+  if (!state.relations) {
+    state.relations = {};
+    for (const a of state.powers) for (const b of state.powers) if (a.id < b.id) state.relations[relKey(a.id, b.id)] = { war: true, since: state.turn };
+  }
+  state.start ??= { turn: state.turn, owners: state.provinces.map((p) => p.owner) };
+  state.changes ??= [];
+}
+
+/** Accept a peace offer (or make peace on the terms a rival names): the tribute changes hands. */
+export function acceptPeace(state: EmpireState, offer: PeaceOffer): Result {
+  const you = state.powers[state.human];
+  const them = state.powers[offer.from];
+  if (!atWar(state, state.human, offer.from)) return fail('You are not at war');
+  if (offer.tribute < 0 && you.gold < -offer.tribute) return fail(`Needs ${-offer.tribute} gold`);
+  const pay = offer.tribute > 0 ? Math.min(them.gold, offer.tribute) : offer.tribute;
+  them.gold -= pay;
+  you.gold += pay;
+  makePeace(state, offer.from, state.human);
+  // An attack on your hero by that power is called off.
+  const t = state.threat;
+  if (t && t.power === offer.from) {
+    const back = state.provinces[t.from];
+    if (back.owner === t.power) back.garrison.push(...t.units.slice(0, RETINUE_MAX - back.garrison.length));
+    state.threat = null;
+  }
+  return { ok: true };
+}
+
+/** A province changes hands: noted in the chronicle, and fresh to unrest. */
+export function setOwner(state: EmpireState, p: Province, owner: number): void {
+  const prev = p.owner;
+  if (prev === owner) return;
+  p.owner = owner;
+  p.taken = state.turn;
+  p.from = prev;
+  p.unrest = 0;
+  const ch = (state.changes ??= []);
+  ch.push([state.turn, p.id, owner, prev]);
+  if (ch.length > 4000) ch.splice(0, ch.length - 4000);
+}
+
+/** Who held what at the end of season `turn` (from the chronicle). */
+export function ownersAt(state: EmpireState, turn: number): number[] {
+  const owners = state.start ? [...state.start.owners] : state.provinces.map((p) => p.owner);
+  if (!state.start) return owners;
+  for (const [t, prov, owner] of state.changes ?? []) if (t <= turn) owners[prov] = owner;
+  return owners;
+}
+
+/** Provinces `winner` took from `loser` in the last `seasons` seasons. */
+function gainsAgainst(state: EmpireState, winner: number, loser: number, seasons: number): number {
+  let n = 0;
+  for (const [t, , owner, prev] of state.changes ?? []) if (t > state.turn - seasons && owner === winner && prev === loser) n++;
+  return n;
+}
+
+/** A power's might: its garrisons, its ruler, and (for you) the retinue. */
+export function powerStrength(state: EmpireState, pid: number): number {
+  let s = 0;
+  for (const p of state.provinces) if (p.owner === pid) s += forceStrength(p.garrison);
+  if (pid === state.human) s += forceStrength(state.retinue);
+  const rh = activeHero(state, pid);
+  if (rh) s += forceStrength([{ def: 'ascendant', hp: rh.hp }]) * (1 + rh.data.level * 0.12);
+  return s;
+}
+
+/** Would rival `ai` make peace with `other` now, and for what? null if it would not. */
+export function peaceTerms(state: EmpireState, ai: number, other: number): PeaceOffer | null {
+  if (!atWar(state, ai, other) || ai < 0 || other < 0) return null;
+  const age = state.turn - relationOf(state, ai, other).since;
+  const won = gainsAgainst(state, ai, other, 6);
+  const lost = gainsAgainst(state, other, ai, 6);
+  const ratio = powerStrength(state, ai) / Math.max(1, powerStrength(state, other));
+  // Losing, or outmatched: it pays to stop.
+  if (lost > won && (lost >= 2 || ratio < 0.8)) return { from: ai, tribute: 30 + 20 * (lost - won) };
+  if (age < 4) return null;
+  // Winning handsomely: it will stop only for a price.
+  if (won - lost >= 2 || ratio > 1.6) return { from: ai, tribute: -(40 + 25 * Math.max(1, won - lost)) };
+  // A stalemate grows old.
+  if (age >= 10 || ratio < 1) return { from: ai, tribute: 0 };
+  return null;
+}
+
+/** A rival's foreign policy for the season: sue for peace where a war goes badly, declare it where a neighbour looks weak. */
+function aiDiplomacy(state: EmpireState, pid: number, mine: Province[]) {
+  const wars = () => state.powers.filter((o) => o.alive && o.id !== pid && atWar(state, pid, o.id));
+  for (const o of wars()) {
+    const terms = peaceTerms(state, pid, o.id);
+    // Only a losing side, or a long war, starts the talks.
+    if (!terms || terms.tribute < 0 || rand(state.rng) > 0.5) continue;
+    if (o.id === state.human) {
+      const offers = (state.offers ??= []);
+      if (!offers.some((x) => x.from === pid)) offers.push(terms);
+      continue;
+    }
+    // The other side accepts unless it is winning (and then perhaps for the tribute).
+    const theirs = peaceTerms(state, o.id, pid);
+    if (theirs && theirs.tribute >= 0) {
+      makePeace(state, pid, o.id);
+      if (terms.tribute > 0) {
+        const pay = Math.min(state.powers[pid].gold, terms.tribute);
+        state.powers[pid].gold -= pay;
+        state.powers[o.id].gold += pay;
+      }
+    }
+  }
+  // War: a weaker neighbour, when not already fighting on two fronts.
+  const now = wars().length;
+  if (now >= 2) return;
+  const next = new Set<number>();
+  for (const p of mine) for (const n of p.neighbors) {
+    const o = state.provinces[n].owner;
+    if (o >= 0 && o !== pid && canDeclareWar(state, pid, o) && !(o === state.human && state.turn < GRACE)) next.add(o);
+  }
+  const mineS = powerStrength(state, pid);
+  for (const o of next) {
+    const ratio = mineS / Math.max(1, powerStrength(state, o));
+    const chance = (ratio > 1.4 ? 0.3 : ratio > 1.05 ? 0.12 : 0.03) * (now ? 0.4 : 1);
+    if (rand(state.rng) < chance) {
+      declareWar(state, pid, o);
+      return;
+    }
+  }
+}
+
+/**
+ * Unrest and risings, once a season for every power: an empty, freshly conquered province in a
+ * sprawling empire grows restless, and if it stays so it rises, back to its old nation (if that
+ * nation is next door) or free. Your hero's presence keeps the peace where it stands.
+ */
+export function worldSeason(state: EmpireState): void {
+  for (const pw of state.powers) {
+    if (!pw.alive) continue;
+    const mine = provincesOf(state, pw.id);
+    // Hops from the capital through the empire's own lands.
+    const hops = new Map<number, number>([[pw.capital, 0]]);
+    const queue = [pw.capital];
+    for (let i = 0; i < queue.length; i++) for (const n of state.provinces[queue[i]].neighbors) {
+      if (state.provinces[n].owner !== pw.id || hops.has(n)) continue;
+      hops.set(n, hops.get(queue[i])! + 1);
+      queue.push(n);
+    }
+    for (const p of mine) {
+      if (p.capital || (pw.id === state.human && state.at === p.id)) {
+        p.unrest = 0;
+        continue;
+      }
+      const g = p.garrison.length;
+      let press = g === 0 ? 1 : g === 1 ? 0 : -1;
+      const age = p.taken != null ? state.turn - p.taken : 99;
+      if (age < 8 && p.from != null && p.from >= 0) press += 1;
+      else if (age < 4) press += 0.5;
+      if (mine.length > 24) press += 0.5;
+      if (mine.length > 40) press += 0.5;
+      if ((hops.get(p.id) ?? 99) > 5) press += 0.5;
+      if (p.buildings.includes('fort') || p.buildings.includes('bastion')) press -= 0.5;
+      if (press >= 2) {
+        p.unrest = (p.unrest ?? 0) + 1;
+        if (p.unrest === 1 && pw.id === state.human) {
+          (state.news ??= []).push({ kind: 'unrest', a: pw.id, b: pw.id, prov: p.id });
+          note(state, `${p.name} is restless: garrison it, or it will rise.`);
+        }
+      } else p.unrest = Math.max(0, (p.unrest ?? 0) - (press <= 0 ? 2 : 1));
+      if ((p.unrest ?? 0) >= 2 && rand(state.rng) < 0.6) revolt(state, p);
+    }
+    checkPower(state, pw.id);
+  }
+  checkWinner(state);
+}
+
+function revolt(state: EmpireState, p: Province) {
+  const was = p.owner;
+  const old = p.from;
+  const back = old != null && old >= 0 && old !== was && state.powers[old]?.alive && p.neighbors.some((n) => state.provinces[n].owner === old) ? old : NEUTRAL_POWER;
+  evictHero(state, p);
+  setOwner(state, p, back);
+  if (back >= 0) {
+    const race = state.powers[back].race;
+    p.garrison = [tierUnit(race, 1), tierUnit(race, 1)].map((def) => ({ def, hp: unitDef(def).hp }));
+  } else {
+    p.level = Math.max(p.level, 2);
+    p.garrison = neutralGarrison(state.rng, p.level, p.plane);
+  }
+  (state.news ??= []).push({ kind: 'revolt', a: was, b: back, prov: p.id });
+  const whose = was === state.human ? 'your rule' : state.powers[was].name;
+  note(state, `${p.name} rises against ${whose}${back >= 0 ? ` and returns to ${back === state.human ? 'you' : state.powers[back].name}` : ' and declares itself free'}.`);
+  if (state.at === p.id && was === state.human) state.at = provincesOf(state, state.human)[0]?.id ?? state.at;
 }
 
 /** One rival campaign of the season: an attack from one province on another. */
@@ -741,6 +1007,9 @@ export function createEmpire(o: EmpireOptions): EmpireState {
   }
   for (const p of provinces) if (p.buildings.includes('market')) restock(state, p.id);
   note(state, `Spring 1899. ${o.name} takes command at ${caps[0].name}.`);
+  state.relations = {};
+  state.start = { turn: state.turn, owners: provinces.map((p) => p.owner) };
+  state.changes = [];
   recordHistory(state);
   return state;
 }
@@ -968,7 +1237,7 @@ export function marchTargets(state: EmpireState): number[] {
 
 export function invasionTargets(state: EmpireState): number[] {
   if (state.acted || state.threat) return [];
-  return state.provinces[state.at].neighbors.filter((n) => state.provinces[n].owner !== state.human);
+  return state.provinces[state.at].neighbors.filter((n) => state.provinces[n].owner !== state.human && atWar(state, state.human, state.provinces[n].owner));
 }
 
 export function march(state: EmpireState, to: number): Result {
@@ -1004,7 +1273,7 @@ export function takeProvince(state: EmpireState, prov: number): void {
   const prevOwner = p.owner;
   p.garrison = [];
   evictHero(state, p);
-  p.owner = state.human;
+  setOwner(state, p, state.human);
   state.at = prov;
   claimSite(state, p, state.human);
   const c = state.commission;
@@ -1211,6 +1480,16 @@ export function aiSeason(state: EmpireState, pid: number, resolve: (att: EFighte
   pw.gold += inc.gold - inc.upkeep;
   pw.aether += inc.aether;
   const mine = provincesOf(state, pid);
+  aiDiplomacy(state, pid, mine);
+  // Restless provinces get a garrison before anything else.
+  for (const p of mine) {
+    if (!(p.unrest ?? 0) || p.garrison.length >= 2) continue;
+    const def = tierUnit(pw.race, 1);
+    const cost = recruitCost(state, pid, def);
+    if (pw.gold < cost) break;
+    pw.gold -= cost;
+    p.garrison.push({ def, hp: unitDef(def).hp });
+  }
   // Strengthen the frontier: the weakest province first, then a spearhead massing for the next
   // campaign (the strongest garrison with room). A great empire raises more troops each season.
   const frontier = mine.filter((p) => p.neighbors.some((n) => state.provinces[n].owner !== pid)).sort((a, b) => provinceDefence(a) - provinceDefence(b));
@@ -1276,7 +1555,7 @@ export function aiSeason(state: EmpireState, pid: number, resolve: (att: EFighte
       if (from.owner !== pid || usedFrom.has(from.id) || from.garrison.length < 3) continue;
       for (const n of from.neighbors) {
         const to = state.provinces[n];
-        if (to.owner === pid || usedTo.has(to.id) || (struckHuman && to.owner === state.human)) continue;
+        if (to.owner === pid || usedTo.has(to.id) || (struckHuman && to.owner === state.human) || !atWar(state, pid, to.owner)) continue;
         const ret = to.owner === state.human && state.at === to.id ? forceStrength(state.retinue) : 0;
         const rival = activeHero(state, to.owner);
         const odds = (forceStrength(from.garrison.slice(1)) + heroPower(from)) / Math.max(1, provinceDefence(to) + ret + (rival && rival.at === to.id ? 15 : 0));
@@ -1314,8 +1593,10 @@ function muster(state: EmpireState, pid: number, mine: Province[]) {
   // Farthest first, so a column moves up in one season without being counted twice.
   const interior = mine.filter((p) => (dist.get(p.id) ?? 0) > 0).sort((a, b) => dist.get(b.id)! - dist.get(a.id)!);
   for (const p of interior) {
-    // A token guard behind the front; the deep interior sends everyone forward.
-    const keep = p.capital ? 2 : dist.get(p.id)! >= 3 ? 0 : 1;
+    // A token guard behind the front (and where the people are restless or newly conquered);
+    // the settled deep interior sends everyone forward.
+    const settled = !(p.unrest ?? 0) && (p.taken == null || state.turn - p.taken >= 8);
+    const keep = p.capital ? 2 : dist.get(p.id)! >= 3 && settled ? 0 : 1;
     if (p.garrison.length <= keep) continue;
     const d = dist.get(p.id)!;
     const next = p.neighbors.map((n) => state.provinces[n]).filter((q) => q.owner === pid && dist.get(q.id) === d - 1 && q.garrison.length < RETINUE_MAX)
@@ -1352,7 +1633,7 @@ function campaign(state: EmpireState, pid: number, from: Province, to: Province,
   events.push({ power: pid, from: from.id, to: to.id, prev, won: r.won });
   if (r.won) {
     evictHero(state, to);
-    to.owner = pid;
+    setOwner(state, to, pid);
     to.garrison = survivors;
     if (to.capital) to.capital = false;
     if (led && !hero!.back) hero!.at = to.id;
@@ -1427,7 +1708,7 @@ export function loseProvince(state: EmpireState, power: number, units: { def: st
   const p = state.provinces[state.at];
   const pw = state.powers[power];
   const rh = activeHero(state, power);
-  p.owner = power;
+  setOwner(state, p, power);
   if (rh && state.threat?.hero) rh.at = p.id;
   p.garrison = units.slice(0, RETINUE_MAX);
   const wasCapital = p.capital;

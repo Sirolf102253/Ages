@@ -8,9 +8,10 @@ import {
   PROV_BUILDINGS, PROV_SITES, RESOURCES, RETINUE_CAP, NEUTRAL_POWER, activeHero, aiSeason, defendersOf, retinueCap, build, buildCost, buildProblem, buy, detach, dismissGarrison,
   forceStrength, incomeOf, invasionTargets, itemPrice, march, marchTargets, note, provinceDefence, provinceIncome, provincesOf, recruit,
   recruitOptions, retinueMaxHp, seasonName, sell, settleDefense, settleInvasion, startSeason, type EmpireState, type ProvBuilding, type Province, type SeasonEvent,
+  acceptPeace, atWar, canDeclareWar, declareWar, migrateEmpire, ownersAt, relationOf, peaceTerms, worldSeason, type NewsItem,
 } from '../core/empire';
 import { ledgerModal } from './empireLedger';
-import { campaignArrow, provinceFlash, repulseMark } from './empireFx';
+import { campaignArrow, provinceFlash, repulseMark, risingMark } from './empireFx';
 import { battleResults, stageBattle, type Fighter } from '../core/empireBattle';
 import { autoResolve } from '../core/combat/battleAI';
 import { TERRAIN } from '../core/data/terrain';
@@ -83,6 +84,7 @@ export function loadEmpire(): EmpireState | null {
     // Empires drawn before the atlas map had a different geography.
     if (!es || es.version !== 5) return null;
     settleEmpireColors(es.powers);
+    migrateEmpire(es);
     return es;
   } catch {
     return null;
@@ -220,8 +222,15 @@ export class EmpireScreen {
     if (this.replaying && (e.key === ' ' || e.key === 'Escape' || e.key === 'Enter')) {
       e.preventDefault();
       this.skipReplay?.();
+    } else if (this.chron && e.key === 'Escape') {
+      e.preventDefault();
+      this.closeChronicle();
+    } else if (this.chron && e.key === ' ') {
+      e.preventDefault();
+      this.chron.toggle();
     } else if (e.key === 'p' || e.key === 'P') this.togglePolitical();
-    else if (e.key === 'l' || e.key === 'L') ledgerModal(this.es);
+    else if (e.key === 'l' || e.key === 'L') this.ledger();
+    else if (e.key === 'c' || e.key === 'C') (this.chron ? this.closeChronicle() : this.openChronicle());
   };
 
   private togglePolitical() {
@@ -353,7 +362,8 @@ export class EmpireScreen {
       h('button', { class: 'btn', title: 'Zoom out', onclick: () => this.zoomBy(1 / 1.4) }, '−'),
       h('button', { class: 'btn', title: 'The whole map', onclick: () => this.setView(this.sheet.x + this.sheet.w / 2, this.sheet.y + this.sheet.h / 2, Infinity) }, '⤢'),
       h('button', { class: 'btn', title: 'To your hero', onclick: () => this.focus(this.es.provinces[this.es.at], 1.9) }, '⌖'),
-      this.polBtn);
+      this.polBtn,
+      h('button', { class: 'btn', title: 'The chronicle: the map season by season (C)', onclick: () => this.openChronicle() }, '⏳'));
     this.polBtn.classList.toggle('active', this.political);
     this.polBtn.onclick = () => this.togglePolitical();
     box.appendChild(zoom);
@@ -407,7 +417,7 @@ export class EmpireScreen {
     this.mapBox.classList.remove('plane-0', 'plane-1', 'plane-2');
     this.mapBox.classList.add(`plane-${plane}`);
     this.hitG.setAttribute('clip-path', `url(#atlas-land-${plane})`);
-    this.polG.replaceChildren(atlasPolitics(es, plane, this.political, this.replayOwners ?? undefined));
+    this.polG.replaceChildren(atlasPolitics(es, plane, this.political, this.replayOwners ?? undefined, !this.chron));
     const ownerOf = (p: Province) => this.replayOwners?.[p.id] ?? p.owner;
     clear(this.hitG as unknown as HTMLElement);
     clear(this.riftG as unknown as HTMLElement);
@@ -472,6 +482,14 @@ export class EmpireScreen {
         const r = s('text', { x: p.x + (p.capital ? 11 : 8), y: p.y - 4, class: 'prov-res' });
         r.textContent = RES_GLYPH[p.resource];
         marks.appendChild(r);
+      }
+      if ((p.unrest ?? 0) > 0 && p.owner === es.human && !this.replayOwners) {
+        const u = s('g', { class: 'emp-unrest', transform: `translate(${p.x + 9},${p.y - 13})` });
+        u.appendChild(s('circle', { r: 8 }));
+        const t = s('text', { y: 4.2, 'text-anchor': 'middle' });
+        t.textContent = '!';
+        u.appendChild(t);
+        marks.appendChild(u);
       }
       if (ownerOf(p) === NEUTRAL_POWER) {
         const lv = s('text', { x: p.x - 8, y: p.y - 4, class: 'prov-lvl' });
@@ -544,7 +562,9 @@ export class EmpireScreen {
     const site = p.site ? `<br><b>${p.siteName}</b> (${PROV_SITES[p.site].name}${p.siteDone && p.site !== 'company' ? ', spent' : ''}): ${PROV_SITES[p.site].desc}` : '';
     const comm = es.commission?.prov === p.id ? `<br><b class="warn">Commission:</b> take it by ${seasonName(es.commission.by)} for ${es.commission.gold} gold and ${itemDef(es.commission.item).name}.` : '';
     const first = p.desc ? `<div class="muted" style="font-style:italic;max-width:300px">${p.desc.split('. ')[0].replace(/\.$/, '')}.</div>` : '';
-    return `<div class="tt-title">${p.name}${p.capital ? ' ★' : ''}</div>${first}${owner} · ${TERRAIN[p.terrain].name}<br>+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season${p.resource ? `<br>${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}` : ''}${site}<br>Garrison: ${p.garrison.length ? p.garrison.length + ' units' : 'none'} · strength ${Math.round(provinceDefence(p))}${p.buildings.length ? `<br>${p.buildings.map((b) => PROV_BUILDINGS[b].name).join(', ')}` : ''}${ruler}${comm}`;
+    const stance = p.owner >= 0 && p.owner !== es.human ? (atWar(es, es.human, p.owner) ? ' <b class="bad">(at war with you)</b>' : ' <span class="good">(at peace with you)</span>') : '';
+    const unrest = (p.unrest ?? 0) > 0 ? `<br><b class="warn">Restless:</b> ${p.owner === es.human ? 'garrison it, or it will rise.' : 'it may rise against its masters.'}` : '';
+    return `<div class="tt-title">${p.name}${p.capital ? ' ★' : ''}</div>${first}${owner}${stance} · ${TERRAIN[p.terrain].name}${unrest}<br>+${inc.gold} gold${inc.aether ? `, +${inc.aether} aether` : ''} a season${p.resource ? `<br>${RESOURCES[p.resource].name}: ${RESOURCES[p.resource].desc}` : ''}${site}<br>Garrison: ${p.garrison.length ? p.garrison.length + ' units' : 'none'} · strength ${Math.round(provinceDefence(p))}${p.buildings.length ? `<br>${p.buildings.map((b) => PROV_BUILDINGS[b].name).join(', ')}` : ''}${ruler}${comm}`;
   }
 
   private renderTop() {
@@ -566,8 +586,9 @@ export class EmpireScreen {
         tip(el, `<div class="tt-item">${itemIconHtml(c.item, 56)}<div><div class="tt-title">A commission</div>${c.patron} will pay ${c.gold} gold and <span style="color:${RARITY[itemDef(c.item).rarity].color}">${itemDef(c.item).name}</span> if you take ${es.provinces[c.prov].name} by ${seasonName(c.by)}.</div></div>`);
         return el;
       })() : '',
-      h('div', { class: 'emp-powers', title: 'The Great Powers (L)', onclick: () => ledgerModal(es) }, es.powers.filter((p) => p.id !== es.human).map((p) => {
-        const el = h('span', { class: `emp-power ${p.alive ? '' : 'dead'}` }, h('i', { style: { background: hex(p.color) } }), `${p.name}: ${provincesOf(es, p.id).length}`);
+      h('div', { class: 'emp-powers', title: 'The Great Powers: war and peace (L)', onclick: () => this.ledger() }, es.powers.filter((p) => p.id !== es.human).map((p) => {
+        const war = p.alive && atWar(es, es.human, p.id);
+        const el = h('span', { class: `emp-power ${p.alive ? '' : 'dead'}${war ? ' war' : ''}`, title: war ? `At war with ${p.name}` : '' }, h('i', { style: { background: hex(p.color) } }), war ? '⚔ ' : '', `${p.name}: ${provincesOf(es, p.id).length}`);
         return el;
       })),
     );
@@ -595,6 +616,16 @@ export class EmpireScreen {
       this.side.appendChild(h('div', { class: 'emp-site emp-riftrow' }, h('div', null, h('b', null, 'A Rift'), h('span', { class: 'muted' }, ` to ${other.name}, in ${PLANES[other.plane].name}`)),
         h('button', { class: 'btn small', onclick: () => { this.selected = other.id; this.focus(other); this.render(); } }, 'Look through')));
     }
+    if ((p.unrest ?? 0) > 0) this.side.appendChild(h('div', { class: 'warn', style: { fontSize: '12px' } }, p.owner === es.human ? `Restless: garrison ${p.name}, or it will rise against you.` : `Restless: ${p.name} may rise against ${owner?.name}.`));
+    if (owner && p.owner !== es.human && owner.alive) {
+      const rel = relationOf(es, es.human, p.owner);
+      if (!rel.war) {
+        const truce = rel.truce && rel.truce > es.turn;
+        const row = h('div', { class: 'emp-stance' }, h('span', { class: 'good' }, `At peace with ${owner.name}`), truce ? h('span', { class: 'muted' }, ` · truce until ${seasonName(rel.truce!)}`) : null);
+        if (!truce) row.appendChild(h('button', { class: 'btn small danger', onclick: () => void this.declareOn(p.owner) }, `Declare war`));
+        this.side.appendChild(row);
+      }
+    }
     const rh = activeHero(es, p.owner);
     if (rh && rh.at === p.id) this.side.appendChild(h('div', { class: 'emp-ruler' }, h('img', { src: portraitUrl(rh.data.portrait) }), h('div', null, h('b', null, es.powers[p.owner].name), h('div', { class: 'muted', style: { fontSize: '12px' } }, `${HERO_CLASSES[rh.data.cls].name}, level ${rh.data.level} · ${rh.hp} HP · leads the defence in person`))));
     // Actions.
@@ -606,7 +637,7 @@ export class EmpireScreen {
       this.side.appendChild(h('div', { class: odds > 1.3 ? 'good' : odds > 0.9 ? 'warn' : 'bad', style: { fontSize: '12px' } }, `Your retinue ${Math.round(forceStrength(es.retinue))} against ${Math.round(provinceDefence(p))}${p.buildings.includes('fort') || p.buildings.includes('bastion') || p.capital ? ', behind walls' : ''}.`));
     } else if (mar) {
       this.side.appendChild(h('button', { class: 'btn', onclick: () => this.march(p.id) }, icon(I.next), `March to ${p.name}`));
-    } else if (!here && !own && !es.acted) {
+    } else if (!here && !own && !es.acted && (p.owner < 0 || atWar(es, es.human, p.owner))) {
       this.side.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Too far: your retinue can only invade a province next to where it stands.'));
     }
     if (es.acted) this.side.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Your retinue has marched this season.'));
@@ -718,13 +749,27 @@ export class EmpireScreen {
     return { text: `${pw.name} was beaten off at ${to.name}`, sub: `by ${prev}` };
   }
 
+  /** War, peace, unrest and risings, in a line of the dispatches. */
+  private newsLine(n: NewsItem): { text: string; sub: string; cls: string } {
+    const es = this.es;
+    const name = (id: number) => (id === es.human ? 'you' : id >= 0 ? es.powers[id].name : 'the independents');
+    const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+    const yours = n.a === es.human || n.b === es.human;
+    if (n.kind === 'war') return { text: `${cap(name(n.a))} declared war on ${name(n.b)}`, sub: '', cls: yours ? 'bad' : '' };
+    if (n.kind === 'peace') return { text: `${cap(name(n.a))} and ${name(n.b)} made peace`, sub: `truce for two years`, cls: yours ? 'good' : '' };
+    const p = es.provinces[n.prov!];
+    if (n.kind === 'unrest') return { text: `${p.name} is restless`, sub: 'garrison it, or it will rise', cls: 'warn' };
+    return { text: `${p.name} rose against ${name(n.a)}`, sub: n.b >= 0 ? `and returned to ${name(n.b)}` : 'and is free', cls: n.a === es.human ? 'bad' : n.b === es.human ? 'good' : '' };
+  }
+
   /** The dispatches: last season's campaigns, each a click away on the map. */
   private renderNews() {
     const es = this.es;
     const el = this.newsEl;
     const events = es.events ?? [];
     clear(el);
-    el.style.display = !events.length || this.replaying || this.newsHidden === es.turn ? 'none' : '';
+    const news = es.news ?? [];
+    el.style.display = (!events.length && !news.length) || this.replaying || this.chron || this.newsHidden === es.turn ? 'none' : '';
     if (el.style.display === 'none') return;
     const replayOn = pref(REPLAY_KEY, true);
     el.appendChild(h('div', { class: 'emp-news-head' },
@@ -733,8 +778,20 @@ export class EmpireScreen {
       h('button', { class: 'btn small icon', title: 'Put the dispatches away', onclick: () => { this.newsHidden = es.turn; this.renderNews(); } }, '×')));
     // Your own losses and stands first, then conquests, then attacks beaten off.
     const rank = (e: SeasonEvent) => (e.prev === es.human ? 0 : e.won ? 1 : 2);
+    // War and peace, risings and unrest come first.
+    for (const n of news) {
+      const { text, sub, cls } = this.newsLine(n);
+      el.appendChild(h('div', { class: `emp-news-item ${cls}`, onclick: () => {
+        if (n.prov != null) {
+          const q = es.provinces[n.prov];
+          this.selected = q.id;
+          this.focus(q);
+          this.render();
+        } else this.ledger();
+      } }, h('i', { class: `nk-${n.kind}`, style: { background: n.kind === 'unrest' ? '#c8902a' : hex(es.powers[n.a]?.color ?? 0x888888) } }), h('span', null, text, sub ? h('span', { class: 'muted' }, ` ${sub}`) : null)));
+    }
     const list = [...events].sort((a, b) => rank(a) - rank(b));
-    const MAX = 7;
+    const MAX = Math.max(3, 7 - news.length);
     for (const e of list.slice(0, MAX)) {
       const to = es.provinces[e.to];
       const { text, sub } = this.eventLine(e);
@@ -774,7 +831,8 @@ export class EmpireScreen {
     const es = this.es;
     const onPlane = (id: number) => (es.provinces[id].plane ?? 0) === this.plane;
     const shown = events.filter((e) => onPlane(e.to));
-    if (!shown.length || this.replaying || !this.mapReady) return;
+    const risen = (this.es.news ?? []).some((n) => n.kind === 'revolt' && n.prov != null && onPlane(n.prov));
+    if ((!shown.length && !risen) || this.replaying || this.chron || !this.mapReady) return;
     this.replaying = true;
     let skipped = false;
     let wake: (() => void) | null = null;
@@ -800,7 +858,8 @@ export class EmpireScreen {
     this.mapBox.appendChild(banner);
     // Take in every campaign, if some lie out of view.
     const home = { cx: this.view.x + this.view.w / 2, cy: this.view.y + this.view.h / 2, w: this.view.w };
-    const pts = shown.flatMap((e) => [es.provinces[e.to], ...(onPlane(e.from) ? [es.provinces[e.from]] : [])]);
+    const risings = (es.news ?? []).filter((n) => n.kind === 'revolt' && n.prov != null && onPlane(n.prov));
+    const pts = shown.flatMap((e) => [es.provinces[e.to], ...(onPlane(e.from) ? [es.provinces[e.from]] : [])]).concat(risings.map((n) => es.provinces[n.prov!]));
     const v = this.view;
     const m = v.w * 0.06;
     const inView = pts.every((p) => p.x > v.x + m && p.x < v.x + v.w - m && p.y > v.y + m && p.y < v.y + v.h - m);
@@ -838,6 +897,16 @@ export class EmpireScreen {
       this.renderMap();
       await wait(850);
       for (const a of arrows) a.classList.add('fade');
+    }
+    if (risings.length && !skipped) {
+      banner.replaceChildren(h('b', null, 'Risings'), h('span', { class: 'muted' }, ' · click to skip'));
+      for (const n of risings) {
+        owners[n.prov!] = n.b;
+        fx.appendChild(provinceFlash(es.provinces[n.prov!], n.b >= 0 ? hex(es.powers[n.b].color) : '#d8ceb4', k));
+        fx.appendChild(risingMark(es.provinces[n.prov!], k));
+      }
+      this.renderMap();
+      await wait(1300);
     }
     this.replayOwners = null;
     this.skipReplay = null;
@@ -957,8 +1026,10 @@ export class EmpireScreen {
     this.busy = true;
     this.render();
     audio.bell(45, 0.55);
+    this.closeChronicle();
     const before = es.provinces.map((p) => p.owner);
     es.events = [];
+    es.news = [];
     for (const pw of es.powers) {
       if (!pw.isAI || !pw.alive) continue;
       const threat = aiSeason(es, pw.id, (att, prov) => {
@@ -970,6 +1041,7 @@ export class EmpireScreen {
       if (threat && !es.threat) es.threat = threat;
       await new Promise((r) => setTimeout(r, 0));
     }
+    worldSeason(es);
     es.turn++;
     startSeason(es);
     note(es, `${seasonName(es.turn)} begins.`);
@@ -977,8 +1049,81 @@ export class EmpireScreen {
     if (pref(REPLAY_KEY, true)) await this.replaySeason(es.events, before);
     this.busy = false;
     this.render();
+    await this.answerOffers();
     if (es.threat) await this.defend();
     this.checkEnd();
+  }
+
+  /** Rivals suing for peace: yours to accept or refuse. */
+  private async answerOffers() {
+    const es = this.es;
+    const offers = es.offers ?? [];
+    es.offers = [];
+    for (const o of offers) {
+      if (!atWar(es, es.human, o.from) || !es.powers[o.from].alive) continue;
+      const pw = es.powers[o.from];
+      const terms = o.tribute > 0 ? `${pw.name} offers ${o.tribute} gold to end it.` : o.tribute < 0 ? `${pw.name} asks ${-o.tribute} gold of you to end it.` : 'No tribute changes hands.';
+      const yes = await new Promise<boolean>((done) => {
+        openModal(`${pw.name} sues for peace`, h('div', { style: { lineHeight: '1.5' } },
+          h('div', null, `The war with ${pw.name} has gone on since ${seasonName(relationOf(es, es.human, o.from).since)}. ${terms}`),
+          h('div', { class: 'muted', style: { marginTop: '6px' } }, `Peace brings a truce until ${seasonName(es.turn + 8)}: neither of you may attack the other before then.`)), [
+          { label: 'Make peace', primary: true, onClick: () => done(true) },
+          { label: 'Fight on', onClick: () => done(false) },
+        ], { width: '460px', onClose: () => done(false) });
+      });
+      if (yes) {
+        const r = acceptPeace(es, o);
+        if (!r.ok) this.flash(r.reason);
+      } else note(es, `You refuse ${pw.name}’s offer of peace.`);
+    }
+    if (offers.length) {
+      this.save();
+      this.render();
+    }
+  }
+
+  /** Declare war on a power at peace with you (after a word of warning). */
+  private async declareOn(pid: number) {
+    const es = this.es;
+    if (!canDeclareWar(es, es.human, pid)) return;
+    const pw = es.powers[pid];
+    const ok = await confirmModal(`War with ${pw.name}?`, `Your retinue may then invade ${pw.name}’s provinces, and its armies yours. Peace, when it comes, brings a truce of two years.`, 'Declare war');
+    if (!ok) return;
+    declareWar(es, es.human, pid);
+    audio.bell(40, 0.6);
+    this.save();
+    this.render();
+  }
+
+  /** The Great Powers ledger, with war and peace to hand. */
+  private ledger() {
+    ledgerModal(this.es, {
+      declare: (pid) => void this.declareOn(pid),
+      sue: (pid) => this.sueForPeace(pid),
+      chronicle: () => this.openChronicle(),
+    });
+  }
+
+  /** Sue a rival for peace: it names its terms, or will not hear of it. */
+  private sueForPeace(pid: number) {
+    const es = this.es;
+    const pw = es.powers[pid];
+    const t = peaceTerms(es, pid, es.human);
+    if (!t) {
+      openModal(`${pw.name} will not treat`, h('div', null, `${pw.name} sees nothing to gain by peace yet. Take something from them, or hold out longer.`), [{ label: 'Close', primary: true }], { width: '420px' });
+      return;
+    }
+    const you = es.powers[es.human];
+    const what = t.tribute > 0 ? `${pw.name} will pay ${t.tribute} gold for peace.` : t.tribute < 0 ? `${pw.name} asks ${-t.tribute} gold for peace${you.gold < -t.tribute ? ' (more than you have)' : ''}.` : `${pw.name} will make peace on even terms.`;
+    openModal(`Terms from ${pw.name}`, h('div', { style: { lineHeight: '1.5' } }, what, h('div', { class: 'muted', style: { marginTop: '6px' } }, `A truce follows until ${seasonName(es.turn + 8)}.`)), [
+      { label: 'Make peace', primary: true, onClick: () => {
+        const r = acceptPeace(es, t);
+        if (!r.ok) { this.flash(r.reason); return false; }
+        this.save();
+        this.render();
+      } },
+      { label: 'Fight on' },
+    ], { width: '440px' });
   }
 
   private checkEnd() {
@@ -987,7 +1132,83 @@ export class EmpireScreen {
     const won = es.winner === es.human;
     openModal(won ? 'The Continent Is Yours' : 'Your Empire Has Fallen', h('div', null, won ? 'Every rival empire lies broken. Your hero returns to the Hall of Heroes in glory.' : 'Your provinces are lost. Your hero returns to the Hall of Heroes, wiser.'), [
       { label: 'Main menu', primary: true, onClick: () => { clearEmpire(); this.onExit(); } },
+      { label: 'The chronicle', onClick: () => { setTimeout(() => this.openChronicle(() => this.checkEnd()), 0); } },
     ], { width: '480px', closable: false });
+  }
+
+  // ───────────────────────── the chronicle ─────────────────────────
+
+  private chron: { bar: HTMLElement; toggle: () => void; stop: () => void; onClose?: () => void } | null = null;
+
+  /** Replay the map season by season, from the start of the chronicle to now. */
+  private openChronicle(onClose?: () => void) {
+    const es = this.es;
+    if (this.chron) return;
+    const t0 = es.start?.turn ?? es.turn;
+    const t1 = es.turn;
+    if (t1 <= t0 || this.replaying || !this.mapReady) {
+      if (t1 <= t0) this.flash('The chronicle has only just begun.');
+      onClose?.();
+      return;
+    }
+    const slider = h('input', { type: 'range', min: String(t0), max: String(t1), step: '1', value: String(t0) }) as HTMLInputElement;
+    const label = h('b', { class: 'emp-chron-season' });
+    const tally = h('div', { class: 'emp-chron-tally' });
+    const play = h('button', { class: 'btn small icon', title: 'Play or pause (Space)' }, '▶');
+    let t = t0;
+    let timer: number | null = null;
+    const show = (to: number) => {
+      t = Math.max(t0, Math.min(t1, to));
+      slider.value = String(t);
+      label.textContent = seasonName(t);
+      const owners = ownersAt(es, t);
+      this.replayOwners = owners;
+      this.renderMap();
+      clear(tally);
+      for (const pw of es.powers) {
+        const n = owners.filter((o) => o === pw.id).length;
+        tally.appendChild(h('span', { class: n ? '' : 'gone' }, h('i', { style: { background: hex(pw.color) } }), String(n)));
+      }
+    };
+    const stop = () => {
+      if (timer != null) clearInterval(timer);
+      timer = null;
+      play.textContent = '▶';
+    };
+    const toggle = () => {
+      if (timer != null) return stop();
+      if (t >= t1) show(t0);
+      play.textContent = '❚❚';
+      timer = window.setInterval(() => {
+        if (t >= t1) return stop();
+        show(t + 1);
+      }, 280);
+    };
+    play.onclick = toggle;
+    slider.oninput = () => {
+      stop();
+      show(Number(slider.value));
+    };
+    const bar = h('div', { class: 'emp-chron panel' },
+      h('span', { class: 'emp-chron-title' }, 'Chronicle'), play, slider, label, tally,
+      h('button', { class: 'btn small icon', title: 'Back to the present (Esc)', onclick: () => this.closeChronicle() }, '×'));
+    this.mapBox.appendChild(bar);
+    this.chron = { bar, toggle, stop, onClose };
+    this.newsEl.style.display = 'none';
+    show(t0);
+    toggle();
+  }
+
+  private closeChronicle() {
+    const c = this.chron;
+    if (!c) return;
+    c.stop();
+    c.bar.remove();
+    this.chron = null;
+    this.replayOwners = null;
+    this.renderMap();
+    this.renderNews();
+    c.onClose?.();
   }
 
   /** The hero sheet, borrowed from the main game: a stand-in world holding the hero and the strongroom. */
