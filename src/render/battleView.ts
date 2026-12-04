@@ -18,8 +18,7 @@ import { PropGeo } from './props';
 import { Particles } from './particles';
 import { unitDef } from '../core/data/units';
 import { audio } from '../audio/audio';
-import { groundTextures } from './textures';
-import { SURFACE } from './terrain';
+import { buildSurroundings, patchBattleGround, rockMaterial, type Surroundings } from './battleGround';
 
 const FIG_SCALE = 2.1;
 // Chalk, blood and bruise: muted tactical markings.
@@ -76,6 +75,8 @@ export class BattleView {
   private smokeFx = new Particles(700, false);
   /** One permanent light for blasts, so flashes never change the shader light count. */
   private boomLight = new THREE.PointLight(0xffa040, 0, 7, 2);
+  /** The land around the board. */
+  private around: Surroundings;
 
   constructor(private engine: Engine, private b: Battle, private labels: HTMLElement) {
     const plane = b.plane;
@@ -89,21 +90,14 @@ export class BattleView {
     const bg = [0x45464a, 0x0a0404, 0x040c10][plane];
     this.scene.background = new THREE.Color(bg);
     this.scene.fog = new THREE.Fog([0x4f4e4a, 0x120605, 0x081619][plane], 24, 62);
-    const sun = new THREE.DirectionalLight([0xe6dccb, 0xd86848, 0xc8d2e0][plane], [3.2, 1.8, 2.2][plane]);
+    // The Hollow Earth's red light, a little warmer and less raw than on the map: the board is seen up close.
+    const sun = new THREE.DirectionalLight([0xe6dccb, 0xd8805a, 0xc8d2e0][plane], [3.2, 1.8, 2.2][plane]);
     sun.position.set(-11, 13, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
     sun.shadow.bias = -0.0005;
-    this.scene.add(sun, new THREE.HemisphereLight([0x9aa0a6, 0x8a4434, 0x5a9a94][plane], [0x3a3224, 0x1c1018, 0x2c2044][plane], [1.25, 1.4, 1.15][plane]));
-
-    // ground around the field
-    const groundCol = new THREE.Color(terr.color).multiplyScalar(plane === 1 ? 0.7 : 0.85);
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: groundCol, roughness: 0.95 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.21;
-    ground.receiveShadow = true;
-    if (plane !== 2) this.scene.add(ground);
+    this.scene.add(sun, new THREE.HemisphereLight([0x9aa0a6, 0x8a5444, 0x5a9a94][plane], [0x3a3224, 0x1c1018, 0x2c2044][plane], [1.25, 1.4, 1.15][plane]));
 
     // hex tiles
     const hexGeo = new THREE.CylinderGeometry(0.998, 1.0, 0.4, 6, 1);
@@ -139,12 +133,12 @@ export class BattleView {
     }
     this.tiles.receiveShadow = true;
     // Fog banks lie over the water in soft, low layers.
-    const fogMat = new THREE.MeshBasicMaterial({ color: plane === 1 ? 0x8a9a98 : 0xd0d6d6, transparent: true, opacity: 0.2, depthWrite: false });
+    const fogMat = new THREE.MeshBasicMaterial({ color: plane === 1 ? 0x8a9a98 : 0xd0d6d6, map: softPuff(), transparent: true, opacity: 0.38, depthWrite: false });
     for (let i = 0; i < grid.size; i++) {
       if (b.tiles[i].deco !== 'fog') continue;
       const w = this.tileWorld(i);
       for (let k = 0; k < 3; k++) {
-        const disc = new THREE.Mesh(new THREE.CircleGeometry(0.85 + hash2(i, k, 41) * 0.5, 18), fogMat);
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(1.2 + hash2(i, k, 41) * 0.7, 18), fogMat);
         disc.rotation.x = -Math.PI / 2;
         disc.position.set(w.x + (hash2(i, k, 42) - 0.5) * 0.6, 0.12 + k * 0.22, w.z + (hash2(i, k, 43) - 0.5) * 0.6);
         this.scene.add(disc);
@@ -153,78 +147,18 @@ export class BattleView {
     this.scene.add(this.tiles);
     const hazard = b.tiles.some((t) => t.kind === 'hazard');
     tileMat.emissive = new THREE.Color(hazard ? 0xffffff : 0);
-    // Trampled, muddy ground rather than clean board tiles.
-    const mudCol = [0x2e261c, 0x140e0c, 0x2a2a34][plane];
-    // Photographic ground on the tile tops, weighted by the battlefield's terrain.
-    const gt = groundTextures();
-    const [veg, rock] = SURFACE[b.terrain];
-    const photo = engine.quality === 'low' ? 0 : 1;
-    tileMat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, {
-        tGroundC: { value: gt.ground.color }, tGroundN: { value: gt.ground.normal },
-        tDirtC: { value: gt.dirt.color }, tDirtN: { value: gt.dirt.normal },
-        tRockC: { value: gt.rock.color }, tRockN: { value: gt.rock.normal },
-        mGround: { value: gt.ground.mean }, mDirt: { value: gt.dirt.mean }, mRock: { value: gt.rock.mean },
-      });
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTileP;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTileP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-varying vec3 vTileP;
-uniform sampler2D tGroundC, tGroundN, tDirtC, tDirtN, tRockC, tRockN;
-uniform vec3 mGround, mDirt, mRock;
-vec3 gW;
-vec2 gUv;
-float tH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float tN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(tH(i), tH(i + vec2(1, 0)), f.x), mix(tH(i + vec2(0, 1)), tH(i + vec2(1, 1)), f.x), f.y); }`,
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-{
-  float n1 = tN(vTileP.xz * 1.3), n2 = tN(vTileP.xz * 5.0), n3 = tN(vTileP.xz * 17.0);
-  diffuseColor.rgb *= 0.78 + 0.22 * n2 + 0.12 * n3;
-  float mudM = smoothstep(0.5, 0.8, n1 * 0.7 + n2 * 0.4) * step(vTileP.y, 0.05) * ${plane === 2 ? '0.2' : '0.7'};
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${new THREE.Color(mudCol).toArray().map((x) => x.toFixed(3)).join(', ')}) * (0.8 + 0.4 * n3), mudM);
-  float side = step(vTileP.y, -0.06);
-  diffuseColor.rgb *= 1.0 - 0.35 * side;
-  gW = vec3(0.0);
-  if (${photo.toFixed(1)} > 0.5 && side < 0.5) {
-    gUv = vec2(vTileP.x, -vTileP.z) * 0.21;
-    float rockW = ${rock.toFixed(2)};
-    float groundW = ${veg.toFixed(2)} * (1.0 - rockW) * (1.0 - mudM);
-    gW = vec3(groundW, max(0.0, 1.0 - rockW - groundW), rockW);
-    vec3 ph = texture2D(tGroundC, gUv).rgb / mGround * gW.x + texture2D(tDirtC, gUv * 1.13).rgb / mDirt * gW.y + texture2D(tRockC, gUv * 1.3).rgb / mRock * gW.z;
-    diffuseColor.rgb *= clamp(ph, 0.0, 2.2);
-  }
-}`,
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `#include <normal_fragment_maps>
-if (gW.x + gW.y + gW.z > 0.0) {
-  vec2 nn = (texture2D(tGroundN, gUv).xy * gW.x + texture2D(tDirtN, gUv * 1.13).xy * gW.y + texture2D(tRockN, gUv * 1.3).xy * gW.z) * 2.0 - (gW.x + gW.y + gW.z);
-  vec3 wn = (vec4(normal, 0.0) * viewMatrix).xyz;
-  wn = normalize(wn + vec3(nn.x, 0.0, -nn.y) * 0.8);
-  normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
-}`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          hazard ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(0.0); if (vColor.r > 0.9 && vColor.g < 0.5) totalEmissiveRadiance = vColor.rgb * 1.4;' : '#include <emissivemap_fragment>',
-        );
-    };
-    tileMat.customProgramCacheKey = () => `battle-tile-${plane}-${hazard}-${b.terrain}-${photo}`;
+    // Photographic, trampled ground on the tile tops, weighted by the battlefield's terrain.
+    const photo = engine.quality !== 'low';
+    patchBattleGround(tileMat, { plane, terrain: b.terrain, photo, hazard });
 
     // obstacles
     this.buildObstacles();
     this.buildFeatures();
     this.buildForts();
-    // scenery ring
-    this.buildScenery(plane);
+    // The land around the board, and what grows on it.
+    const detail = engine.quality === 'low' ? 0.35 : engine.quality === 'medium' ? 0.65 : 1;
+    this.around = buildSurroundings(b.tiles, b.tiles.map((_, i) => this.tileWorld(i)), plane, b.terrain, photo, b.layout === 'river' || b.layout === 'pools', detail);
+    this.scene.add(this.around.group);
     this.scene.add(this.markers, this.glowFx.points, this.smokeFx.points, this.boomLight);
 
     this.selRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 6, 32), mat(0xf6dc9c, { emissive: 0xf6dc9c, ei: 1.6 }));
@@ -247,9 +181,22 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
   private buildObstacles() {
     const b = this.b;
-    const pick = (deco: string): (() => THREE.BufferGeometry) | null => {
+    // The woods of the battle's own country.
+    const woods: Partial<Record<string, (() => THREE.BufferGeometry)[]>> = {
+      forest: [PropGeo.pine, PropGeo.pine2, PropGeo.broadleaf, PropGeo.broadleaf2],
+      grass: [PropGeo.broadleaf, PropGeo.broadleaf2, PropGeo.pine],
+      plains: [PropGeo.broadleaf2, PropGeo.deadTree, PropGeo.pine2],
+      swamp: [PropGeo.deadTree, PropGeo.deadTree2, PropGeo.broadleaf2],
+      desert: [PropGeo.deadTree2, PropGeo.deadTree],
+    };
+    const trees = woods[b.terrain] ?? [PropGeo.pine, PropGeo.pine2];
+    const photo = this.engine.quality !== 'low';
+    const rock = rockMaterial([0x7a7368, 0x5a4a44, 0x4e4c5a][b.plane], photo);
+    const spire = rockMaterial(0x3a3a46, photo);
+    const wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const pick = (deco: string, i: number, k: number): (() => THREE.BufferGeometry) | null => {
       switch (deco) {
-        case 'trees': return b.plane === 2 ? PropGeo.coral : PropGeo.pine;
+        case 'trees': return b.plane === 2 ? PropGeo.coral : trees[Math.floor(hash2(i, k, 19) * trees.length)];
         case 'rocks': return PropGeo.boulder;
         case 'crystals': return PropGeo.crystal;
         case 'fungi': return PropGeo.mushroom;
@@ -263,14 +210,17 @@ if (gW.x + gW.y + gW.z > 0.0) {
     for (let i = 0; i < b.tiles.length; i++) {
       const t = b.tiles[i];
       if (t.kind === 'open' || t.kind === 'hazard') continue;
-      const g = pick(t.deco);
-      if (!g) continue;
+      if (!pick(t.deco, i, 0)) continue;
       const n = t.kind === 'block' ? 3 : 2;
       for (let k = 0; k < n; k++) {
-        const color = t.deco === 'crystals' ? 0x80d0ff : t.deco === 'fungi' ? [0xb070ff, 0x60d0ff, 0xff70c0][k % 3] : t.deco === 'trees' && b.plane === 2 ? 0x4affc8 : t.deco === 'spires' ? 0x3a3a46 : 0xffffff;
+        const g = pick(t.deco, i, k)!;
+        const color = t.deco === 'crystals' ? 0x80d0ff : t.deco === 'fungi' ? [0xb070ff, 0x60d0ff, 0xff70c0][k % 3] : t.deco === 'trees' && b.plane === 2 ? 0x4affc8 : 0xffffff;
         const material = glowy.has(t.deco) || (t.deco === 'trees' && b.plane === 2)
           ? mat(color, { emissive: color, ei: 0.6, rough: 0.4 })
-          : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, color: t.deco === 'rocks' ? [0x8a857c, 0x4a3a34, 0x4a4a58][b.plane] : t.deco === 'spires' ? 0x3a3a46 : 0xffffff });
+          : t.deco === 'rocks' || t.deco === 'dunes' ? rock
+          : t.deco === 'spires' ? spire
+          : t.deco === 'trees' ? wood
+          : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
         const mesh = new THREE.Mesh(g(), material);
         const w = this.tileWorld(i);
         const ang = hash2(i, k) * Math.PI * 2;
@@ -280,6 +230,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
         mesh.scale.setScalar(t.deco === 'rocks' && k === 0 ? s * 1.3 : s);
         mesh.rotation.y = hash2(i, k, 7) * 6;
         mesh.castShadow = true;
+        mesh.receiveShadow = true;
         this.scene.add(mesh);
       }
     }
@@ -410,28 +361,6 @@ if (gW.x + gW.y + gW.z > 0.0) {
     });
     this.scene.remove(f.group);
     this.scene.add(buildRubble(this.b.walls?.level ?? 2, at, pos));
-  }
-
-  private buildScenery(plane: PlaneId) {
-    const geo = plane === 0 ? PropGeo.pine() : plane === 1 ? PropGeo.stalagmite() : PropGeo.monolith();
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, color: plane === 2 ? 0x34343e : 0xffffff });
-    const count = 70;
-    const inst = new THREE.InstancedMesh(geo, material, count);
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + hash2(i, 1) * 0.2;
-      const r = 15 + hash2(i, 2) * 10;
-      const s = 2 + hash2(i, 3) * 3;
-      m.compose(new THREE.Vector3(Math.cos(a) * r, -0.2, Math.sin(a) * r * 0.8), new THREE.Quaternion(), new THREE.Vector3(s, s * (plane === 1 ? 2.5 : 1.2), s));
-      inst.setMatrixAt(i, m);
-    }
-    inst.castShadow = false;
-    this.scene.add(inst);
-    if (plane === 2) {
-      const under = new THREE.Mesh(PropGeo.underside().scale(11, 7, 8), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }));
-      under.position.y = -0.25;
-      this.scene.add(under);
-    }
   }
 
   private addUnit(u: BUnit) {
@@ -1057,6 +986,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
   private frame(dt: number) {
     this.time += dt;
+    this.around.update(dt);
     this.frameDt = dt;
     for (const o of this.units.values()) if (o.root.visible) o.anim.update(dt);
     const h = this.engine.renderer.domElement.clientHeight || 800;
@@ -1112,6 +1042,7 @@ if (gW.x + gW.y + gW.z > 0.0) {
 
   dispose() {
     this.unhook();
+    this.around.dispose();
     this.glowFx.dispose();
     this.smokeFx.dispose();
     for (const o of this.units.values()) {
@@ -1127,6 +1058,24 @@ if (gW.x + gW.y + gW.z > 0.0) {
 }
 
 // ───────────────────────── projectiles ─────────────────────────
+
+let puff: THREE.Texture | null = null;
+/** A soft round wisp: white, fading to nothing at the rim, for fog banks lying on the water. */
+function softPuff(): THREE.Texture {
+  if (puff) return puff;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.6)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  puff = new THREE.CanvasTexture(c);
+  puff.colorSpace = THREE.SRGBColorSpace;
+  return puff;
+}
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const projGeo = new Map<string, THREE.BufferGeometry>();

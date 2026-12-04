@@ -218,7 +218,7 @@ export const PropGeo = {
   },
 };
 
-interface PropSpec {
+export interface PropSpec {
   geo: () => THREE.BufferGeometry;
   material: 'std' | 'glow';
   perTile: [number, number];
@@ -230,7 +230,8 @@ interface PropSpec {
   castShadow?: boolean;
 }
 
-const SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
+/** The scenery each terrain grows, per map hex (the battle's surroundings use it too). */
+export const PROP_SPECS: Partial<Record<TerrainId, PropSpec[]>> = {
   forest: [
     { geo: PropGeo.pine, material: 'std', perTile: [2, 3], scale: [0.85, 1.35], tint: [0xffffff, 0xd8d8c8, 0xc8ccb8], castShadow: true },
     { geo: PropGeo.pine2, material: 'std', perTile: [1, 2], scale: [0.8, 1.3], tint: [0xffffff, 0xd0d4c4], castShadow: true },
@@ -297,7 +298,7 @@ export class PropLayer {
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
     for (let t = 0; t < grid.size; t++) {
-      const specs = SPECS[terrain[t]];
+      const specs = PROP_SPECS[terrain[t]];
       if (!specs) continue;
       const c = grid.center(t);
       const occ = occupied.has(t);
