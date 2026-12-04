@@ -230,6 +230,10 @@ button { font: inherit; color: inherit; }
 .racecard { padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); cursor: pointer; text-align: center; font-size: 12px; }
 .racecard img { width: 100%; aspect-ratio: 1; border-radius: 6px; display: block; }
 .racecard.sel { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: rgba(224, 190, 120, 0.08); }
+.world-cards { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.world-card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); cursor: pointer; font-size: 12px; line-height: 1.4; }
+.world-card b { font-family: var(--title); font-size: 15px; color: var(--gold-2); letter-spacing: 0.03em; }
+.world-card.sel { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: rgba(224, 190, 120, 0.08); }
 .threads { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .thread { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; background: rgba(255, 255, 255, 0.04); }
 .thread .pips { display: flex; gap: 3px; margin-left: auto; }
@@ -600,3 +604,14 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .emp-news-item.warn > span { color: #e8c070; }
 .ledger-table th, .ledger-table td { white-space: nowrap; }
 .ledger-scroll { overflow-x: auto; }
+.mode-badge { display: inline-block; padding: 1px 7px; border-radius: 3px; font: 600 10.5px/1.6 Georgia, serif; letter-spacing: 0.6px; text-transform: uppercase; border: 1px solid; white-space: nowrap; }
+.mode-badge.normal { color: #cbbf9e; border-color: rgba(203, 191, 158, 0.4); }
+.mode-badge.tin { color: #d8dde2; border-color: #8a939c; background: linear-gradient(#5d646b, #3d4248); }
+.mode-badge.bronze { color: #f4d4a2; border-color: #b07a3a; background: linear-gradient(#7a4f22, #4f3215); }
+.mode-badge.iron { color: #f0e8e0; border-color: #6a6a6e; background: linear-gradient(#3a3a3e, #1c1c1f); box-shadow: inset 0 0 0 1px rgba(200, 60, 40, 0.45); }
+.mode-seg { flex-wrap: wrap; }
+.mode-seg .btn { padding: 4px 6px; }
+.mode-seg .btn .mode-badge { border: none; background: none; padding: 0; box-shadow: none; }
+.mode-seg .btn.active .mode-badge { color: var(--gold); }
+.hall-row.fallen { opacity: 0.72; filter: grayscale(0.85); }
+.hero-fate { line-height: 1.5; }

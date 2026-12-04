@@ -114,11 +114,15 @@ export function briefingModal(hooks: MenuHooks, c: CampaignDef, ch: ChapterDef, 
       rec && pr.retinue?.length ? h('div', { class: 'paper-box-title' }, `Marching with ${rec.hero.name}`) : null,
       rec && pr.retinue?.length ? h('ul', null, pr.retinue.map((v) => h('li', null, `${unitDef(v.def).name}${veteranRank(v.xp)}`))) : null),
   );
-  openModal(`${c.name} — ${ch.title}`, paper, [
+  // An Ironman fights one war at a time.
+  const away = rec?.field ? `${rec.hero.name} is Ironman, and away in ${rec.field.what}: they cannot take the field here until that is decided (or given up, in the Hall of Heroes).` : null;
+  const body = away ? h('div', { class: 'col', style: { gap: '10px' } }, h('div', { class: 'warn' }, away), paper) : paper;
+  openModal(`${c.name} — ${ch.title}`, body, [
     {
-      label: rec ? `Take the field with ${rec.hero.name}` : 'Take the field',
-      primary: true,
+      label: rec ? (away ? `${rec.hero.name} is away` : `Take the field with ${rec.hero.name}`) : 'Take the field',
+      primary: !away,
       onClick: () => {
+        if (away) return false;
         closeParent();
         hooks.newGame(chapterGame(c.id, ch, rec?.hero ?? null, rec ? pr.retinue ?? [] : []));
       },

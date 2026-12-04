@@ -508,6 +508,23 @@ The Luminary and every Companion are characters (`core/heroes.ts`):
 - **The Hall of Heroes**: designed heroes persist between games (browser
   storage) and come back with their levels, skills and the equipment they
   wore. A fallen Luminary keeps their character when they re-form.
+- **Stakes** (`core/heroModes.ts`), after the Tinman, Bronzeman and Ironman
+  heroes of Warlords Battlecry II and III, chosen once at creation and kept
+  for life. What a hero brings home from a game (`heroComesHome`):
+  - *Normal*: whatever they gained, win or lose.
+  - *Tinman*: a victory's experience +25%; a defeat, and they come home as
+    they set out.
+  - *Bronzeman*: +50%; a defeat, and they come home as they set out, at the
+    start of their level.
+  - *Ironman*: double; a defeat, or a fall in battle, and they are struck
+    from the Hall into the Fallen. The Luminary does not re-form
+    (`Player.heroLost`); the game is autosaved to its own slot each turn and
+    the menu offers no saving or loading; the Hall holds the hero *in the
+    field* (`HeroRecord.field`) until that war is decided or given up.
+  In the Empire the stakes are settled after every battle (`heroAfterBattle`):
+  a lost battle costs an Ironman as it would a Bronzeman, a fall ends the
+  Empire (`EmpireState.heroFell`, winner `NEUTRAL_POWER`), and an Ironman
+  whose Empire falls, or who abandons it, is lost with it.
 
 ## 13. Diplomacy *(v1)*
 
@@ -700,6 +717,16 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   defends where they stand; beaten, they leave an item and return three
   seasons later. Patrons offer commissions: take a province within four
   seasons for gold and a relic.
+
+  *New worlds*: every world won is recorded (`hall.recordConquest`). Once
+  one is, the Empire setup offers a new world beside Hesperia, drawn afresh
+  from a seed (`buildWorld`) and named from the phantom isles of the old
+  charts (`newWorldName`). From the victory the hero may sail on
+  (`nextWorld`): the hero, the most seasoned of the retinue (as many as they
+  can lead), the strongroom and half the treasury (up to 500 gold) carry
+  over; the rivals there start with more gold and aether, a stronger capital
+  garrison and a ruler two levels higher for every world already won
+  (`EmpireState.hardship`).
 
 ## 16. Dispatches *(v1)*
 

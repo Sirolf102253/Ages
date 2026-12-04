@@ -172,6 +172,8 @@ export interface Player {
   vault: string[];
   /** The Luminary's character, kept while they are unbound. */
   luminary?: HeroData;
+  /** An Ironman Luminary has fallen and will not re-form. */
+  heroLost?: boolean;
   /** Last computed per-turn income for UI. */
   income: { gold: number; mana: number; lore: number; upkeepGold: number; upkeepMana: number };
 }

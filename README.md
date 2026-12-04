@@ -98,7 +98,12 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   powers in the top bar) compares lands, income, troops and rulers, who is
   at war with whom, and a chart of the provinces each has held. The
   chronicle (⏳ or C) plays the whole map back season by season, from the
-  first spring to now, with a slider.
+  first spring to now, with a slider. **Win it once and the worlds beyond
+  open**: a new Empire can be played in Hesperia or in a new world drawn
+  afresh (Lemuria, Hyperborea, Thule, Ys…), with its own continent, Hollow
+  Earth and Aether; and from the victory itself your hero can **sail for a
+  new world** with their veterans, their relics and half the treasury, against
+  rivals who are richer, better led and better dug in with every world won.
 - **Scenarios** — maps of your own making: start from a drawn world of any
   size and lie, then paint the ground in all three worlds, found towns and
   hand them over, place armies and monsters, choose who plays each Power,
@@ -135,6 +140,18 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   skill points for a three-tier class skill tree, and titles (Lieutenant to
   Field Marshal, Curate to Bishop Militant). Heroes live in the **Hall of
   Heroes** between games and come back with what they gained.
+- **Stakes** (after the Tinman, Bronzeman and Ironman heroes of *Warlords
+  Battlecry*), chosen once when a hero is made: **Normal** keeps what they
+  gain, win or lose. **Tinman**: +25% experience for a victory, but a defeat
+  and the hero comes home as they set out. **Bronzeman**: +50%, and a defeat
+  also drops them to the start of their level. **Ironman**: double
+  experience, but a defeat or a fall in battle and the hero is gone for
+  ever: struck from the Hall and remembered among **the Fallen**. An Ironman
+  Luminary does not re-form; their games save themselves each turn, with no
+  saving or loading by hand; they fight one war at a time (or give it up, in
+  the Hall). In the Empire the stakes are settled battle by battle: an
+  Ironman who loses a battle is set back as a Bronzeman would be, one who
+  falls ends the Empire, and one whose Empire falls falls with it.
 - **Items**: over seventy relics in eight equipment slots and four rarities,
   each with a picture of its own (an engraved plate framed in the colour of
   its rarity),

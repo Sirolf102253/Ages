@@ -90,8 +90,15 @@ export function unbindAscendant(state: GameState, unitId: number): void {
   removeUnit(state, unitId);
   if (!p) return;
   p.ascendantId = null;
-  p.unbound = UNBOUND_TURNS;
-  pushEvent(state, { to: -1, kind: 'unbound', text: `${p.name}, ${p.title}, has fallen! Their aetheric pattern will re-coalesce in ${UNBOUND_TURNS} seasons.` });
+  if (u.hero?.mode === 'iron') {
+    // An Ironman does not re-form.
+    p.unbound = 0;
+    p.heroLost = true;
+    pushEvent(state, { to: -1, kind: 'unbound', text: `${p.name}, ${p.title}, has fallen, never to rise again.` });
+  } else {
+    p.unbound = UNBOUND_TURNS;
+    pushEvent(state, { to: -1, kind: 'unbound', text: `${p.name}, ${p.title}, has fallen! Their aetheric pattern will re-coalesce in ${UNBOUND_TURNS} seasons.` });
+  }
   checkElimination(state, p.id);
 }
 

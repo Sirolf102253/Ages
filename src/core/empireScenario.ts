@@ -17,7 +17,7 @@ import type { Objective, SetupOp } from './campaign';
 import type { GameState, Unit } from './types';
 import { armyOfUnit } from './state';
 import {
-  NEUTRAL_POWER, RETINUE_MAX, activeHero, checkWinner, heroFalls, heroMaxHp, loseProvince, note, retinueCap, retinueMaxHp, takeProvince,
+  NEUTRAL_POWER, RETINUE_MAX, activeHero, checkWinner, heroAfterBattle, heroFalls, heroMaxHp, loseProvince, note, retinueCap, retinueMaxHp, seasonName, takeProvince,
   type EmpireState, type Province, type RetinueUnit,
 } from './empire';
 
@@ -254,6 +254,7 @@ export function scenarioResult(state: GameState): ScenarioResult {
 export function settleScenario(es: EmpireState, link: ScenarioLink, r: ScenarioResult): void {
   const p = es.provinces[link.prov];
   const hu = heroUnit(es);
+  const before = hu?.hero ? structuredClone(hu.hero) : null;
   if (hu && r.hero) {
     const name = hu.hero!.name;
     hu.hero = structuredClone(r.hero);
@@ -308,6 +309,8 @@ export function settleScenario(es: EmpireState, link: ScenarioLink, r: ScenarioR
     }
     es.threat = null;
   }
+  // The hero's stakes: what a Tinman, Bronzeman or Ironman keeps of the campaign.
+  if (before && es.winner !== NEUTRAL_POWER) heroAfterBattle(es, before, r.won, r.heroDown, `${link.kind === 'invade' ? 'the campaign for' : 'the defence of'} ${p.name}, ${seasonName(es.turn)}`);
 }
 
 /** A scenario given up (or lost track of): a defeat, the retinue falling back as it went in. */

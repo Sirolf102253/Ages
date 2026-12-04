@@ -24,14 +24,16 @@ import { diplomacyModal, proposalsModal } from '../ui/diplomacy';
 import { heroSheet, itemTip } from '../ui/heroes';
 import { itemIcon } from '../ui/itemArt';
 import { dispatchModal } from '../ui/dispatches';
-import { recordProgress } from './hall';
+import { clearField, recordProgress, setField } from './hall';
+import { HERO_MODES, heroMode } from '../core/heroModes';
+import type { HeroData } from '../core/heroes';
 import { completeChapter, saveRetinue } from './campaigns';
 import { retinueOf } from '../core/campaign';
 import { unitDef } from '../core/data/units';
 import { campaignDef } from '../core/data/campaigns';
 import { campaignScreen } from '../ui/campaign';
-import { EmpireScreen, empireSetup, loadEmpire, saveEmpire } from '../ui/empire';
-import { seasonName, type EmpireState } from '../core/empire';
+import { EmpireScreen, abandonEmpire, abandonText, clearEmpire, empireSetup, loadEmpire, saveEmpire, voyageModal } from '../ui/empire';
+import { empireHero, seasonName, type EmpireState } from '../core/empire';
 import { EMPIRE_CAMPAIGN, scenarioResult, scenarioSummary, settleScenario } from '../core/empireScenario';
 import { loadWorld } from '../ui/empireWorld';
 import { EditorSession } from './editor';
@@ -187,6 +189,7 @@ export class App {
           this.withLoading('Back to the field…', () => this.startSession(state));
           return true;
         },
+        restart: (next) => this.showEmpire(next),
       });
       after?.();
     });
@@ -196,10 +199,29 @@ export class App {
   private openEmpire() {
     const saved = loadEmpire();
     const start = (es: EmpireState) => this.showEmpire(es);
+    // A world won and not yet left: the voyage is still open.
+    if (saved && saved.winner === saved.human && empireHero(saved)) {
+      const world = saved.worldName ?? 'The continent';
+      const again = () => this.openEmpire();
+      openModal(`${world} Is Yours`, h('div', { class: 'muted' }, `${world} was won in ${seasonName(saved.turn)}. Beyond the charts lie other worlds, with rivals harder than these.`), [
+        { label: 'Sail for a new world', primary: true, onClick: () => { setTimeout(() => voyageModal(saved, start, again), 0); } },
+        { label: 'A new Empire', onClick: () => { clearEmpire(); setTimeout(() => empireSetup({ start }), 0); } },
+      ], { width: '460px' });
+      return;
+    }
     if (!saved || saved.winner != null) return empireSetup({ start });
     openModal('Empire', h('div', { class: 'muted' }, `Your empire stands at ${seasonName(saved.turn)}.`), [
       { label: 'Continue', primary: true, onClick: () => start(saved) },
-      { label: 'Begin anew', onClick: () => { setTimeout(() => empireSetup({ start }), 0); } },
+      {
+        label: 'Begin anew',
+        onClick: () => {
+          setTimeout(async () => {
+            if (!(await confirmModal('Begin anew?', abandonText(saved), 'Begin anew'))) return;
+            abandonEmpire(saved);
+            empireSetup({ start });
+          }, 0);
+        },
+      },
     ], { width: '420px' });
   }
 
@@ -282,7 +304,7 @@ export class App {
   }
 
   /** The end of a scenario with objectives of its own. */
-  private scenarioOver(state: GameState, human: number) {
+  private scenarioOver(state: GameState, human: number, fate: HTMLElement | null = null) {
     const won = state.winner === human;
     const cs = state.campaign!;
     const late = cs.deadline != null && state.turn > cs.deadline && !won;
@@ -290,6 +312,7 @@ export class App {
       h('div', { class: 'title', style: { fontSize: '26px', color: won ? 'var(--good)' : 'var(--bad)' } }, `${state.scenario?.title ?? cs.title ?? 'The scenario'}: ${won ? 'won' : 'lost'}`),
       h('div', null, won ? 'Every objective is met.' : late ? 'Time has run out.' : 'Your cause is lost.'),
       h('ul', { style: { margin: '0', paddingLeft: '18px' } }, cs.objectives.map((o, i) => h('li', { class: cs.done[i] ? 'good' : 'muted' }, `${cs.done[i] ? '✓' : '✗'} ${o.text}`))),
+      fate,
       h('div', { class: 'muted' }, gameDate(state, state.turn)),
     );
     openModal(won ? 'Victory' : 'Defeat', body, [
@@ -388,6 +411,15 @@ export class App {
       },
     };
     c.start();
+    const iron = this.ironSlot(state, c.human);
+    if (iron && state.winner == null) {
+      const hero = this.humanHero(state, c.human)!;
+      setField(hero.recordId!, iron, this.whereOf(state).replace(/, [^,]*$/, ''));
+      saveGame(c.state, iron);
+      c.onTurn = () => {
+        if (c.state.winner == null) saveGame(c.state, iron);
+      };
+    }
     if (isEmpireBattle(state)) {
       c.onTurn = () => {
         if (state.winner == null) saveGame(c.state, EMPIRE_SLOT);
@@ -482,11 +514,57 @@ export class App {
   }
 
   private settled: GameState | null = null;
+  /** Games whose hero has already come home to the Hall. */
+  private recorded = new WeakSet<GameState>();
+
+  /** The human Luminary's hero, on the field or fallen. */
+  private humanHero(state: GameState, pid: number): HeroData | undefined {
+    const p = state.players[pid];
+    if (!p) return undefined;
+    const u = p.ascendantId != null ? state.units[p.ascendantId] : undefined;
+    return u?.hero ?? p.luminary;
+  }
+
+  /** An Ironman's game: saved for them each turn, in a slot of its own. */
+  private ironSlot(state: GameState, pid: number): string | null {
+    if (isEmpireBattle(state)) return null;
+    const hero = this.humanHero(state, pid);
+    return hero?.mode === 'iron' && hero.recordId ? `iron-${hero.recordId}` : null;
+  }
+
+  /** Where a game was decided, for the roll of the Fallen. */
+  private whereOf(state: GameState): string {
+    const cs = state.campaign;
+    const ch = cs ? campaignDef(cs.campaign)?.chapters.find((x) => x.id === cs.chapter) : undefined;
+    const what = state.scenario?.title || ch?.title || 'a war of the three worlds';
+    return `${what}, ${gameDate(state, state.turn)}`;
+  }
+
+  /** The hero comes home (once a game): their mode settled. Returns a line on their fate. */
+  private heroFate(state: GameState, human: number): HTMLElement | null {
+    if (this.recorded.has(state) || isEmpireBattle(state)) return null;
+    this.recorded.add(state);
+    const hero = this.humanHero(state, human);
+    const slot = this.ironSlot(state, human);
+    if (slot) deleteSave(slot);
+    if (hero?.recordId) clearField(hero.recordId);
+    const fallen = recordProgress(state, human, true, this.whereOf(state));
+    if (!hero?.recordId) return null;
+    const mode = heroMode(hero);
+    const won = state.winner === human;
+    const name = hero.name;
+    if (fallen) return h('div', { class: 'hero-fate bad' }, `${name} is lost: struck from the Hall of Heroes, and remembered among the Fallen.`);
+    if (mode === 'normal') return null;
+    const m = HERO_MODES[mode];
+    if (won) return h('div', { class: 'hero-fate good' }, `${m.name}: ${name} comes home with ${Math.round(m.bonus * 100)}% more experience for the victory.`);
+    return h('div', { class: 'hero-fate warn' }, mode === 'tin' ? `Tinman: ${name} comes home as they set out; what they gained is lost.` : `${m.name}: ${name} comes home as they set out, and back at the start of their level.`);
+  }
 
   private gameMenu() {
     const c = this.session?.controller;
     if (!c) return;
     const empire = isEmpireBattle(c.state);
+    const ironman = !!this.ironSlot(c.state, c.human) || this.humanHero(c.state, c.human)?.mode === 'iron';
     const withdraw = () => {
       if (c.state.winner == null) {
         c.state.winner = 1;
@@ -504,28 +582,30 @@ export class App {
         } else if (c.state.winner != null) this.gameOver(c.state, c.human);
         else void confirmModal('Withdraw from the field?', 'The campaign is lost. Your hero falls back with the soldiers still at their side.', 'Withdraw').then((ok) => ok && withdraw());
       } }, c.state.winner != null ? 'Back to the Empire' : 'Withdraw from the field') : null,
-      h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, 'quick'); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Quick save'),
-      h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, `s${Date.now()}`); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Save as new slot'),
-      h('button', { class: 'btn', onclick: () => exportSave(c.state) }, 'Export save file'),
-      h('button', { class: 'btn', onclick: () => { m.close(); loadModal((s) => this.startSession(s)); } }, 'Load game'),
+      ...(ironman ? [h('div', { class: 'muted', style: { fontSize: '12px', lineHeight: '1.45' } }, `Ironman: the game is saved for you each turn, and may not be saved or loaded by hand. Exit, and continue it later from ${empire ? 'the Empire' : 'Load game'}.`)] : [
+        h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, 'quick'); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Quick save'),
+        h('button', { class: 'btn', onclick: () => { recordProgress(c.state, c.human); const err = saveGame(c.state, `s${Date.now()}`); c.prompter.banner(err ?? 'Game saved'); m.close(); } }, 'Save as new slot'),
+        h('button', { class: 'btn', onclick: () => exportSave(c.state) }, 'Export save file'),
+        h('button', { class: 'btn', onclick: () => { m.close(); loadModal((s) => this.startSession(s)); } }, 'Load game'),
+      ]),
       h('button', { class: 'btn', onclick: () => { m.close(); settingsModal(this.hooks); } }, 'Settings'),
       h('button', { class: 'btn danger', onclick: () => { m.close(); this.showMenu(); } }, 'Exit to main menu'),
     ), [{ label: 'Resume', primary: true }], { width: '380px' });
   }
 
   private gameOver(state: GameState, human: number) {
-    // The Luminary returns to the Hall of Heroes with what they gained.
-    if (this.settled !== state) recordProgress(state, human, true);
     if (isEmpireBattle(state)) {
       this.empireBattleOver(state);
       return;
     }
+    // The Luminary returns to the Hall of Heroes with what they gained (or not, as their mode has it).
+    const fate = this.heroFate(state, human);
     if (state.campaign?.campaign === 'scenario') {
-      this.scenarioOver(state, human);
+      this.scenarioOver(state, human, fate);
       return;
     }
     if (state.campaign) {
-      this.chapterOver(state, human);
+      this.chapterOver(state, human, fate);
       return;
     }
     const won = state.winner === human;
@@ -542,6 +622,7 @@ export class App {
     const body = h('div', { class: 'col', style: { gap: '10px' } },
       h('div', { class: 'title', style: { fontSize: '28px', color: won ? 'var(--good)' : 'var(--bad)' } }, title),
       h('div', null, text),
+      fate,
       h('div', { class: 'muted' }, gameDate(state, state.turn)),
     );
     openModal(won ? 'Victory' : 'Defeat', body, [
@@ -551,7 +632,7 @@ export class App {
   }
 
   /** The end of a campaign chapter: its debrief, and on to the next. */
-  private chapterOver(state: GameState, human: number) {
+  private chapterOver(state: GameState, human: number, fate: HTMLElement | null = null) {
     const cs = state.campaign!;
     const camp = campaignDef(cs.campaign);
     const ch = camp?.chapters.find((x) => x.id === cs.chapter);
@@ -567,7 +648,7 @@ export class App {
       h('div', { style: { lineHeight: '1.55' } }, won ? ch?.victory ?? '' : ch?.defeat ?? ''),
       won && next ? h('div', { class: 'muted' }, `Next: ${next.title} (${next.date}).`) : null,
       won && !next ? h('div', { class: 'muted' }, 'The campaign is complete.') : null,
-      h('div', { class: 'muted' }, 'Your hero returns to the Hall of Heroes with everything they gained.'),
+      fate ?? h('div', { class: 'muted' }, 'Your hero returns to the Hall of Heroes with everything they gained.'),
       won && next && veterans.length ? h('div', null, `Marching with your hero into the next chapter: ${veterans.map((v) => unitDef(v.def).name).join(', ')}.`) : null,
       won && next && !veterans.length ? h('div', { class: 'muted' }, 'No veterans march with your hero: keep soldiers in the Luminary’s army to bring them into the next chapter.') : null,
     );

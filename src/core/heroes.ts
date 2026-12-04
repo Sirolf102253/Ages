@@ -14,6 +14,7 @@ import type { Ability, RangedDef } from './data/units';
 import { pick, rand, type RngState } from './rng';
 import { pushEvent, unitMaxHp } from './state';
 import type { GameState, Unit } from './types';
+import type { HeroMode } from './heroModes';
 
 export interface HeroData {
   name: string;
@@ -31,6 +32,8 @@ export interface HeroData {
   origin?: OriginId;
   /** The Hall of Heroes record this hero came from, if any. */
   recordId?: string;
+  /** Tinman, Bronzeman or Ironman (`core/heroModes.ts`); normal if absent. */
+  mode?: HeroMode;
 }
 
 /** Everything a hero's attributes, skills, items and sets add up to. */

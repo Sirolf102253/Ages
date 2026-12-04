@@ -18,6 +18,7 @@ import { provinceLore, type LoreInput } from './data/provinceLore';
 import type { HeroData } from './heroes';
 import { aiDevelopHero, autoEquip, gainHeroXp, heroStats, rollArtifact, rollItem } from './heroes';
 import { rivalHero } from './heroGen';
+import { HERO_MODES, heroComesHome, heroMode } from './heroModes';
 import type { Unit } from './types';
 import { factionHas, unitCostFor } from './data/factions';
 import type { ScenarioLink } from './empireScenario';
@@ -189,6 +190,12 @@ export interface EmpireState {
   /** The chronicle: who held what when it began, and every change of hands since. */
   start?: { turn: number; owners: number[] };
   changes?: [turn: number, prov: number, owner: number, prev: number][];
+  /** An Ironman hero has fallen, and the Empire with them. */
+  heroFell?: { name: string; turn: number; where: string } | null;
+  /** The worlds this hero's empire conquered before this one, in order. */
+  conquered?: string[];
+  /** How hard the rivals of this world are (0 for the first; more for each world after). */
+  hardship?: number;
 }
 
 export interface Relation {
@@ -252,6 +259,58 @@ export function makePeace(state: EmpireState, a: number, b: number): void {
   note(state, `${state.powers[a].name} and ${b === state.human ? 'you' : state.powers[b].name} make peace, with a truce until ${seasonName(state.turn + TRUCE)}.`);
 }
 
+/** The lands beyond the known world, for the cartouche of a new one (the phantom isles of the old charts). */
+export const NEW_WORLDS = [
+  'Lemuria', 'Hyperborea', 'Thule', 'Mu', 'Avalonia', 'Antillia', 'Ys', 'Lyonesse', 'Hy-Brasil', 'Vinland', 'Zealandia', 'Terra Australis',
+  'Frisland', 'Estotiland', 'Sannikov Land', 'Crocker Land', 'Mayda', 'Cockaigne', 'Buss Land', 'Saxemberg', 'Atlantis', 'Bermeja',
+];
+
+/** A name for the world drawn from `seed`, other than any of `taken`. */
+export function newWorldName(seed: number, taken: string[] = []): string {
+  const free = NEW_WORLDS.filter((n) => !taken.includes(n));
+  const list = free.length ? free : NEW_WORLDS;
+  return list[Math.abs(Math.floor(seed)) % list.length];
+}
+
+export interface VoyageOptions {
+  seed: number;
+  name: string;
+  rivals: { race: RaceId; name: string; color: number }[];
+  world?: EmpireWorld;
+}
+
+/**
+ * Sail on from a conquered world to a new one: the hero, the veterans of the
+ * retinue, the relics of the strongroom and part of the treasury go with
+ * them; the new world's rivals are a step harder than the last.
+ */
+export function nextWorld(prev: EmpireState, o: VoyageOptions): EmpireState {
+  const me = prev.powers[prev.human];
+  const hu = prev.retinue.find((u) => u.hero)!;
+  const hero = structuredClone(hu.hero!);
+  const es = createEmpire({
+    seed: o.seed, world: o.world ?? buildWorld(o.seed, o.name), gameSeed: o.seed, race: me.race, name: hero.name, color: me.color, hero,
+    rivals: o.rivals, hardship: (prev.hardship ?? 0) + 1,
+  });
+  es.conquered = [...(prev.conquered ?? []), prev.worldName ?? 'the Continent'];
+  // The veterans who march with the hero (the rest stay behind, to hold what was won).
+  const vets = prev.retinue.filter((u) => !u.hero).sort((a, b) => b.xp - a.xp).slice(0, Math.max(0, retinueCap(es) - 1));
+  const hero2 = es.retinue.find((u) => u.hero)!;
+  es.retinue = [hero2, ...vets.map((v) => {
+    const u: RetinueUnit = { id: es.nextId++, def: v.def, hp: 0, xp: v.xp };
+    u.hp = retinueMaxHp(u);
+    return u;
+  })];
+  if (es.retinue.length === 1) for (const t of [1, 1, 1]) {
+    const def = tierUnit(me.race, t);
+    es.retinue.push({ id: es.nextId++, def, hp: unitDef(def).hp, xp: 0 });
+  }
+  es.vault = [...prev.vault];
+  es.powers[es.human].gold += Math.min(500, Math.floor(me.gold / 2));
+  note(es, `${hero.name} makes landfall in ${es.worldName ?? o.name}, with ${es.conquered.join(', ')} behind them.`);
+  return es;
+}
+
 /** Bring an empire saved before diplomacy and the chronicle up to date: everyone at war, as it was; the chronicle starts now. */
 export function migrateEmpire(state: EmpireState): void {
   if (!state.relations) {
@@ -280,6 +339,41 @@ export function acceptPeace(state: EmpireState, offer: PeaceOffer): Result {
     state.threat = null;
   }
   return { ok: true };
+}
+
+/** The Empire's hero, in the retinue. */
+export function empireHero(state: EmpireState): RetinueUnit | undefined {
+  return state.retinue.find((u) => u.hero);
+}
+
+/**
+ * After one of your battles, the hero's stakes (Tinman, Bronzeman, Ironman)
+ * decide what they keep. `before`: the hero as they marched out. A battle won
+ * pays the mode's extra experience; a battle lost costs a Tinman what they
+ * gained, a Bronzeman (or Ironman) that and their progress in the level. An
+ * Ironman who falls is lost, and the Empire with them.
+ */
+export function heroAfterBattle(state: EmpireState, before: HeroData, won: boolean, fell: boolean, where: string): void {
+  const hu = empireHero(state);
+  if (!hu?.hero) return;
+  const mode = heroMode(before);
+  const home = heroComesHome(before, hu.hero, won, fell, false);
+  if (!home) return heroLost(state, where);
+  if (mode !== 'normal') {
+    const gained = home.xp - hu.hero.xp;
+    if (won && gained > 0) note(state, `${HERO_MODES[mode].name}: ${home.name} gains ${gained} more experience for the victory.`);
+    else if (!won) note(state, `${HERO_MODES[mode].name}: ${home.name} comes home as they set out${mode === 'tin' ? '' : ', back at the start of their level'}.`);
+  }
+  hu.hero = home;
+  hu.hp = Math.max(1, Math.min(hu.hp, retinueMaxHp(hu)));
+}
+
+/** An Ironman hero has fallen for good: the Empire falls with them. */
+export function heroLost(state: EmpireState, where: string): void {
+  const name = empireHero(state)?.hero?.name ?? 'Your hero';
+  state.heroFell = { name, turn: state.turn, where };
+  state.winner = NEUTRAL_POWER;
+  note(state, `${name} has fallen (${where}), never to rise again. With them falls the Empire.`);
 }
 
 /** A province changes hands: noted in the chronicle, and fresh to unrest. */
@@ -586,6 +680,8 @@ export interface EmpireOptions {
   world?: EmpireWorld;
   /** Seed for this game's dice, garrisons and heroes (defaults to `seed`). */
   gameSeed?: number;
+  /** A world after the first: richer rivals, seasoned rulers, stronger capitals (one step per world). */
+  hardship?: number;
 }
 
 /** How rich a country is: small, crowded provinces where it is high, great empty ones where it is low. */
@@ -939,7 +1035,8 @@ export function createEmpire(o: EmpireOptions): EmpireState {
 
   // Powers: capitals in their homelands.
   const powers: EmpirePower[] = [{ id: 0, name: o.name, race: o.race, color: o.color, isAI: false, gold: 150, aether: 20, alive: true, capital: -1 }];
-  o.rivals.forEach((r, i) => powers.push({ id: i + 1, name: r.name, race: r.race, color: r.color, isAI: true, gold: 150, aether: 20, alive: true, capital: -1 }));
+  const hard = Math.max(0, o.hardship ?? 0);
+  o.rivals.forEach((r, i) => powers.push({ id: i + 1, name: r.name, race: r.race, color: r.color, isAI: true, gold: 150 + 150 * hard, aether: 20 + 20 * hard, alive: true, capital: -1 }));
   settleEmpireColors(powers);
   const dist = (a: Province, b: Province) => Math.hypot(a.x - b.x, a.y - b.y);
   const caps: Province[] = [];
@@ -987,13 +1084,15 @@ export function createEmpire(o: EmpireOptions): EmpireState {
         if (p.level >= 3 && rand(rng) < 0.5) p.buildings.push('fort');
       } else {
         const pw = powers[p.owner];
-        p.garrison = [tierUnit(pw.race, 1), tierUnit(pw.race, 1), ...(p.capital ? [tierUnit(pw.race, 2)] : [])].map((def) => ({ def, hp: unitDef(def).hp }));
+        // In the worlds after the first, rival capitals are held more strongly.
+        const extra = p.capital && pw.isAI ? Math.min(2, hard) : 0;
+        p.garrison = [tierUnit(pw.race, 1), tierUnit(pw.race, 1), ...(p.capital ? [tierUnit(pw.race, 2)] : []), ...Array.from({ length: extra }, () => tierUnit(pw.race, 2))].map((def) => ({ def, hp: unitDef(def).hp }));
       }
     }
   }
   // Rival rulers take the field in person.
   for (const pw of powers) if (pw.isAI) {
-    const data = rivalHero(rng, pw.race, pw.name, 1);
+    const data = rivalHero(rng, pw.race, pw.name, 1 + 2 * hard);
     pw.hero = { data, hp: 0, at: pw.capital, back: 0 };
     pw.hero.hp = heroMaxHp(data);
   }
@@ -1006,6 +1105,7 @@ export function createEmpire(o: EmpireOptions): EmpireState {
     state.retinue.push({ id: state.nextId++, def, hp: unitDef(def).hp, xp: 0 });
   }
   for (const p of provinces) if (p.buildings.includes('market')) restock(state, p.id);
+  if (hard) state.hardship = hard;
   note(state, `Spring 1899. ${o.name} takes command at ${caps[0].name}.`);
   state.relations = {};
   state.start = { turn: state.turn, owners: provinces.map((p) => p.owner) };
@@ -1248,8 +1348,10 @@ export function march(state: EmpireState, to: number): Result {
 }
 
 /** After a fight for `prov`: write back the retinue and garrison, and take the province if won. */
-export function settleInvasion(state: EmpireState, prov: number, won: boolean, retinueHp: Map<number, number>, retinueXp: Map<number, number>, garrisonHp: number[]): void {
+export function settleInvasion(state: EmpireState, prov: number, won: boolean, retinueHp: Map<number, number>, retinueXp: Map<number, number>, garrisonHp: number[], before?: HeroData): void {
   const p = state.provinces[prov];
+  const hid = empireHero(state)?.id;
+  const fell = hid != null && (retinueHp.get(hid) ?? 1) <= 0;
   state.retinue = state.retinue.filter((u) => {
     const hp = retinueHp.get(u.id) ?? u.hp;
     u.xp += retinueXp.get(u.id) ?? 0;
@@ -1264,6 +1366,7 @@ export function settleInvasion(state: EmpireState, prov: number, won: boolean, r
   state.acted = true;
   if (won) takeProvince(state, prov);
   else note(state, `The attack on ${p.name} is thrown back.`);
+  if (before) heroAfterBattle(state, before, won, fell, `the attack on ${p.name}, ${seasonName(state.turn)}`);
   checkWinner(state);
 }
 
@@ -1329,7 +1432,7 @@ export function checkWinner(state: EmpireState): void {
     note(state, 'Your empire has fallen.');
   } else if (alive.length === 1) {
     state.winner = state.human;
-    note(state, 'Every rival empire has fallen. The continent is yours.');
+    note(state, `Every rival empire has fallen. ${state.worldName ?? 'The continent'} is yours.`);
   }
 }
 
@@ -1679,10 +1782,13 @@ export function startSeason(state: EmpireState): void {
 }
 
 /** After defending the hero's province against `threat`: write back, and lose the province if beaten. */
-export function settleDefense(state: EmpireState, won: boolean, retinueHp: Map<number, number>, retinueXp: Map<number, number>, garrisonHp: number[], attackersHp: number[]): void {
+export function settleDefense(state: EmpireState, won: boolean, retinueHp: Map<number, number>, retinueXp: Map<number, number>, garrisonHp: number[], attackersHp: number[], before?: HeroData): void {
   const t = state.threat;
   if (!t) return;
   const p = state.provinces[state.at];
+  const hid = empireHero(state)?.id;
+  const fell = hid != null && (retinueHp.get(hid) ?? 1) <= 0;
+  const where = `the defence of ${p.name}, ${seasonName(state.turn)}`;
   state.retinue = state.retinue.filter((u) => {
     const hp = retinueHp.get(u.id) ?? u.hp;
     u.xp += retinueXp.get(u.id) ?? 0;
@@ -1701,6 +1807,7 @@ export function settleDefense(state: EmpireState, won: boolean, retinueHp: Map<n
     if (rh && !rh.back) rh.at = t.from;
   } else loseProvince(state, t.power, t.units.map((u, i) => ({ ...u, hp: attackersHp[i] ?? u.hp })).filter((u) => u.hp > 0));
   state.threat = null;
+  if (before && state.winner == null) heroAfterBattle(state, before, won, fell, where);
 }
 
 /** The province your hero holds falls to `power`, whose `units` garrison it; the hero escapes to the nearest of your own. */

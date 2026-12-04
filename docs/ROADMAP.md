@@ -136,6 +136,13 @@ Milestones are vertical: each ends with something playable.
 - [x] Unrest: ungarrisoned conquests, far provinces and overgrown empires grow restless and rise, back to the nation they were taken from or free; marked on your provinces and played back with the season
 - [x] The chronicle (C): the map season by season from the first spring, played back with a slider
 
+## M17 — Stakes and new worlds ✅
+- [x] Hero stakes after Warlords Battlecry, chosen once at creation: Normal; Tinman (+25% experience for a victory, a defeat and they come home as they set out); Bronzeman (+50%, a defeat also drops them to the start of their level); Ironman (double experience, a defeat or a fall and they are struck from the Hall)
+- [x] Ironman: the Luminary does not re-form; the game saves itself each turn, with no saving or loading by hand; one war at a time, or give it up in the Hall; the Fallen remembered in the Hall
+- [x] In the Empire the stakes are settled battle by battle: an Ironman who loses a battle is set back as a Bronzeman, one who falls (or whose Empire falls) is lost with it
+- [x] Worlds conquered are remembered; once one is won, a new Empire can be played in a new world drawn afresh
+- [x] Sail for a new world from the victory: the hero, veterans, relics and half the treasury, against rivals richer, better led and better dug in with every world won
+
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater

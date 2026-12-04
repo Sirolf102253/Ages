@@ -25,14 +25,16 @@ import { audio } from '../audio/audio';
 import { clear, h, hex, icon, tip } from './dom';
 import { I } from './icons';
 import { openModal, confirmModal } from './modals';
-import { hallModal, heroCreator, heroPortrait as heroPortraitBase, heroSummary, itemTip, portraitUrl } from './heroes';
+import { hallModal, heroCreator, heroPortrait as heroPortraitBase, heroSummary, itemTip, modeBadge, portraitUrl } from './heroes';
 import { itemIcon, itemIconHtml } from './itemArt';
 import { RACES, RACE_IDS, type RaceId } from '../core/data/races';
 import { PLAYER_COLORS } from '../core/mapgen';
 import { GREEN, HOUSE_COLORS } from '../core/colors';
 import { defaultHero } from '../core/heroGen';
 import type { HeroData } from '../core/heroes';
-import { createEmpire, settleEmpireColors } from '../core/empire';
+import { buildWorld, createEmpire, empireHero, newWorldName, nextWorld, settleEmpireColors } from '../core/empire';
+import { empireHeroHome, listConquests, recordConquest, setField } from '../game/hall';
+import { HERO_MODES, heroMode } from '../core/heroModes';
 import { traitList } from './menu';
 import { atlasBaked, atlasBase, atlasPainted, atlasPolitics, commissionSeal, riftMark, rulerPin, sheetOf, siteMark, townMark } from './atlas';
 import { loadWorld, primeWorld, sheetUrl, type WorldBundle } from './empireWorld';
@@ -91,6 +93,13 @@ export function loadEmpire(): EmpireState | null {
   }
 }
 
+/** Give an Empire up. An Ironman who abandons their war is lost with it. */
+export function abandonEmpire(es: EmpireState | null): void {
+  const hero = es && es.winner == null ? empireHero(es)?.hero : undefined;
+  if (es && hero && heroMode(hero) === 'iron') empireHeroHome(hero, es.powers[es.human].race, { won: false, lost: `a war given up: the Empire in ${es.worldName ?? 'the Continent'}, ${seasonName(es.turn)}` });
+  clearEmpire();
+}
+
 export function clearEmpire(): void {
   try {
     localStorage.removeItem(SAVE_KEY);
@@ -107,6 +116,8 @@ export interface EmpireHooks {
   scenario?: (opts: NewGameOptions, link: ScenarioLink) => void;
   /** Return to a scenario under way (false if it cannot be found). */
   resume?: () => boolean;
+  /** Start afresh with another Empire (a voyage to a new world). */
+  restart?: (es: EmpireState) => void;
 }
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -174,6 +185,8 @@ export class EmpireScreen {
       this.renderMap();
       survey.remove();
       this.focus(es.provinces[es.at], 1.9);
+      // An Empire decided in the field (a last campaign won, or an Ironman fallen).
+      if (es.winner != null) this.checkEnd();
     }, 20));
     this.mapBox.append(this.planeTabs, this.newsEl);
     this.mapBox.addEventListener('pointerdown', () => this.skipReplay?.(), true);
@@ -724,7 +737,7 @@ export class EmpireScreen {
     }
     const hereP = es.provinces[es.at];
     this.bottom.append(
-      h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'title' }, `The Retinue · ${hereP.name}`), h('span', { class: 'muted', title: 'How many your hero can lead: grows with level, Charisma and Leadership' }, `${es.retinue.length}/${retinueCap(es)}`)),
+      h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, h('span', { class: 'title' }, `The Retinue · ${hereP.name}`), modeBadge(empireHero(es)?.hero?.mode)), h('span', { class: 'muted', title: 'How many your hero can lead: grows with level, Charisma and Leadership' }, `${es.retinue.length}/${retinueCap(es)}`)),
       row,
     );
     const end = h('button', { class: `turn-btn ${this.busy ? 'waiting' : ''}`, onclick: () => void this.endSeason() }, h('span', { class: 't1' }, this.busy ? 'Waiting' : 'End Season'), h('span', { class: 't2' }, seasonName(es.turn)));
@@ -926,6 +939,15 @@ export class EmpireScreen {
 
   private save() {
     saveEmpire(this.es);
+    // The hero, as they stand, back to the Hall of Heroes.
+    const hero = empireHero(this.es)?.hero;
+    if (hero && this.es.winner == null) empireHeroHome(hero, this.es.powers[this.es.human].race);
+  }
+
+  /** The hero as they march out to a fight (their stakes are settled against it after). */
+  private heroBefore(): HeroData | undefined {
+    const hero = empireHero(this.es)?.hero;
+    return hero ? structuredClone(hero) : undefined;
   }
 
   // ───────────────────────── actions ─────────────────────────
@@ -968,6 +990,7 @@ export class EmpireScreen {
     if (!how) return;
     if (how === 'scenario') return this.launch(provId, 'invade');
     this.busy = true;
+    const before = this.heroBefore();
     const st = stageBattle(es, p, es.human, this.retinueFighters(), p.owner, defs);
     let outcome;
     if (how === 'fight' && defs.length) {
@@ -977,7 +1000,7 @@ export class EmpireScreen {
     } else outcome = defs.length ? autoResolve(st.state, st.e) : { attackerWon: true, hp: {}, xp: {}, rounds: 0, mana: {} };
     const r = battleResults(st, outcome.hp, outcome.xp);
     es.powers[es.human].aether = Math.max(0, es.powers[es.human].aether - (outcome.mana?.[es.human] ?? 0));
-    settleInvasion(es, provId, outcome.attackerWon, new Map(es.retinue.map((u, i) => [u.id, r.attHp[i]])), new Map(es.retinue.map((u, i) => [u.id, r.attXp[i]])), r.defHp);
+    settleInvasion(es, provId, outcome.attackerWon, new Map(es.retinue.map((u, i) => [u.id, r.attHp[i]])), new Map(es.retinue.map((u, i) => [u.id, r.attXp[i]])), r.defHp, before);
     audio.stinger(outcome.attackerWon);
     this.busy = false;
     this.selected = es.at;
@@ -1000,6 +1023,7 @@ export class EmpireScreen {
     const room = Math.max(0, RETINUE_CAP - es.retinue.length);
     const gar = p.garrison.slice(0, room);
     const att = [...t.units.map((u) => ({ def: u.def, hp: u.hp })), ...(rh ? [{ def: 'ascendant', hp: rh.hp, hero: rh.data }] : [])];
+    const before = this.heroBefore();
     const st = stageBattle(es, p, t.power, att, es.human, [...this.retinueFighters(), ...gar.map((g) => ({ def: g.def, hp: g.hp }))]);
     let outcome;
     if (how === 'fight') {
@@ -1010,7 +1034,7 @@ export class EmpireScreen {
     const r = battleResults(st, outcome.hp, outcome.xp);
     const retHp = new Map(es.retinue.map((u, i) => [u.id, r.defHp[i]]));
     const garHp = p.garrison.map((g, i) => (i < gar.length ? r.defHp[es.retinue.length + i] : g.hp));
-    settleDefense(es, !outcome.attackerWon, retHp, new Map(), garHp, r.attHp);
+    settleDefense(es, !outcome.attackerWon, retHp, new Map(), garHp, r.attHp, before);
     audio.stinger(!outcome.attackerWon);
     this.selected = es.at;
     this.save();
@@ -1126,14 +1150,39 @@ export class EmpireScreen {
     ], { width: '440px' });
   }
 
+  private ended = false;
+
   private checkEnd() {
     const es = this.es;
     if (es.winner == null) return;
     const won = es.winner === es.human;
-    openModal(won ? 'The Continent Is Yours' : 'Your Empire Has Fallen', h('div', null, won ? 'Every rival empire lies broken. Your hero returns to the Hall of Heroes in glory.' : 'Your provinces are lost. Your hero returns to the Hall of Heroes, wiser.'), [
-      { label: 'Main menu', primary: true, onClick: () => { clearEmpire(); this.onExit(); } },
+    const hero = empireHero(es)?.hero;
+    const iron = heroMode(hero) === 'iron';
+    const lost = !won && iron;
+    // Once: the hero comes home to the Hall (or, an Ironman whose Empire fell, among the Fallen).
+    if (!this.ended && hero) {
+      this.ended = true;
+      empireHeroHome(hero, es.powers[es.human].race, { won, lost: lost ? es.heroFell?.where ?? `the fall of the Empire in ${es.worldName ?? 'the Continent'}, ${seasonName(es.turn)}` : undefined });
+      // A world won is remembered: the worlds beyond it open.
+      if (won) recordConquest({ world: es.worldName ?? 'the Continent', seed: es.seed, hero: hero.name, race: es.powers[es.human].race, turn: es.turn });
+    }
+    const name = hero?.name ?? 'Your hero';
+    const text = won
+      ? `Every rival empire lies broken. ${name} returns to the Hall of Heroes in glory.`
+      : es.heroFell
+        ? `${name} has fallen (${es.heroFell.where}), and will not rise again. Without them the Empire comes apart; ${name} is remembered among the Fallen.`
+        : lost
+          ? `Your provinces are lost, and ${name} with them: an Ironman does not come home from a lost war. They are remembered among the Fallen.`
+          : `Your provinces are lost. ${name} returns to the Hall of Heroes, wiser.`;
+    const world = es.worldName ?? 'the Continent';
+    const body = h('div', { class: 'col', style: { gap: '10px' } }, h('div', null, text));
+    if (won) body.appendChild(h('div', { class: 'muted' }, `${world} is won${(es.conquered ?? []).length ? `, after ${es.conquered!.join(', ')}` : ''}. Beyond the charts lie other worlds, with rivals harder than these.`));
+    const restart = this.hooks.restart;
+    openModal(won ? `${world} Is Yours` : es.heroFell ? 'The Hero Has Fallen' : 'Your Empire Has Fallen', body, [
+      ...(won && hero && restart ? [{ label: 'Sail for a new world', primary: true, onClick: () => { setTimeout(() => voyageModal(es, restart, () => this.checkEnd()), 0); } }] : []),
+      { label: 'Main menu', primary: !won || !restart, onClick: () => { clearEmpire(); this.onExit(); } },
       { label: 'The chronicle', onClick: () => { setTimeout(() => this.openChronicle(() => this.checkEnd()), 0); } },
-    ], { width: '480px', closable: false });
+    ], { width: '500px', closable: false });
   }
 
   // ───────────────────────── the chronicle ─────────────────────────
@@ -1225,7 +1274,7 @@ export class EmpireScreen {
   private menu() {
     openModal('Empire', h('div', { class: 'col', style: { gap: '8px' } },
       h('div', { class: 'muted' }, 'Your empire is saved at every step.'),
-      h('button', { class: 'btn', onclick: async () => { if (await confirmModal('Abandon this empire?', 'The continent will be forgotten. Your hero keeps what they gained.', 'Abandon')) { clearEmpire(); document.querySelectorAll('.modal-back').forEach((m) => m.remove()); this.onExit(); } } }, 'Abandon this empire'),
+      h('button', { class: 'btn', onclick: async () => { if (await confirmModal('Abandon this empire?', abandonText(this.es), 'Abandon')) { abandonEmpire(this.es); document.querySelectorAll('.modal-back').forEach((m) => m.remove()); this.onExit(); } } }, 'Abandon this empire'),
       h('button', { class: 'btn', onclick: () => { document.querySelectorAll('.modal-back').forEach((m) => m.remove()); this.onExit(); } }, 'Exit to main menu'),
     ), [{ label: 'Resume', primary: true }], { width: '380px' });
   }
@@ -1238,16 +1287,67 @@ export interface EmpireSetupOptions {
   start: (es: EmpireState) => void;
 }
 
-/** Choose a faction, a hero and rivals, and draw a new continent. */
+/** The rival rulers, by nation. */
+const RULERS: Record<RaceId, string> = { albion: 'Lord Ashcombe', electorate: 'Margrave von Ketteler', tsardom: 'Grand Duchess Irina', agartha: 'The Vril-Ya Archon', khem: 'Neferkara', wisdom: 'The Hierophant', brine: 'Queen Dahut', undermere: 'Lord Mayor Gaunt', sidereal: 'Chairman Ashdown', republic: 'Citizen-Consul Vautrin', morlock: 'The Chief Engineer Below', mars: 'The Voice of Mars', dragon: 'Viceroy Li of the North' };
+
+/** `n` rival nations for `race`, drawn at random, with their rulers and colours. */
+function pickRivals(race: RaceId, n: number): { race: RaceId; name: string; color: number }[] {
+  return RACE_IDS.filter((r) => r !== race).sort(() => Math.random() - 0.5).slice(0, n).map((r, i) => ({ race: r, name: RULERS[r], color: PLAYER_COLORS[i + 1] }));
+}
+
+/** Draw a world on the next frame, behind a veil. */
+function survey(text: string, work: () => void): void {
+  const veil = h('div', { class: 'emp-veil' }, h('div', { class: 'emp-survey' }, text));
+  document.body.appendChild(veil);
+  requestAnimationFrame(() => setTimeout(() => {
+    try {
+      work();
+    } finally {
+      veil.remove();
+    }
+  }, 20));
+}
+
+/** What abandoning an Empire costs. */
+export function abandonText(es: EmpireState): string {
+  const hero = empireHero(es)?.hero;
+  const world = es.worldName ?? 'the continent';
+  return hero && heroMode(hero) === 'iron'
+    ? `${hero.name} is Ironman: an abandoned war is a lost one. They will be struck from the Hall and remembered among the Fallen.`
+    : `${world} will be forgotten. Your hero keeps what they gained.`;
+}
+
+/** An Ironman takes the field in an Empire: they may not go elsewhere until it is decided. */
+function holdIronman(es: EmpireState): void {
+  const hero = empireHero(es)?.hero;
+  if (hero?.recordId && heroMode(hero) === 'iron') setField(hero.recordId, 'empire', `the Empire in ${es.worldName ?? 'the Continent'}`);
+}
+
+/** Choose a faction, a hero and rivals, and the world: Hesperia, or (once it has been won) a new world drawn afresh. */
 export function empireSetup(opts: EmpireSetupOptions): void {
-  const cfg = { race: 'albion' as RaceId, rivals: 3, seed: Math.floor(Math.random() * 1e6), hero: defaultHero('Lady Evelyn Ashgrove', 'albion') as HeroData };
+  const conquests = listConquests();
+  const cfg = { race: 'albion' as RaceId, rivals: 3, seed: Math.floor(Math.random() * 1e6), hero: defaultHero('Lady Evelyn Ashgrove', 'albion') as HeroData, world: 'known' as 'known' | 'new', worldSeed: Math.floor(Math.random() * 1e6) };
+  const worldName = () => newWorldName(cfg.worldSeed, conquests.map((c) => c.world));
   const body = h('div', { class: 'col', style: { gap: '12px' } });
   const render = () => {
     clear(body);
-    body.appendChild(h('div', { class: 'muted', style: { lineHeight: '1.5' } }, 'The grand campaign across Hesperia, the Hollow Earth beneath it and the Aether above. Every province you invade is fought out as a campaign of its own on its own map; your hero and the veterans who survive carry on to the next. Provinces pay every season; forts, barracks, war colleges, mines and exchanges are yours to build. Rival empires expand and strike back.'));
-    body.appendChild(h('div', { class: 'field' }, h('label', null, 'Your hero'), h('div', { class: 'hero-pick' }, heroPortraitEl(cfg.hero), h('div', { class: 'col', style: { flex: '1', gap: '4px' } }, h('b', null, cfg.hero.name), h('span', { class: 'muted', style: { fontSize: '12px' } }, heroSummary(cfg.hero))),
-      h('button', { class: 'btn small', onclick: () => heroCreator({ race: cfg.race, onDone: (hr) => { cfg.hero = hr; render(); } }) }, 'Design\u2026'),
-      h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (r) => { cfg.hero = structuredClone(r.hero); render(); } }) }, 'From the Hall\u2026'))));
+    body.appendChild(h('div', { class: 'muted', style: { lineHeight: '1.5' } }, `The grand campaign across ${cfg.world === 'new' ? worldName() : 'Hesperia'}, the Hollow Earth beneath it and the Aether above. Every province you invade is fought out as a campaign of its own on its own map; your hero and the veterans who survive carry on to the next. Provinces pay every season; forts, barracks, war colleges, mines and exchanges are yours to build. Rival empires expand and strike back.`));
+    // Once a world has been won, the worlds beyond it open.
+    if (conquests.length) {
+      const known = h('div', { class: `world-card ${cfg.world === 'known' ? 'sel' : ''}`, onclick: () => { cfg.world = 'known'; render(); } },
+        h('b', null, 'Hesperia'), h('span', { class: 'muted' }, 'The known world, as the atlas has it.'));
+      const fresh = h('div', { class: `world-card ${cfg.world === 'new' ? 'sel' : ''}`, onclick: () => { cfg.world = 'new'; render(); } },
+        h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, h('b', null, worldName()),
+          h('button', { class: 'btn small icon', title: 'Draw another world', onclick: (e: Event) => { e.stopPropagation(); cfg.world = 'new'; cfg.worldSeed = Math.floor(Math.random() * 1e6); render(); } }, '↻')),
+        h('span', { class: 'muted' }, `A new world, drawn afresh: its coasts, its Hollow Earth and its Aether never charted before (No. ${cfg.worldSeed}).`));
+      body.appendChild(h('div', { class: 'field' }, h('label', null, 'World'), h('div', { class: 'world-cards' }, known, fresh)));
+      const won = conquests.slice(-4).reverse().map((c) => `${c.world} (${c.hero}, ${seasonName(c.turn)})`).join(' · ');
+      body.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', marginTop: '-6px' } }, `Worlds conquered: ${won}${conquests.length > 4 ? ` and ${conquests.length - 4} more` : ''}.`));
+    }
+    body.appendChild(h('div', { class: 'field' }, h('label', null, 'Your hero'), h('div', { class: 'hero-pick' }, heroPortraitEl(cfg.hero), h('div', { class: 'col', style: { flex: '1', gap: '4px' } }, h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, h('b', null, cfg.hero.name), modeBadge(cfg.hero.mode)), h('span', { class: 'muted', style: { fontSize: '12px' } }, heroSummary(cfg.hero))),
+      h('button', { class: 'btn small', onclick: () => heroCreator({ race: cfg.race, onDone: (hr) => { cfg.hero = hr; render(); } }) }, 'Design…'),
+      h('button', { class: 'btn small', onclick: () => hallModal({ race: cfg.race, pick: (r) => { cfg.hero = structuredClone(r.hero); render(); } }) }, 'From the Hall…'))));
+    if (cfg.hero.mode === 'iron') body.appendChild(h('div', { class: 'warn', style: { fontSize: '12px', marginTop: '-6px' } }, `Ironman: if ${cfg.hero.name} falls in battle, or the Empire falls, they are lost for ever.`));
     const cards = h('div', { class: 'racecards' });
     for (const r of RACE_IDS) cards.appendChild(h('div', { class: `racecard ${cfg.race === r ? 'sel' : ''}`, onclick: () => { cfg.race = r; if (!cfg.hero.recordId) cfg.hero = defaultHero(cfg.hero.name, r); render(); } }, h('img', { src: portrait('ascendant', HOUSE_COLORS[r] ?? GREEN, r) }), h('div', null, RACES[r].short)));
     body.appendChild(h('div', { class: 'field' }, h('label', null, 'Empire'), cards));
@@ -1261,23 +1361,58 @@ export function empireSetup(opts: EmpireSetupOptions): void {
       label: 'Begin',
       primary: true,
       onClick: () => void loadWorld().then((bundle) => {
-        const others = RACE_IDS.filter((r) => r !== cfg.race).sort(() => Math.random() - 0.5).slice(0, cfg.rivals);
-        const names: Record<RaceId, string> = { albion: 'Lord Ashcombe', electorate: 'Margrave von Ketteler', tsardom: 'Grand Duchess Irina', agartha: 'The Vril-Ya Archon', khem: 'Neferkara', wisdom: 'The Hierophant', brine: 'Queen Dahut', undermere: 'Lord Mayor Gaunt', sidereal: 'Chairman Ashdown', republic: 'Citizen-Consul Vautrin', morlock: 'The Chief Engineer Below', mars: 'The Voice of Mars', dragon: 'Viceroy Li of the North' };
-        const veil = h('div', { class: 'emp-veil' }, h('div', { class: 'emp-survey' }, 'Surveying the continent\u2026'));
-        document.body.appendChild(veil);
-        requestAnimationFrame(() => setTimeout(() => {
+        const fresh = cfg.world === 'new';
+        survey(fresh ? `Charting ${worldName()}…` : 'Surveying the continent…', () => {
+          const world = fresh ? buildWorld(cfg.worldSeed, worldName()) : bundle?.world;
           const es = createEmpire({
-            seed: bundle?.world.seed ?? cfg.seed, world: bundle?.world, gameSeed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: HOUSE_COLORS[cfg.race] ?? GREEN, hero: cfg.hero,
-            rivals: others.map((r, i) => ({ race: r, name: names[r], color: PLAYER_COLORS[i + 1] })),
+            seed: world?.seed ?? cfg.seed, world, gameSeed: cfg.seed, race: cfg.race, name: cfg.hero.name, color: HOUSE_COLORS[cfg.race] ?? GREEN, hero: cfg.hero,
+            rivals: pickRivals(cfg.race, cfg.rivals),
           });
           saveEmpire(es);
-          veil.remove();
+          holdIronman(es);
           opts.start(es);
-        }, 20));
+        });
       }),
     },
     { label: 'Back' },
   ], { width: '760px' });
+}
+
+/** Sail on from a conquered world: the hero, the veterans and the strongroom go with them, against harder rivals. */
+export function voyageModal(es: EmpireState, start: (next: EmpireState) => void, back: () => void): void {
+  const taken = [...listConquests().map((c) => c.world), ...(es.conquered ?? []), es.worldName ?? ''];
+  const cfg = { seed: Math.floor(Math.random() * 1e6), rivals: Math.max(2, Math.min(4, es.powers.length - 1)) };
+  const name = () => newWorldName(cfg.seed, taken);
+  const hero = empireHero(es)?.hero;
+  const vets = es.retinue.filter((u) => !u.hero).length;
+  const step = (es.hardship ?? 0) + 1;
+  const body = h('div', { class: 'col', style: { gap: '12px', lineHeight: '1.5' } });
+  const render = () => {
+    clear(body);
+    body.appendChild(h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, h('b', { class: 'title', style: { fontSize: '22px' } }, name()),
+      h('button', { class: 'btn small icon', title: 'Another world', onclick: () => { cfg.seed = Math.floor(Math.random() * 1e6); render(); } }, '↻')));
+    body.appendChild(h('div', null, `Beyond the charts lies ${name()}, with a Hollow Earth of its own beneath it and an Aether above, and nations that have never heard of ${es.worldName ?? 'the Continent'}.`));
+    body.appendChild(h('ul', { style: { margin: '0', paddingLeft: '18px' } },
+      h('li', null, `${hero?.name ?? 'Your hero'} sails with everything they have learned and wear${hero?.mode ? ` (still ${HERO_MODES[heroMode(hero)].name})` : ''}.`),
+      h('li', null, vets ? `The veterans of the retinue (${vets}) sail with them, as many as the hero can lead.` : 'A fresh company of soldiers sails with them.'),
+      es.vault.length ? h('li', null, `The strongroom's ${es.vault.length === 1 ? 'relic goes' : `${es.vault.length} relics go`} too, and half the treasury (up to 500 gold).`) : h('li', null, 'Half the treasury goes too (up to 500 gold).'),
+      h('li', { class: 'warn' }, `The rivals there are ${step > 1 ? 'harder still' : 'harder'}: richer, led by seasoned rulers (level ${1 + 2 * step}), their capitals held more strongly.`)));
+    body.appendChild(h('div', { class: 'field' }, h('label', null, 'Rival empires'), h('div', { class: 'seg' }, [2, 3, 4].map((n) => h('button', { class: `btn ${cfg.rivals === n ? 'active' : ''}`, onclick: () => { cfg.rivals = n; render(); } }, String(n))))));
+  };
+  render();
+  openModal('A New World', body, [
+    {
+      label: 'Set sail',
+      primary: true,
+      onClick: () => survey(`Charting ${name()}…`, () => {
+        const next = nextWorld(es, { seed: cfg.seed, name: name(), rivals: pickRivals(es.powers[es.human].race, cfg.rivals) });
+        saveEmpire(next);
+        holdIronman(next);
+        start(next);
+      }),
+    },
+    { label: 'Not yet', onClick: back },
+  ], { width: '560px', closable: false });
 }
 
 function heroPortraitEl(hero: HeroData): HTMLElement {

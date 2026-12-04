@@ -14,7 +14,9 @@ import {
 } from '../core/heroes';
 import { unitMaxHp } from '../core/state';
 import type { Controller } from '../game/controller';
-import { deleteHero, listHeroes, saveHero, type HeroRecord } from '../game/hall';
+import { deleteHero, listFallen, listHeroes, saveHero, strikeHero, type HeroRecord } from '../game/hall';
+import { deleteSave } from '../game/saves';
+import { HERO_MODES, HERO_MODE_IDS, heroMode, type HeroMode } from '../core/heroModes';
 import { clear, h, tip } from './dom';
 import { confirmModal, openModal } from './modals';
 
@@ -118,12 +120,17 @@ export function heroCreator(opts: CreatorOptions): void {
     origin: (base?.origin ?? 'aristocrat') as OriginId,
     spent: { str: 0, dex: 0, int: 0, cha: 0 } as Record<Attr, number>,
     sex: 'all' as 'all' | 'm' | 'f',
+    mode: heroMode(base) as HeroMode,
   };
   const fixed = (a: Attr) => (HERO_CLASSES[cfg.cls].bonus[a] ?? 0) + (ORIGINS[cfg.origin].attrs[a] ?? 0);
   if (base) for (const a of ATTRS) cfg.spent[a] = Math.max(0, base.attrs[a] - BASE_ATTR - (HERO_CLASSES[base.cls].bonus[a] ?? 0) - (base.origin ? ORIGINS[base.origin].attrs[a] ?? 0 : 0));
   const body = h('div', { class: 'creator' });
   const spentTotal = () => ATTRS.reduce((s, a) => s + cfg.spent[a], 0);
-  const preview = () => newHero(cfg.name || 'Nameless', cfg.portrait, cfg.cls, cfg.spent, cfg.origin);
+  const preview = () => {
+    const hr = newHero(cfg.name || 'Nameless', cfg.portrait, cfg.cls, cfg.spent, cfg.origin);
+    if (cfg.mode !== 'normal') hr.mode = cfg.mode;
+    return hr;
+  };
   // Keep within the creation cap when the origin or calling changes.
   const clampSpent = () => {
     for (const a of ATTRS) cfg.spent[a] = Math.max(0, Math.min(cfg.spent[a], CREATION_MAX - BASE_ATTR));
@@ -189,6 +196,10 @@ export function heroCreator(opts: CreatorOptions): void {
       right.appendChild(row);
     }
     right.append(h('div', { class: 'sect-title' }, 'In the field'), statLines(hero));
+    // Tinman, Bronzeman, Ironman: the stakes, chosen once and for good.
+    right.append(h('div', { class: 'sect-title' }, 'Stakes'),
+      h('div', { class: 'seg mode-seg' }, HERO_MODE_IDS.map((m) => h('button', { class: `btn small ${cfg.mode === m ? 'active' : ''}`, onclick: () => { cfg.mode = m; render(); } }, modeBadge(m, true) ?? HERO_MODES[m].name))),
+      h('div', { class: 'creator-note' }, HERO_MODES[cfg.mode].desc, h('div', { class: 'muted', style: { marginTop: '3px' } }, 'Chosen once: a hero keeps their stakes for life.')));
     body.append(left, mid, right);
   };
   render();
@@ -213,7 +224,16 @@ export function heroCreator(opts: CreatorOptions): void {
 // ───────────────────────── the Hall ─────────────────────────
 
 export function heroSummary(hero: HeroData): string {
-  return `${heroTitle(hero.cls, hero.level)} · level ${hero.level} ${HERO_CLASSES[hero.cls].name}${hero.origin ? `, ${ORIGINS[hero.origin].name}` : ''}`;
+  return `${heroTitle(hero.cls, hero.level)} · level ${hero.level} ${HERO_CLASSES[hero.cls].name}${hero.origin ? `, ${ORIGINS[hero.origin].name}` : ''}${hero.mode && hero.mode !== 'normal' ? ` · ${HERO_MODES[hero.mode].name}` : ''}`;
+}
+
+/** A small plate for a Tinman, Bronzeman or Ironman (none for a normal hero, unless `always`). */
+export function modeBadge(mode: HeroMode | undefined, always = false): HTMLElement | null {
+  const m = mode ?? 'normal';
+  if (m === 'normal' && !always) return null;
+  const el = h('span', { class: `mode-badge ${m}` }, HERO_MODES[m].name);
+  tip(el, `<div class="tt-title">${HERO_MODES[m].name}</div>${HERO_MODES[m].desc}`);
+  return el;
 }
 
 /** Browse the Hall; with `pick`, choose a hero for a game. */
@@ -227,12 +247,34 @@ export function hallModal(opts: { race: RaceId; pick?: (rec: HeroRecord) => void
     for (const rec of list) {
       const hr = rec.hero;
       const items = EQUIP_SLOTS.map((s) => hr.items[s]).filter(Boolean).length;
+      const away = rec.field;
       body.appendChild(h('div', { class: 'hall-row' },
         heroPortrait(hr, 64),
-        h('div', { class: 'col', style: { flex: '1', gap: '2px' } }, h('b', { class: 'title' }, hr.name), h('span', { class: 'muted' }, `${heroSummary(hr)} · ${rec.games} game${rec.games === 1 ? '' : 's'}, ${rec.victories} victor${rec.victories === 1 ? 'y' : 'ies'}${items ? ` · ${items} item${items > 1 ? 's' : ''}` : ''}`),
-          h('span', { class: 'muted', style: { fontSize: '11px' } }, ATTRS.map((a) => `${ATTR_INFO[a].short} ${hr.attrs[a]}`).join(' · '))),
-        opts.pick ? h('button', { class: 'btn primary', onclick: () => { opts.pick!(rec); handle?.close(); } }, 'Choose') : null,
-        h('button', { class: 'btn small danger', onclick: async () => { if (await confirmModal('Strike from the Hall?', `${hr.name} will be forgotten for ever.`, 'Forget them')) { deleteHero(rec.id); render(); } } }, 'Forget')));
+        h('div', { class: 'col', style: { flex: '1', gap: '2px' } }, h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, h('b', { class: 'title' }, hr.name), modeBadge(hr.mode)),
+          h('span', { class: 'muted' }, `${heroSummary(hr).replace(/ · (Tinman|Bronzeman|Ironman)$/, '')} · ${rec.games} game${rec.games === 1 ? '' : 's'}, ${rec.victories} victor${rec.victories === 1 ? 'y' : 'ies'}${items ? ` · ${items} item${items > 1 ? 's' : ''}` : ''}`),
+          h('span', { class: 'muted', style: { fontSize: '11px' } }, ATTRS.map((a) => `${ATTR_INFO[a].short} ${hr.attrs[a]}`).join(' · ')),
+          away ? h('span', { class: 'warn', style: { fontSize: '12px' } }, `In the field: ${away.what}. An Ironman sees one war through before the next.`) : null),
+        opts.pick ? h('button', { class: 'btn primary', disabled: !!away, title: away ? 'Away in a war not yet decided' : '', onclick: () => { opts.pick!(rec); handle?.close(); } }, 'Choose') : null,
+        away ? h('button', { class: 'btn small danger', onclick: async () => {
+          if (!(await confirmModal('Give up the war?', `${hr.name} will not come home from ${away.what}: they are struck from the Hall and remembered among the Fallen.`, 'Give it up'))) return;
+          strikeHero(rec.id, `a war given up: ${away.what}`);
+          if (away.slot === 'empire') void import('./empire').then((m) => m.clearEmpire());
+          else deleteSave(away.slot);
+          render();
+        } }, 'Give up') : h('button', { class: 'btn small danger', onclick: async () => { if (await confirmModal('Strike from the Hall?', `${hr.name} will be forgotten for ever.`, 'Forget them')) { deleteHero(rec.id); render(); } } }, 'Forget')));
+    }
+    // The Fallen: Ironmen who did not come home.
+    const fallen = listFallen();
+    if (fallen.length) {
+      body.appendChild(h('div', { class: 'sect-title' }, 'The Fallen'));
+      for (const f of fallen) {
+        body.appendChild(h('div', { class: 'hall-row fallen' },
+          heroPortrait(f.hero, 48),
+          h('div', { class: 'col', style: { flex: '1', gap: '2px' } },
+            h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, h('b', { class: 'title' }, f.hero.name), modeBadge(f.hero.mode)),
+            h('span', { class: 'muted' }, `${heroTitle(f.hero.cls, f.hero.level)}, level ${f.hero.level} · ${f.games} game${f.games === 1 ? '' : 's'}, ${f.victories} victor${f.victories === 1 ? 'y' : 'ies'}`),
+            h('span', { class: 'muted', style: { fontSize: '12px', fontStyle: 'italic' }, title: `Struck from the Hall ${new Date(f.fell).toLocaleDateString()}` }, `Lost in ${f.where}.`))));
+      }
     }
   };
   render();
