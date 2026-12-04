@@ -100,6 +100,57 @@ Bolder AIs for Khem and Agartha were tried as well: they rose (to 0.22 and
 0.25) but took the difference from the Surface, which fell back to 0.21,
 so that was left out. The next pass is for human playtests.
 
+## Third pass: a stronger AI
+
+The AI was taught to besiege and to fight across worlds:
+
+- **Sieges.** A field army too weak to storm a walled town invests it (camps
+  beside it, so the walls are battered each season) and storms once the odds
+  turn. Blockers hold passes; armies gather before an assault and join up
+  rather than trickle in one by one.
+- **Rifts.** It no longer shuttles back and forth through a Rift when the
+  way home looks cheaper than anything in sight; it crosses when its war is
+  in the other world and stays.
+- **Regiments, not packets.** Troopships are no longer counted as
+  regiments (Undermere used to build nothing else), treasuries are spent,
+  and each troopship sails with at most two escorts. Armies too big for
+  one ship send parties of four down to the quay.
+- **Landings.** A convoy could put troops ashore from a hex it was only
+  passing through, leaving two armies on one hex. It now stops there and
+  joins the fleet (or puts back) and lands the next season.
+
+The tables fought far harder for it: towns taken from other Powers rose
+from 135 to about 215 per game, those taken in another world from 56 to
+about 115.
+
+| | Surface | Hollow Earth | Aether |
+|---|---|---|---|
+| Before | 0.21 | 0.29 | 0.26 |
+| The AI alone | 0.23 | 0.25 | 0.27 |
+| After the retune | 0.24 | 0.24 | 0.27 |
+
+Shares now swing more from sweep to sweep: nations nobody touched moved by
+up to 0.09 between two runs of 120 games, against about 0.03 before. Only
+nations that stood out in every run were acted on:
+
+| Nation | Before | The AI alone | After the retune | Change |
+|---|---|---|---|---|
+| The Sidereal Company | 0.28 | 0.34 | 0.30 | Its AI expands less (1.25 → 0.95) and is less aggressive (1 → 0.9) |
+| Undermere | 0.27 | 0.34 | 0.19 | Its AI expands less (1.1 → 1); the Brass Embassy saves 15% on buildings, not 20% |
+| The Brine Court | 0.19 | 0.14 | 0.24 | The Tithe of the Sea pays 5 gold per coastal town, not 4 |
+| The Dragon Throne | 0.22 | 0.17 | 0.18 | Its AI is more aggressive (0.9 → 1.05) and raises barracks before walls |
+
+The spread across the thirteen widened from 0.19–0.31 to 0.18–0.35. The
+Company led the first two runs after the AI change. Every one of its
+armies moves one hex further, and that pays most to an AI that now marches
+on distant capitals and through Rifts. Its trait stays; its AI grasps less
+and fights less, and it fell back into the pack. The top of the last run
+is the Electorate at 0.35. Nobody touched it, and it has run between 0.28
+and 0.35 in the four sweeps since the AI change: it is the one to watch. The Dragon Throne, Albion and Agartha
+trail at 0.18: the Surface is again where the other worlds come to fight,
+and the Throne loses its towns in a third of games.
+That is for the next pass, with people at the table.
+
 ## The campaigns
 
 `tools/balance/campaigns.sweep.ts` plays every campaign chapter with the AI
@@ -126,25 +177,28 @@ four-Power chapter, fought everyone at once, and was wiped out.
 
 ### What it found
 
-Three runs of every chapter (56 chapters, about five minutes), after the
-changes below:
+Three runs of every chapter (56 chapters, about five minutes). The stand-in
+now also knows which towns its orders name (a capital to take, or a rival's
+towns): they count for more, they decide which world it seeks through the
+Rifts, and it makes war on whoever holds them.
 
-| | Chapters | Won at least once | Mean win rate |
+| | Chapters | Won at least once | Mean win rate (was) |
 |---|---|---|---|
-| First chapters | 13 | 13 | 0.95 |
-| Second chapters | 13 | 11 | 0.69 |
-| Third chapters (and the fourth and fifth of the six-chapter campaigns) | 17 | 6 | 0.24 |
-| Finales | 13 | 12 | 0.67 |
+| First chapters | 13 | 13 | 0.90 (0.95) |
+| Second chapters | 13 | 10 | 0.62 (0.69) |
+| Third chapters (and the fourth and fifth of the six-chapter campaigns) | 17 | 16 | 0.84 (0.24) |
+| Finales | 13 | 12 | 0.67 (0.67) |
 
-- **First chapters** are won nearly always, mostly by turn 10–40 of 45.
-- **The middle chapters** are where it struggles: most ask for a capital,
-  usually walled, often in another world, by turn 95. Taking a walled city
-  through a Rift is what the AI does worst (it was so in the faction
-  sweeps too), so these are left as they are for people to judge; the
-  sweep can't tell a hard chapter from a weak stand-in here.
-- **The Lamp-Oil Wars** (across the Lightless Sea by ship) is never won:
-  the AI rarely ferries an army to a far shore. Also for people to judge.
-- **Finales** are won a third to all of the time.
+- **The middle chapters**, a walled capital in another world by turn 95,
+  are now won most of the time. Taking them was what the AI did worst; it
+  now invests, batters and storms them.
+- **By sea.** Beiyang and Oil on the Black Water, never won while the AI
+  sailed fleets of seven ships with no room aboard, are won a third and two
+  thirds of the time.
+- **Never won in this sweep:** the Lamp-Oil Wars (still for people to judge),
+  the Company's Line from either side, the Pyramid of Stars, and the Great
+  Work at the end of the Iron Century. With three runs a chapter, one run
+  more or less moves a chapter by a third, so these are leads, not verdicts.
 
 ### Changes
 
@@ -156,3 +210,15 @@ changes below:
 | The Weighing of the Heart | 0/3, one town left every time | Peace with the Tsardom, 400 gold | 1/3, five towns |
 | The Entente | 0/3, Albion fell twice | Two towns and 200 gold | 1/3, no falls |
 | La Dame de Fer (the Republic's side) | 1/3, the Republic fell twice | A walled capital and 400 gold | 2/3, no falls |
+
+### Changes after the stronger AI
+
+| Chapter | Change |
+|---|---|
+| Leased Territory | The Throne starts with two towns (was one) and a third regiment in its opening army |
+| Beiyang | Two towns (was one), 300 gold (was 200), an army of two first-rank regiments and one second-rank, and rivals at the easiest difficulty |
+| Oil on the Black Water | Three towns (was two), 300 gold (was 200), the same army, and rivals at the easiest difficulty |
+| La Dame de Fer (the Republic's side) | Four towns (was three) and three second-rank regiments besides its walls and 400 gold: the besieging AI took it apart |
+| The Polar Gate (Agartha's side) | 150 gold to start |
+| The Way Home (the Brine Court's side) | Undermere's capital starts without walls |
+| Das Große Werk | The Electorate starts with three towns and 300 gold |
