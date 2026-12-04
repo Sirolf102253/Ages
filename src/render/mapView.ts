@@ -218,8 +218,8 @@ export class MapView {
     }
     const markers = new THREE.Group();
     scene.add(markers);
-    const clouds = new CloudLayer(field, plane);
-    scene.add(clouds.mesh);
+    const clouds = new CloudLayer(field, plane, terrain);
+    scene.add(clouds.mesh, clouds.occluder);
     const smoke = new Particles(700, false);
     const sparks = new Particles(500, true);
     scene.add(smoke.points, sparks.points);

@@ -266,6 +266,19 @@ export class Engine {
     if (this.quality === 'high') {
       this.gtao = new GTAOPass(this.scene, this.camera, size.x, size.y);
       this.gtao.blendIntensity = 0.75;
+      // Overlays such as the fog-of-war cloud deck are not ground: kept in the
+      // occlusion pass, they would hide the land beneath from it.
+      const ao = this.gtao as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[]; scene: THREE.Scene };
+      const hideLines = ao._overrideVisibility.bind(ao);
+      ao._overrideVisibility = () => {
+        hideLines();
+        ao.scene.traverse((o) => {
+          if (o.userData.noAO && o.visible) {
+            o.visible = false;
+            ao._visibilityCache.push(o);
+          }
+        });
+      };
       this.composer.addPass(this.gtao);
     }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), this.look.bloomStrength, this.look.bloomRadius, this.look.bloomThreshold);
