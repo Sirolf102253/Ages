@@ -9,7 +9,7 @@
 import { contours } from 'd3-contour';
 import { LAKE_DEPTH, borderLines, drainage, fbm, geography, provinceRegions, ranges, riversOf, sheetOf, type BorderLine, type EPlane, type Geography } from '../core/empireMap';
 import { hash2 } from '../core/rng';
-import type { EmpireState, Province } from '../core/empire';
+import { NEUTRAL_POWER, type EmpireState, type Province } from '../core/empire';
 import { RACES } from '../core/data/races';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -622,8 +622,12 @@ const REALM: Record<string, string> = {
 
 const hexCol = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-/** Realm colours, province borders and realm names in one world. */
-export function atlasPolitics(es: EmpireState, plane: EPlane = 0): SVGGElement {
+/**
+ * Realm colours, province borders and realm names in one world. `political` paints the realms
+ * in flat colour (the map mode of a grand-strategy game); `owners` overrides who holds what (to
+ * show the map as it stood earlier in the season).
+ */
+export function atlasPolitics(es: EmpireState, plane: EPlane = 0, political = false, owners?: number[]): SVGGElement {
   const art = { coast: coastCache.get(`${es.seed}:${plane}`) ?? atlasArt(es.seed, plane).coast };
   const st = STYLE[plane];
   const SHEET = sheetOf(plane);
@@ -632,19 +636,24 @@ export function atlasPolitics(es: EmpireState, plane: EPlane = 0): SVGGElement {
   const defs = svgEl('defs');
   g.appendChild(defs);
   const edges = bordersOf(es, plane);
-  const owner = (id: number) => es.provinces[id].owner;
+  const owner = (id: number) => owners?.[id] ?? es.provinces[id].owner;
   const here = es.provinces.filter((p) => p.plane === plane);
+  if (political) {
+    // The independents' lands, greyed, so the realms stand out against them.
+    const free = here.filter((p) => owner(p.id) === NEUTRAL_POWER);
+    if (free.length) g.appendChild(svgEl('path', { d: free.map((p) => 'M' + p.poly.map((pt) => pt.join(',')).join('L') + 'Z').join(''), fill: '#d8ceb4', opacity: 0.42 }));
+  }
   for (const pw of es.powers) {
-    const mine = here.filter((p) => p.owner === pw.id);
+    const mine = here.filter((p) => owner(p.id) === pw.id);
     if (!mine.length) continue;
     const clip = svgEl('clipPath', { id: `realm-${plane}-${pw.id}` });
     for (const p of mine) clip.appendChild(svgEl('polygon', { points: p.poly.map((pt) => pt.join(',')).join(' ') }));
     defs.appendChild(clip);
     const col = hexCol(pw.color);
     const realm = svgEl('g', { 'clip-path': `url(#realm-${plane}-${pw.id})` });
-    realm.appendChild(svgEl('rect', { x: SHEET.x, y: SHEET.y, width: SHEET.w, height: SHEET.h, fill: col, opacity: 0.17 }));
+    realm.appendChild(svgEl('rect', { x: SHEET.x, y: SHEET.y, width: SHEET.w, height: SHEET.h, fill: col, opacity: political ? 0.58 : 0.24 }));
     const rim = edges.filter((e) => (owner(e.a) === pw.id) !== (owner(e.b) === pw.id)).map((e) => line(e.pts)).join('');
-    realm.appendChild(svgEl('path', { d: rim + art.coast, fill: 'none', stroke: col, 'stroke-width': 9, opacity: 0.5, 'stroke-linejoin': 'round' }));
+    realm.appendChild(svgEl('path', { d: rim + art.coast, fill: 'none', stroke: col, 'stroke-width': political ? 12 : 9, opacity: political ? 0.85 : 0.55, 'stroke-linejoin': 'round' }));
     g.appendChild(realm);
   }
   // Province borders: dotted within a realm, dash-dot between realms.
@@ -678,15 +687,15 @@ export function atlasPolitics(es: EmpireState, plane: EPlane = 0): SVGGElement {
   // Realm names across their lands.
   const names = svgEl('g', { 'clip-path': 'none' });
   for (const pw of es.powers) {
-    const mine = here.filter((p) => p.owner === pw.id);
-    if (mine.length < 6) continue;
+    const mine = here.filter((p) => owner(p.id) === pw.id);
+    if (mine.length < (political ? 3 : 6)) continue;
     const cx = mine.reduce((s, p) => s + p.x, 0) / mine.length;
     const cy = mine.reduce((s, p) => s + p.y, 0) / mine.length;
     // Between the towns rather than on top of one.
     const cands = [{ x: cx, y: cy }];
     for (const p of mine) for (const nb of p.neighbors) {
       const q = es.provinces[nb];
-      if (q.owner === pw.id && nb > p.id) cands.push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+      if (owner(q.id) === pw.id && nb > p.id) cands.push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
     }
     let at = cands[0];
     let best = -Infinity;
@@ -698,7 +707,7 @@ export function atlasPolitics(es: EmpireState, plane: EPlane = 0): SVGGElement {
         at = c;
       }
     }
-    const t = svgEl('text', { x: at.x, y: at.y + 6, class: 'atlas-realm', 'text-anchor': 'middle', fill: hexCol(darken(pw.color)) });
+    const t = svgEl('text', { x: at.x, y: at.y + 6, class: `atlas-realm${political ? ' pol' : ''}`, 'text-anchor': 'middle', fill: hexCol(darken(pw.color)) });
     t.textContent = REALM[pw.race] ?? RACES[pw.race].name.toUpperCase();
     names.appendChild(t);
   }

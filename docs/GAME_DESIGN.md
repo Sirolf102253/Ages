@@ -652,7 +652,16 @@ leaders rally, horrors terrify, spiders web and drakes breathe fire.
   (`ui/atlas.ts`), scrolled and zoomed, with tabs between the worlds. The hero's
   retinue invades one province a season (a tactical battle, staged by
   `core/empireBattle.ts`), provinces pay gold and resources, buildings and an
-  exchange, rival empires that garrison and attack. Sites, after the
+  exchange, rival empires that garrison and attack. Each season a rival raises
+  troops in proportion to its lands (for its weakest frontier province and a
+  spearhead massing for the next blow), marches its interior garrisons one
+  province nearer the front, and campaigns: once, or on up to three fronts
+  for a great power, though it strikes at the player only once a season. Its
+  campaigns are recorded (`EmpireState.events`) and played back on the map
+  when the season turns, and the balance of power is kept season by season
+  (`EmpireState.history`) for the Great Powers ledger and its chart. The map
+  has two modes: political (realms in flat colour, the default) and the
+  plain atlas. Sites, after the
   Warlords Battlecry campaign map: ruins (a stronger guard; a relic, perhaps
   an artifact), shrines (an attribute point, then experience every season),
   academies (a skill point, then experience for the retinue) and free

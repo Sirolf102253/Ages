@@ -79,7 +79,14 @@ dreadnoughts and Maxim guns, ancient sorcery, and things from beyond the stars.
   when beaten. Provinces pay every season and may hold coal, iron,
   horses, aetherium, silver or libraries; build earthworks, bastions,
   barracks, war colleges, mines, exchanges and railway depots; recruit,
-  garrison, and buy relics. Rival empires expand and strike back.
+  garrison, and buy relics. Rival empires expand, war on each other and
+  strike back: they march troops from their quiet interior to the front, and
+  a great power fights on several fronts at once. At the end of each season
+  their campaigns play back on the map (arrows, provinces changing colour,
+  attacks beaten off) and the dispatches list them. The map paints every
+  realm in its colours (⚑ or P for the plain atlas), and the Great Powers
+  ledger (L, or click the powers in the top bar) compares lands, income,
+  troops and rulers, with a chart of the provinces each has held.
 - **Scenarios** — maps of your own making: start from a drawn world of any
   size and lie, then paint the ground in all three worlds, found towns and
   hand them over, place armies and monsters, choose who plays each Power,

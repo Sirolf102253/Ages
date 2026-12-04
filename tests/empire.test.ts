@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeHero, aiSeason, build, createEmpire, defendersOf, incomeOf, invasionTargets, marchTargets, provincesOf, recruit, recruitOptions, retinueCap,
-  settleInvasion, startSeason, type EmpireState,
+  settleInvasion, startSeason, NEUTRAL_POWER, type EmpireState,
 } from '../src/core/empire';
 import { ARTIFACTS, ITEMS, itemLevel } from '../src/core/data/items';
 import { rollArtifact } from '../src/core/heroes';
@@ -181,6 +181,54 @@ describe('empire mode', () => {
     expect(es.powers.filter((p) => p.alive).length).toBeGreaterThan(0);
     // Someone has grown beyond the three provinces they began with.
     expect(Math.max(...es.powers.filter((p) => p.isAI).map((p) => provincesOf(es, p.id).length))).toBeGreaterThan(3);
+  }, 60000);
+
+  it('rival empires muster at the front, campaign on several fronts, and keep a history', () => {
+    const es = empire(23);
+    expect(es.history).toHaveLength(1);
+    const resolve = (pid: number) => (att: Parameters<Parameters<typeof aiSeason>[2]>[0], p: (typeof es.provinces)[number]) => {
+      const st = stageBattle(es, p, pid, att, p.owner, defendersOf(es, p));
+      const o = autoResolve(st.state, st.e);
+      const r = battleResults(st, o.hp, o.xp);
+      return { won: o.attackerWon, attHp: r.attHp, defHp: r.defHp };
+    };
+    // Troops in a quiet interior province march one step towards the front.
+    const def = es.provinces[es.powers[1].capital].garrison[0].def;
+    const inner = es.provinces.find((p) => p.owner === NEUTRAL_POWER && !p.capital && p.neighbors.every((n) => !es.provinces[n].capital && es.provinces[n].owner === NEUTRAL_POWER))!;
+    inner.owner = 1;
+    inner.garrison = Array.from({ length: 5 }, () => ({ def, hp: unitDef(def).hp }));
+    for (const n of inner.neighbors) {
+      es.provinces[n].owner = 1;
+      es.provinces[n].garrison = [];
+    }
+    aiSeason(es, 1, resolve(1));
+    expect(inner.garrison).toHaveLength(1);
+    expect(inner.neighbors.reduce((k, n) => k + es.provinces[n].garrison.length, 0)).toBeGreaterThanOrEqual(4);
+    let multi = false;
+    for (let t = 0; t < 30; t++) {
+      es.events = [];
+      for (const p of es.powers) if (p.isAI && p.alive) {
+        const before = es.events.length;
+        const threat = aiSeason(es, p.id, resolve(p.id));
+        if (threat) es.threat = null;
+        // One power may open several fronts, but strikes at you only once a season.
+        const mineNow = es.events.slice(before);
+        if (mineNow.length > 1) multi = true;
+        expect(mineNow.filter((e) => e.prev === es.human).length).toBeLessThanOrEqual(1);
+        for (const e of mineNow) {
+          expect(e.power).toBe(p.id);
+          if (e.won) expect(es.provinces[e.to].owner === p.id || es.provinces[e.to].owner !== e.prev).toBe(true);
+        }
+      }
+      es.turn++;
+      startSeason(es);
+    }
+    expect(multi).toBe(true);
+    expect(es.history!.length).toBe(31);
+    const last = es.history![es.history!.length - 1];
+    expect(last.turn).toBe(es.turn);
+    expect(last.provinces).toEqual(es.powers.map((p) => provincesOf(es, p.id).length));
+    for (const p of es.provinces) expect(p.garrison.length).toBeLessThanOrEqual(8);
   }, 60000);
 
   it('the map holds ruins, shrines, academies and free companies', () => {

@@ -7,8 +7,10 @@ import * as THREE from 'three';
 import {
   PROV_BUILDINGS, PROV_SITES, RESOURCES, RETINUE_CAP, NEUTRAL_POWER, activeHero, aiSeason, defendersOf, retinueCap, build, buildCost, buildProblem, buy, detach, dismissGarrison,
   forceStrength, incomeOf, invasionTargets, itemPrice, march, marchTargets, note, provinceDefence, provinceIncome, provincesOf, recruit,
-  recruitOptions, retinueMaxHp, seasonName, sell, settleDefense, settleInvasion, startSeason, type EmpireState, type ProvBuilding, type Province,
+  recruitOptions, retinueMaxHp, seasonName, sell, settleDefense, settleInvasion, startSeason, type EmpireState, type ProvBuilding, type Province, type SeasonEvent,
 } from '../core/empire';
+import { ledgerModal } from './empireLedger';
+import { campaignArrow, provinceFlash, repulseMark } from './empireFx';
 import { battleResults, stageBattle, type Fighter } from '../core/empireBattle';
 import { autoResolve } from '../core/combat/battleAI';
 import { TERRAIN } from '../core/data/terrain';
@@ -47,6 +49,24 @@ import type { Controller } from '../game/controller';
 import type { GameState } from '../core/types';
 
 const SAVE_KEY = 'ages.empire';
+const POLITICAL_KEY = 'ages.empire.political';
+const REPLAY_KEY = 'ages.empire.replay';
+
+function pref(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v == null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+function setPref(key: string, v: boolean) {
+  try {
+    localStorage.setItem(key, v ? '1' : '0');
+  } catch {
+    /* ignore */
+  }
+}
 
 export function saveEmpire(es: EmpireState): void {
   try {
@@ -106,6 +126,16 @@ export class EmpireScreen {
   /** The world in view. */
   private plane: EPlane = 0;
   private planeTabs = h('div', { class: 'emp-planes' });
+  /** The news of the season: the rival empires' campaigns. */
+  private newsEl = h('div', { class: 'emp-news panel' });
+  /** The season whose news was put away. */
+  private newsHidden = -1;
+  /** Realms in flat colour (the political map mode). */
+  private political = pref(POLITICAL_KEY, true);
+  /** While the season's campaigns play back: who held what at that moment. */
+  private replayOwners: number[] | null = null;
+  private replaying = false;
+  private skipReplay: (() => void) | null = null;
   private selected: number;
   private battles: BattleController;
   private busy = false;
@@ -143,7 +173,9 @@ export class EmpireScreen {
       survey.remove();
       this.focus(es.provinces[es.at], 1.9);
     }, 20));
-    this.mapBox.appendChild(this.planeTabs);
+    this.mapBox.append(this.planeTabs, this.newsEl);
+    this.mapBox.addEventListener('pointerdown', () => this.skipReplay?.(), true);
+    window.addEventListener('keydown', this.onKey);
     this.root.append(this.mapBox, this.top, this.side, this.bottom, this.logEl);
     host.appendChild(this.root);
     audio.setMusic('world0');
@@ -183,9 +215,27 @@ export class EmpireScreen {
     this.hooks.scenario!(opts, link);
   }
 
+  private onKey = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || document.querySelector('.modal-back') || this.root.style.display === 'none') return;
+    if (this.replaying && (e.key === ' ' || e.key === 'Escape' || e.key === 'Enter')) {
+      e.preventDefault();
+      this.skipReplay?.();
+    } else if (e.key === 'p' || e.key === 'P') this.togglePolitical();
+    else if (e.key === 'l' || e.key === 'L') ledgerModal(this.es);
+  };
+
+  private togglePolitical() {
+    this.political = !this.political;
+    setPref(POLITICAL_KEY, this.political);
+    this.polBtn.classList.toggle('active', this.political);
+    this.renderMap();
+  }
+
   dispose() {
+    this.skipReplay?.();
     this.engine.idle = false;
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('keydown', this.onKey);
     this.root.remove();
   }
 
@@ -257,6 +307,8 @@ export class EmpireScreen {
     this.setView(px - fx * nw + nw / 2, py - fy * nh + nh / 2, nw);
   }
 
+  private polBtn = h('button', { class: 'btn', title: 'Political map: realms in flat colour (P)' }, '⚑');
+
   private onResize = () => this.setView(this.view.x + this.view.w / 2, this.view.y + this.view.h / 2, this.view.w);
 
   private bindPanZoom() {
@@ -300,7 +352,10 @@ export class EmpireScreen {
       h('button', { class: 'btn', title: 'Zoom in', onclick: () => this.zoomBy(1.4) }, '+'),
       h('button', { class: 'btn', title: 'Zoom out', onclick: () => this.zoomBy(1 / 1.4) }, '−'),
       h('button', { class: 'btn', title: 'The whole map', onclick: () => this.setView(this.sheet.x + this.sheet.w / 2, this.sheet.y + this.sheet.h / 2, Infinity) }, '⤢'),
-      h('button', { class: 'btn', title: 'To your hero', onclick: () => this.focus(this.es.provinces[this.es.at], 1.9) }, '⌖'));
+      h('button', { class: 'btn', title: 'To your hero', onclick: () => this.focus(this.es.provinces[this.es.at], 1.9) }, '⌖'),
+      this.polBtn);
+    this.polBtn.classList.toggle('active', this.political);
+    this.polBtn.onclick = () => this.togglePolitical();
     box.appendChild(zoom);
   }
 
@@ -312,6 +367,7 @@ export class EmpireScreen {
     this.renderSide();
     this.renderBottom();
     this.renderLog();
+    this.renderNews();
   }
 
   private bases = new Map<EPlane, SVGGElement>();
@@ -351,7 +407,8 @@ export class EmpireScreen {
     this.mapBox.classList.remove('plane-0', 'plane-1', 'plane-2');
     this.mapBox.classList.add(`plane-${plane}`);
     this.hitG.setAttribute('clip-path', `url(#atlas-land-${plane})`);
-    this.polG.replaceChildren(atlasPolitics(es, plane));
+    this.polG.replaceChildren(atlasPolitics(es, plane, this.political, this.replayOwners ?? undefined));
+    const ownerOf = (p: Province) => this.replayOwners?.[p.id] ?? p.owner;
     clear(this.hitG as unknown as HTMLElement);
     clear(this.riftG as unknown as HTMLElement);
     clear(this.markG as unknown as HTMLElement);
@@ -407,7 +464,7 @@ export class EmpireScreen {
     // Towns, forts and capitals with their names.
     const marks = this.markG;
     for (const p of here) {
-      marks.appendChild(townMark(p, p.owner >= 0 ? hex(es.powers[p.owner].color) : null));
+      marks.appendChild(townMark(p, ownerOf(p) >= 0 ? hex(es.powers[ownerOf(p)].color) : null));
       const label = s('text', { x: p.x, y: p.y + (p.capital ? 19 : 15), 'text-anchor': 'middle', class: `prov-name${p.capital ? ' cap' : ''}` });
       label.textContent = p.name;
       marks.appendChild(label);
@@ -416,7 +473,7 @@ export class EmpireScreen {
         r.textContent = RES_GLYPH[p.resource];
         marks.appendChild(r);
       }
-      if (p.owner === NEUTRAL_POWER) {
+      if (ownerOf(p) === NEUTRAL_POWER) {
         const lv = s('text', { x: p.x - 8, y: p.y - 4, class: 'prov-lvl' });
         lv.textContent = ['', 'I', 'II', 'III', 'IV'][p.level] ?? '';
         marks.appendChild(lv);
@@ -509,7 +566,7 @@ export class EmpireScreen {
         tip(el, `<div class="tt-item">${itemIconHtml(c.item, 56)}<div><div class="tt-title">A commission</div>${c.patron} will pay ${c.gold} gold and <span style="color:${RARITY[itemDef(c.item).rarity].color}">${itemDef(c.item).name}</span> if you take ${es.provinces[c.prov].name} by ${seasonName(c.by)}.</div></div>`);
         return el;
       })() : '',
-      h('div', { class: 'emp-powers' }, es.powers.filter((p) => p.id !== es.human).map((p) => {
+      h('div', { class: 'emp-powers', title: 'The Great Powers (L)', onclick: () => ledgerModal(es) }, es.powers.filter((p) => p.id !== es.human).map((p) => {
         const el = h('span', { class: `emp-power ${p.alive ? '' : 'dead'}` }, h('i', { style: { background: hex(p.color) } }), `${p.name}: ${provincesOf(es, p.id).length}`);
         return el;
       })),
@@ -648,6 +705,150 @@ export class EmpireScreen {
     for (const l of this.es.log.slice(-7)) this.logEl.appendChild(h('div', null, h('span', { class: 'muted' }, `${seasonName(l.turn)}: `), l.text));
   }
 
+  // ───────────────────────── the season's campaigns ─────────────────────────
+
+  /** What a campaign comes to, in a line of the dispatches. */
+  private eventLine(e: SeasonEvent): { text: string; sub: string } {
+    const es = this.es;
+    const pw = es.powers[e.power];
+    const to = es.provinces[e.to];
+    const prev = e.prev >= 0 ? (e.prev === es.human ? 'you' : es.powers[e.prev].name) : 'the independents';
+    if (e.won) return { text: `${pw.name} took ${to.name}`, sub: `from ${prev}` };
+    if (e.prev === es.human) return { text: `${to.name} held against ${pw.name}`, sub: 'your garrison stood' };
+    return { text: `${pw.name} was beaten off at ${to.name}`, sub: `by ${prev}` };
+  }
+
+  /** The dispatches: last season's campaigns, each a click away on the map. */
+  private renderNews() {
+    const es = this.es;
+    const el = this.newsEl;
+    const events = es.events ?? [];
+    clear(el);
+    el.style.display = !events.length || this.replaying || this.newsHidden === es.turn ? 'none' : '';
+    if (el.style.display === 'none') return;
+    const replayOn = pref(REPLAY_KEY, true);
+    el.appendChild(h('div', { class: 'emp-news-head' },
+      h('b', null, 'Dispatches'), h('span', { class: 'muted' }, ` ${seasonName(Math.max(1, es.turn - 1))}`),
+      h('button', { class: 'btn small icon', title: 'Play the season’s campaigns again', onclick: () => { if (!this.busy) void this.replaySeason(es.events); } }, '⟲'),
+      h('button', { class: 'btn small icon', title: 'Put the dispatches away', onclick: () => { this.newsHidden = es.turn; this.renderNews(); } }, '×')));
+    // Your own losses and stands first, then conquests, then attacks beaten off.
+    const rank = (e: SeasonEvent) => (e.prev === es.human ? 0 : e.won ? 1 : 2);
+    const list = [...events].sort((a, b) => rank(a) - rank(b));
+    const MAX = 7;
+    for (const e of list.slice(0, MAX)) {
+      const to = es.provinces[e.to];
+      const { text, sub } = this.eventLine(e);
+      const where = (to.plane ?? 0) !== this.plane ? ` · ${PLANES[to.plane].name}` : '';
+      el.appendChild(h('div', { class: `emp-news-item${e.prev === es.human ? (e.won ? ' bad' : ' good') : ''}${e.won ? '' : ' held'}`, onclick: () => { this.selected = to.id; this.focus(to); this.render(); } },
+        h('i', { style: { background: hex(es.powers[e.power].color) } }), h('span', null, text, h('span', { class: 'muted' }, ` ${sub}${where}`))));
+    }
+    if (list.length > MAX) el.appendChild(h('div', { class: 'muted emp-news-more' }, `and ${list.length - MAX} more in the log`));
+    const box = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    box.checked = replayOn;
+    box.onchange = () => setPref(REPLAY_KEY, box.checked);
+    el.appendChild(h('label', { class: 'emp-news-opt muted' }, box, ' Play the campaigns back each season'));
+  }
+
+  /** Glide the view to a new centre and width. */
+  private glide(cx: number, cy: number, w: number, ms = 520, skipped = () => false): Promise<void> {
+    const v0 = { cx: this.view.x + this.view.w / 2, cy: this.view.y + this.view.h / 2, w: this.view.w };
+    const t0 = performance.now();
+    return new Promise((done) => {
+      const step = () => {
+        const k = skipped() ? 1 : Math.min(1, (performance.now() - t0) / ms);
+        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+        this.setView(v0.cx + (cx - v0.cx) * e, v0.cy + (cy - v0.cy) * e, v0.w + (w - v0.w) * e);
+        if (k < 1) requestAnimationFrame(step);
+        else done();
+      };
+      step();
+    });
+  }
+
+  /**
+   * Play back the rival empires' campaigns of the season on the map, one power at a time: the
+   * arrows of its attacks, then the provinces it took flushing with its colour. `before` is who
+   * held what when the season turned (worked back from the campaigns if not given).
+   */
+  private async replaySeason(events: SeasonEvent[] = [], before?: number[]) {
+    const es = this.es;
+    const onPlane = (id: number) => (es.provinces[id].plane ?? 0) === this.plane;
+    const shown = events.filter((e) => onPlane(e.to));
+    if (!shown.length || this.replaying || !this.mapReady) return;
+    this.replaying = true;
+    let skipped = false;
+    let wake: (() => void) | null = null;
+    this.skipReplay = () => {
+      skipped = true;
+      wake?.();
+    };
+    const wait = (ms: number) => new Promise<void>((r) => {
+      if (skipped) return r();
+      const t = setTimeout(r, ms);
+      wake = () => {
+        clearTimeout(t);
+        r();
+      };
+    });
+    const owners = before ? [...before] : es.provinces.map((p) => p.owner);
+    if (!before) for (let i = events.length - 1; i >= 0; i--) if (events[i].won) owners[events[i].to] = events[i].prev;
+    this.replayOwners = owners;
+    this.render();
+    const fx = s('g', { class: 'emp-fx', 'pointer-events': 'none' });
+    this.svg.appendChild(fx);
+    const banner = h('div', { class: 'emp-replay panel' });
+    this.mapBox.appendChild(banner);
+    // Take in every campaign, if some lie out of view.
+    const home = { cx: this.view.x + this.view.w / 2, cy: this.view.y + this.view.h / 2, w: this.view.w };
+    const pts = shown.flatMap((e) => [es.provinces[e.to], ...(onPlane(e.from) ? [es.provinces[e.from]] : [])]);
+    const v = this.view;
+    const m = v.w * 0.06;
+    const inView = pts.every((p) => p.x > v.x + m && p.x < v.x + v.w - m && p.y > v.y + m && p.y < v.y + v.h - m);
+    if (!inView) {
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      await this.glide((x0 + x1) / 2, (y0 + y1) / 2, Math.max(v.w, x1 - x0 + 220, (y1 - y0 + 220) * this.boxAspect()), 520, () => skipped);
+    }
+    const lanes = new Set((es.lanes ?? []).map(([a, b]) => `${Math.min(a, b)}:${Math.max(a, b)}`));
+    // Marks keep their size on screen as the map zooms out.
+    const k = Math.max(1, this.view.w / 900);
+    for (const pid of [...new Set(shown.map((e) => e.power))]) {
+      if (skipped) break;
+      const pw = es.powers[pid];
+      const col = hex(pw.color);
+      banner.replaceChildren(h('i', { style: { background: col } }), h('b', null, pw.name), h('span', { class: 'muted' }, ' on campaign · click to skip'));
+      const mine = shown.filter((e) => e.power === pid);
+      const arrows = mine.map((e) => {
+        const to = es.provinces[e.to];
+        const far = !onPlane(e.from) || lanes.has(`${Math.min(e.from, e.to)}:${Math.max(e.from, e.to)}`);
+        const from = onPlane(e.from) ? es.provinces[e.from] : { x: to.x - 46, y: to.y - 58 };
+        const a = campaignArrow(from, to, col, far, k);
+        fx.appendChild(a);
+        return a;
+      });
+      await wait(650);
+      for (const e of mine) {
+        if (e.won) {
+          owners[e.to] = pid;
+          fx.appendChild(provinceFlash(es.provinces[e.to], col, k));
+        } else fx.appendChild(repulseMark(es.provinces[e.to], k));
+      }
+      if (mine.some((e) => e.won)) audio.click();
+      this.renderMap();
+      await wait(850);
+      for (const a of arrows) a.classList.add('fade');
+    }
+    this.replayOwners = null;
+    this.skipReplay = null;
+    fx.remove();
+    banner.remove();
+    this.renderMap();
+    if (!inView) await this.glide(home.cx, home.cy, home.w, 420, () => skipped);
+    this.replaying = false;
+    this.renderNews();
+  }
+
   private flash(text: string) {
     const n = h('div', { class: 'emp-flash panel' }, text);
     this.root.appendChild(n);
@@ -756,6 +957,8 @@ export class EmpireScreen {
     this.busy = true;
     this.render();
     audio.bell(45, 0.55);
+    const before = es.provinces.map((p) => p.owner);
+    es.events = [];
     for (const pw of es.powers) {
       if (!pw.isAI || !pw.alive) continue;
       const threat = aiSeason(es, pw.id, (att, prov) => {
@@ -770,8 +973,9 @@ export class EmpireScreen {
     es.turn++;
     startSeason(es);
     note(es, `${seasonName(es.turn)} begins.`);
-    this.busy = false;
     this.save();
+    if (pref(REPLAY_KEY, true)) await this.replaySeason(es.events, before);
+    this.busy = false;
     this.render();
     if (es.threat) await this.defend();
     this.checkEnd();

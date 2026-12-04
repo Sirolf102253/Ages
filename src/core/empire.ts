@@ -171,6 +171,29 @@ export interface EmpireState {
   commission?: Commission | null;
   /** A scenario being fought out on its own map (see empireScenario). */
   battle?: ScenarioLink | null;
+  /** What the rival empires did this season, for the replay on the map. */
+  events?: SeasonEvent[];
+  /** Provinces held by each power, season by season (the ledger's chart). */
+  history?: { turn: number; provinces: number[] }[];
+}
+
+/** One rival campaign of the season: an attack from one province on another. */
+export interface SeasonEvent {
+  power: number;
+  from: number;
+  to: number;
+  /** Who held `to` before. */
+  prev: number;
+  won: boolean;
+}
+
+/** Note down who holds how much this season (once a season). */
+export function recordHistory(state: EmpireState): void {
+  const h = (state.history ??= []);
+  const provinces = state.powers.map((pw) => state.provinces.filter((p) => p.owner === pw.id).length);
+  if (h.length && h[h.length - 1].turn === state.turn) h[h.length - 1].provinces = provinces;
+  else h.push({ turn: state.turn, provinces });
+  if (h.length > 400) h.splice(0, h.length - 400);
 }
 
 /** A unit as it goes into an Empire battle. */
@@ -718,6 +741,7 @@ export function createEmpire(o: EmpireOptions): EmpireState {
   }
   for (const p of provinces) if (p.buildings.includes('market')) restock(state, p.id);
   note(state, `Spring 1899. ${o.name} takes command at ${caps[0].name}.`);
+  recordHistory(state);
   return state;
 }
 
@@ -1187,16 +1211,20 @@ export function aiSeason(state: EmpireState, pid: number, resolve: (att: EFighte
   pw.gold += inc.gold - inc.upkeep;
   pw.aether += inc.aether;
   const mine = provincesOf(state, pid);
-  // Strengthen the frontier and the capital.
+  // Strengthen the frontier: the weakest province first, then a spearhead massing for the next
+  // campaign (the strongest garrison with room). A great empire raises more troops each season.
   const frontier = mine.filter((p) => p.neighbors.some((n) => state.provinces[n].owner !== pid)).sort((a, b) => provinceDefence(a) - provinceDefence(b));
   const tier = Math.min(4, 1 + Math.floor(state.turn / 10));
-  for (const p of frontier.slice(0, 2)) {
+  const levies = 2 + Math.floor(mine.length / 6);
+  for (let i = 0; i < levies && frontier.length; i++) {
+    const room = frontier.filter((p) => p.garrison.length < RETINUE_MAX);
+    if (!room.length) break;
+    const p = i % 2 === 0 ? room[0] : room.reduce((a, b) => (forceStrength(b.garrison) > forceStrength(a.garrison) ? b : a));
     const def = tierUnit(pw.race, Math.max(1, tier - (rand(state.rng) < 0.5 ? 1 : 0)));
     const cost = recruitCost(state, pid, def);
-    if (pw.gold >= cost + 40 && p.garrison.length < RETINUE_MAX) {
-      pw.gold -= cost;
-      p.garrison.push({ def, hp: unitDef(def).hp });
-    }
+    if (pw.gold < cost + 40) break;
+    pw.gold -= cost;
+    p.garrison.push({ def, hp: unitDef(def).hp });
   }
   if (pw.gold > 200 && rand(state.rng) < 0.3) {
     const p = pick(state.rng, mine);
@@ -1232,52 +1260,110 @@ export function aiSeason(state: EmpireState, pid: number, resolve: (att: EFighte
     const post = [...frontier].sort((a, b) => forceStrength(b.garrison) - forceStrength(a.garrison))[0];
     if (post) hero.at = post.id;
   }
-  // Attack: the weakest neighbour within reach of the strongest frontier garrison.
+  muster(state, pid, mine);
+  // Campaigns: the weakest neighbours within reach of the strongest frontier garrisons. A great
+  // empire fights on several fronts at once, but strikes at you only once a season.
   if (rand(state.rng) > 0.55 + Math.min(0.3, state.turn * 0.01)) return null;
   const heroPower = (from: Province) => (hero && hero.at === from.id ? forceStrength([{ def: 'ascendant', hp: hero.hp }]) * (1 + hero.data.level * 0.12) : 0);
-  let best: { from: Province; to: Province; odds: number } | null = null;
-  for (const from of frontier) {
-    if (from.garrison.length < 3) continue;
-    for (const n of from.neighbors) {
-      const to = state.provinces[n];
-      if (to.owner === pid) continue;
-      const ret = to.owner === state.human && state.at === to.id ? forceStrength(state.retinue) : 0;
-      const rival = activeHero(state, to.owner);
-      const odds = (forceStrength(from.garrison.slice(1)) + heroPower(from)) / Math.max(1, provinceDefence(to) + ret + (rival && rival.at === to.id ? 15 : 0));
-      if (odds > 1.25 && (!best || odds > best.odds)) best = { from, to, odds };
+  const campaigns = 1 + Math.min(2, Math.floor(mine.length / 12));
+  const usedFrom = new Set<number>();
+  const usedTo = new Set<number>();
+  let threat: EmpireState['threat'] = null;
+  let struckHuman = false;
+  for (let c = 0; c < campaigns && pw.alive; c++) {
+    let best: { from: Province; to: Province; odds: number } | null = null;
+    for (const from of frontier) {
+      if (from.owner !== pid || usedFrom.has(from.id) || from.garrison.length < 3) continue;
+      for (const n of from.neighbors) {
+        const to = state.provinces[n];
+        if (to.owner === pid || usedTo.has(to.id) || (struckHuman && to.owner === state.human)) continue;
+        const ret = to.owner === state.human && state.at === to.id ? forceStrength(state.retinue) : 0;
+        const rival = activeHero(state, to.owner);
+        const odds = (forceStrength(from.garrison.slice(1)) + heroPower(from)) / Math.max(1, provinceDefence(to) + ret + (rival && rival.at === to.id ? 15 : 0));
+        // Second and third fronts are opened only on better odds.
+        if (odds > (c ? 1.45 : 1.25) && (!best || odds > best.odds)) best = { from, to, odds };
+      }
+    }
+    if (!best) break;
+    usedFrom.add(best.from.id);
+    usedTo.add(best.to.id);
+    if (best.to.owner === state.human) struckHuman = true;
+    const t = campaign(state, pid, best.from, best.to, hero, resolve);
+    if (t) threat = t;
+  }
+  return threat;
+}
+
+/** Rival troops in the quiet interior march one province nearer the front each season. */
+function muster(state: EmpireState, pid: number, mine: Province[]) {
+  const dist = new Map<number, number>();
+  const queue: Province[] = [];
+  for (const p of mine) if (p.neighbors.some((n) => state.provinces[n].owner !== pid)) {
+    dist.set(p.id, 0);
+    queue.push(p);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i];
+    for (const n of p.neighbors) {
+      const q = state.provinces[n];
+      if (q.owner !== pid || dist.has(n)) continue;
+      dist.set(n, dist.get(p.id)! + 1);
+      queue.push(q);
     }
   }
-  if (!best) return null;
-  const force = best.from.garrison.splice(1);
-  const led = !!hero && hero.at === best.from.id;
+  // Farthest first, so a column moves up in one season without being counted twice.
+  const interior = mine.filter((p) => (dist.get(p.id) ?? 0) > 0).sort((a, b) => dist.get(b.id)! - dist.get(a.id)!);
+  for (const p of interior) {
+    // A token guard behind the front; the deep interior sends everyone forward.
+    const keep = p.capital ? 2 : dist.get(p.id)! >= 3 ? 0 : 1;
+    if (p.garrison.length <= keep) continue;
+    const d = dist.get(p.id)!;
+    const next = p.neighbors.map((n) => state.provinces[n]).filter((q) => q.owner === pid && dist.get(q.id) === d - 1 && q.garrison.length < RETINUE_MAX)
+      .sort((a, b) => provinceDefence(a) - provinceDefence(b))[0];
+    if (!next) continue;
+    // The strongest go forward.
+    p.garrison.sort((a, b) => forceStrength([b]) - forceStrength([a]));
+    const go = p.garrison.splice(0, Math.min(p.garrison.length - keep, RETINUE_MAX - next.garrison.length));
+    next.garrison.push(...go);
+  }
+}
+
+/** One attack, from `from` on `to`: fought by the battle AI, or handed to you if your retinue stands there. */
+function campaign(state: EmpireState, pid: number, from: Province, to: Province, hero: RivalHero | null, resolve: (att: EFighter[], p: Province) => { won: boolean; attHp: number[]; defHp: number[] }): EmpireState['threat'] {
+  const pw = state.powers[pid];
+  const force = from.garrison.splice(1);
+  const led = !!hero && hero.at === from.id && !hero.back;
   // Attacking the province your retinue holds: you fight it yourself.
-  if (best.to.owner === state.human && state.at === best.to.id) {
-    note(state, `${pw.name} ${led ? 'leads an attack' : 'attacks'} on ${best.to.name}, where your hero stands!`);
-    return { from: best.from.id, power: pid, units: force, hero: led };
+  if (to.owner === state.human && state.at === to.id) {
+    note(state, `${pw.name} ${led ? 'leads an attack' : 'attacks'} on ${to.name}, where your hero stands!`);
+    return { from: from.id, power: pid, units: force, hero: led };
   }
   const att: EFighter[] = [...force.map((u) => ({ def: u.def, hp: u.hp })), ...(led ? [{ def: 'ascendant', hp: hero!.hp, hero: hero!.data }] : [])];
-  const r = resolve(att, best.to);
-  const prev = best.to.owner;
-  applyDefenders(state, best.to, r.defHp, pid);
+  const r = resolve(att, to);
+  const prev = to.owner;
+  applyDefenders(state, to, r.defHp, pid);
   const survivors = force.map((u, i) => ({ ...u, hp: r.attHp[i] ?? u.hp })).filter((u) => u.hp > 0);
   if (led) {
     hero!.hp = r.attHp[force.length] ?? hero!.hp;
     if (hero!.hp <= 0) heroFalls(state, pid, prev);
   }
+  const events = (state.events ??= []);
+  if (events.length > 60) events.splice(0, events.length - 60);
+  events.push({ power: pid, from: from.id, to: to.id, prev, won: r.won });
   if (r.won) {
-    evictHero(state, best.to);
-    best.to.owner = pid;
-    best.to.garrison = survivors;
-    if (best.to.capital) best.to.capital = false;
-    if (led && !hero!.back) hero!.at = best.to.id;
-    claimSite(state, best.to, pid);
-    note(state, `${pw.name} takes ${best.to.name}${prev === state.human ? ' from you' : prev >= 0 ? ` from ${state.powers[prev].name}` : ''}.`);
+    evictHero(state, to);
+    to.owner = pid;
+    to.garrison = survivors;
+    if (to.capital) to.capital = false;
+    if (led && !hero!.back) hero!.at = to.id;
+    claimSite(state, to, pid);
+    note(state, `${pw.name} takes ${to.name}${prev === state.human ? ' from you' : prev >= 0 ? ` from ${state.powers[prev].name}` : ''}.`);
     if (prev >= 0) checkPower(state, prev);
-    if (prev === state.human && state.at === best.to.id) state.at = provincesOf(state, state.human)[0]?.id ?? state.at;
+    if (prev === state.human && state.at === to.id) state.at = provincesOf(state, state.human)[0]?.id ?? state.at;
     checkWinner(state);
   } else {
-    best.from.garrison.push(...survivors);
-    if (best.to.owner === state.human) note(state, `${pw.name}’s attack on ${best.to.name} is beaten off.`);
+    from.garrison.push(...survivors);
+    if (to.owner === state.human) note(state, `${pw.name}’s attack on ${to.name} is beaten off.`);
   }
   return null;
 }
@@ -1308,6 +1394,7 @@ export function startSeason(state: EmpireState): void {
   }
   if (!state.commission && state.turn >= 3 && rand(state.rng) < 0.3) offerCommission(state);
   state.acted = false;
+  recordHistory(state);
 }
 
 /** After defending the hero's province against `threat`: write back, and lose the province if beaten. */

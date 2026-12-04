@@ -449,6 +449,64 @@ input:focus, select:focus { border-color: var(--line-strong); }
 .emp-map.plane-1 .atlas-realm, .emp-map.plane-2 .atlas-realm { opacity: 0.7; }
 .atlas-sea { font-family: 'IM Fell English', Georgia, serif; font-style: italic; fill: #23393e; opacity: 0.75; letter-spacing: 3px; }
 .atlas-realm { font: 19px 'IM Fell English SC', Georgia, serif; letter-spacing: 7px; opacity: 0.5; }
+.atlas-realm.pol { opacity: 0.9; paint-order: stroke; stroke: rgba(240, 230, 205, 0.6); stroke-width: 3px; stroke-linejoin: round; }
+.emp-zoom .btn.active { border-color: var(--gold-2); color: var(--gold); background: rgba(70, 52, 24, 0.9); }
+/* The dispatches: last season's campaigns. */
+.emp-news { position: absolute; right: 10px; top: 10px; width: 310px; z-index: 3; padding: 8px 10px 6px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.emp-news-head { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+.emp-news-head b { font: 15px 'IM Fell English SC', Georgia, serif; color: var(--gold); letter-spacing: 0.5px; }
+.emp-news-head .btn:first-of-type { margin-left: auto; }
+.emp-news-head .btn { width: 22px; height: 22px; padding: 0; justify-content: center; }
+.emp-news-item { display: flex; align-items: flex-start; gap: 7px; padding: 3px 4px; border-radius: 3px; cursor: pointer; line-height: 1.35; }
+.emp-news-item:hover { background: rgba(232, 194, 90, 0.1); }
+.emp-news-item i { flex: none; width: 9px; height: 9px; margin-top: 4px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.emp-news-item.held { opacity: 0.8; }
+.emp-news-item.bad > span { color: #f0a088; }
+.emp-news-item.good > span { color: #a8d890; }
+.emp-news-more { padding: 2px 4px; font-size: 11px; }
+.emp-news-opt { display: flex; align-items: center; gap: 6px; padding: 4px 4px 0; margin-top: 2px; border-top: 1px solid var(--line); font-size: 11px; cursor: pointer; }
+/* The replay of the season's campaigns. */
+.emp-replay { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 4; padding: 6px 14px; display: flex; align-items: center; gap: 8px; font-size: 13px; pointer-events: none; animation: popIn 0.18s ease-out; }
+.emp-replay i { width: 12px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.emp-arrow .shaft-ink { fill: none; stroke-linecap: round; opacity: 0.75; }
+.emp-arrow .shaft { fill: none; stroke-linecap: round; }
+.emp-arrow path:not([stroke-dasharray]) { stroke-dasharray: 1; stroke-dashoffset: 1; animation: empDraw 0.5s ease-out forwards; }
+.emp-arrow path[stroke-dasharray] { animation: empFadeIn 0.4s ease-out both; }
+.emp-arrow .head { opacity: 0; animation: empFadeIn 0.18s ease-out 0.42s forwards; }
+.emp-arrow.fade { transition: opacity 0.4s; opacity: 0.25; }
+.emp-flip { animation: empFlip 1.1s ease-out forwards; }
+.emp-repulse { animation: empRepulse 1.2s ease-out forwards; }
+@keyframes empDraw { to { stroke-dashoffset: 0; } }
+@keyframes empFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes empFlip { 0% { opacity: 0; } 18% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes empRepulse { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+/* The Great Powers ledger. */
+.emp-powers { cursor: pointer; padding: 3px 6px; border-radius: 4px; }
+.emp-powers:hover { background: rgba(232, 194, 90, 0.1); }
+.ledger { display: flex; flex-direction: column; gap: 10px; }
+.ledger-sub { font: 15px 'IM Fell English SC', Georgia, serif; color: var(--gold); letter-spacing: 0.5px; margin-top: 4px; }
+.ledger-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ledger-table th { text-align: left; font-weight: 600; color: var(--gold-2); font-size: 11px; letter-spacing: 0.4px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.ledger-table td { padding: 5px 8px; border-bottom: 1px solid rgba(232, 194, 90, 0.08); }
+.ledger-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ledger-table tr.you td { background: rgba(232, 194, 90, 0.07); }
+.ledger-table tr.dead td { opacity: 0.45; }
+.ledger-power { display: inline-flex; align-items: center; gap: 6px; }
+.ledger-power i, .ledger-legend i, .ledger-tip i { flex: none; width: 10px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); display: inline-block; }
+.ledger-chart { position: relative; }
+.ledger-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin-bottom: 6px; }
+.ledger-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ledger-svg { display: block; max-width: 100%; height: auto; }
+.ledger-svg .grid { stroke: rgba(232, 220, 192, 0.09); stroke-width: 1; }
+.ledger-svg .axis { stroke: rgba(232, 220, 192, 0.22); stroke-width: 1; }
+.ledger-svg .tick { fill: rgba(232, 220, 192, 0.55); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.ledger-svg .end { fill: #e8dcc0; font-size: 11.5px; }
+.ledger-svg .end.you { font-weight: 700; }
+.ledger-svg .end.dead { opacity: 0.5; }
+.ledger-svg .cross { stroke: rgba(232, 220, 192, 0.4); stroke-width: 1; }
+.ledger-tip { display: none; position: absolute; top: 34px; width: 176px; padding: 6px 8px; background: var(--bg-solid); border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; pointer-events: none; box-shadow: var(--shadow); }
+.ledger-tip .row { display: flex; align-items: center; gap: 6px; }
+.ledger-tip .row b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .atlas-cart-a { font: italic 11px 'IM Fell English', Georgia, serif; fill: #2b2116; }
 .atlas-cart-b { font: 18px 'IM Fell English SC', Georgia, serif; fill: #2b2116; letter-spacing: 3px; }
 .atlas-scale { font: italic 7px 'IM Fell English', Georgia, serif; fill: #2b2116; }

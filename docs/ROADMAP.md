@@ -125,6 +125,13 @@ Milestones are vertical: each ends with something playable.
 - [x] A campaign sweep (`tools/balance/campaigns.sweep.ts`): the AI plays every chapter from the player's seat, pointed at its orders and keeping its treaties; six openings tuned from it (`docs/BALANCE.md`)
 - [x] The campaign list grouped by world, in tabs
 
+## M16 — A living Empire map ✅
+- [x] Rival empires campaign like great powers: they raise troops in proportion to their lands, march them from the quiet interior to the front, and fight on up to three fronts a season (but strike at you only once)
+- [x] Political map mode (after the grand-strategy games): every realm in flat colour, the independents greyed; the plain atlas a click (or P) away
+- [x] The season's campaigns play back on the map: each power in turn, its attacks drawn as arrows, the provinces it takes flushing with its colour, attacks beaten off crossed out; click to skip
+- [x] Dispatches: last season's campaigns, your losses first, each a click away on the map
+- [x] The Great Powers ledger (L): lands in each world, income, troops and rulers, and a chart of the provinces each power has held, season by season
+
 ## M7 — Shipping shape ✅
 - [x] Save / load (browser slots, quick save, file export/import), deterministic replay test
 - [x] Electron desktop wrapper and Linux AppImage, with an in-game updater
