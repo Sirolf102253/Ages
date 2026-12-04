@@ -141,8 +141,8 @@ export const TEMPERAMENT: Record<RaceId, FactionTemperament> = {
   republic: { aggression: 1, favour: ['library', 'market', 'stables'], expansion: 1.1 },
   morlock: { aggression: 1.05, favour: ['workshop', 'barracks', 'academy'], expansion: 1 },
   mars: { aggression: 1.3, favour: ['academy', 'archery', 'walls'], expansion: 0.9 },
-  dragon: { aggression: 1.05, favour: ['walls', 'library', 'workshop'], expansion: 1.35 },
-  sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 1.1 },
+  dragon: { aggression: 1.05, favour: ['barracks', 'walls', 'workshop'], expansion: 1.35 },
+  sidereal: { aggression: 1, favour: ['market', 'station', 'academy'], expansion: 0.95 },
 };
 
 /** Schools of the Arcana each faction's Luminary studies (in campaigns and Empire scenarios). */
