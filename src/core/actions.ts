@@ -100,7 +100,11 @@ function moveArmyInner(state: GameState, armyId: number, path: number[], trail: 
       // Ships can't go ashore, but may bombard defenders on an adjacent shore hex.
       const bombard = hostile && isFleet(armyDefs(state, army)) && !!armyAt(state, army.plane, tile);
       if (bombard) return { steps, stop: 'engage', engagement: makeEngagement(state, army, army.plane, tile), armyId };
-      if (canLandOn(state, army, tile)) return goAshore(state, army, tile, hostile, steps);
+      // Not from a hex the convoy is only passing through (another fleet lies there).
+      if (canLandOn(state, army, tile)) {
+        if (Object.values(state.armies).some((a) => a.id !== army.id && a.plane === army.plane && a.tile === army.tile)) return { steps, stop: 'blocked', armyId };
+        return goAshore(state, army, tile, hostile, steps);
+      }
       const host = armyAt(state, army.plane, tile);
       if (host && canEmbark(state, army, host)) {
         // Boarding takes the rest of the troops' turn.
@@ -159,6 +163,8 @@ function moveArmyInner(state: GameState, armyId: number, path: number[], trail: 
 function goAshore(state: GameState, convoy: Army, tile: number, hostile: boolean, steps: number): MoveResult {
   const cargo = convoy.units.filter((uid) => isCargo(unitDef(state.units[uid].def)));
   if (cargo.some((uid) => state.units[uid].moves <= 0)) return { steps, stop: 'noMoves', armyId: convoy.id };
+  const ashore = hostile ? undefined : armyAt(state, convoy.plane, tile);
+  if (ashore && ashore.units.length + cargo.length > MAX_STACK) return { steps, stop: 'blocked', armyId: convoy.id };
   const owner = state.players[convoy.owner];
   convoy.units = convoy.units.filter((uid) => !cargo.includes(uid));
   convoy.dest = null;
