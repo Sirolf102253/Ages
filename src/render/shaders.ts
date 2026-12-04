@@ -102,6 +102,11 @@ float fetchFog(float idx){
 }
 `;
 
+// Hexes explored but out of sight are dimmed; the markings on them should not be.
+const MARKS_OVER_FOG = /* glsl */ `
+if (vFog >= 0.25 && vFog < 0.999) gl_FragColor.rgb = mix(gl_FragColor.rgb, gOvCol * 0.62, gOvMark * (1.0 - smoothstep(0.5, 1.0, vFog)));
+`;
+
 const FOG_APPLY = /* glsl */ `
 {
   float fv = vFog;
@@ -179,6 +184,21 @@ varying float vFog;
 varying vec3 vWorldP;
 ${opts.glow ? 'varying float vGlow;' : ''}
 ${NOISE_GLSL}
+// Map markings (range edge, targets, path), kept to redraw over the dimming of hexes out of sight.
+float gOvMark = 0.0;
+vec3 gOvCol = vec3(0.0);
+// The overlay of the hex across the edge of this one nearest to l (offset from its centre).
+vec4 ovAcross(vec2 l, ivec2 cell){
+  int k = int(floor(atan(l.y, l.x) / 1.0471976 + 0.5));
+  k = (k + 6) % 6;
+  ivec2 d = k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(0, 1) : k == 2 ? ivec2(-1, 1) : k == 3 ? ivec2(-1, 0) : k == 4 ? ivec2(0, -1) : ivec2(1, -1);
+  int r = cell.y;
+  int q = cell.x - (r - (r & 1)) / 2 + d.x;
+  r += d.y;
+  ivec2 n = ivec2(q + (r - (r & 1)) / 2, r);
+  if (n.x < 0 || n.y < 0 || n.x >= int(mapSize.x) || n.y >= int(mapSize.y)) return vec4(0.0);
+  return texelFetch(overlayTex, n, 0);
+}
 vec4 hexInfo(vec2 p, out ivec2 cell){
   float q = 0.57735027 * p.x - 0.33333333 * p.y;
   float r = 0.66666667 * p.y;
@@ -258,12 +278,24 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
   // movement range (r), attackable (b), domain tint (a)
   float band = 1.0 - smoothstep(0.0, 0.12, edge);
   // Muted, chalk-and-blood map markings rather than bright UI colours.
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.72, 0.55), ov.r * (0.1 + 0.55 * band));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.07, 0.04), ov.b * (0.3 + 0.6 * band));
+  // The range is one region: a faint wash inside, and a chalk line only where it ends.
+  if (ov.r > 0.5) {
+    float rim = 1.0 - ovAcross(hi.yz, cell).r;
+    float chalk = (1.0 - smoothstep(0.03, 0.07, edge)) * rim;
+    float glowIn = (1.0 - smoothstep(0.0, 0.3, edge)) * rim;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.72, 0.55), 0.06 + 0.16 * glowIn + 0.6 * chalk);
+    gOvMark = 0.16 * glowIn + 0.6 * chalk;
+    gOvCol = vec3(0.78, 0.72, 0.55);
+  }
+  float atk = ov.b * (0.3 + 0.6 * band);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.07, 0.04), atk);
+  if (atk > gOvMark) { gOvMark = atk; gOvCol = vec3(0.55, 0.07, 0.04); }
   // path (g = 1 this turn, 0.5 later)
   float pathDot = 1.0 - smoothstep(0.17, 0.24, length(hi.yz));
   vec3 pathCol = mix(vec3(0.5, 0.26, 0.12), vec3(0.88, 0.66, 0.26), step(0.75, ov.g));
-  diffuseColor.rgb = mix(diffuseColor.rgb, pathCol, step(0.1, ov.g) * max(pathDot, band * 0.35));
+  float pathM = step(0.1, ov.g) * max(pathDot, band * 0.35);
+  diffuseColor.rgb = mix(diffuseColor.rgb, pathCol, pathM);
+  if (pathM > 0.0) { gOvMark = max(gOvMark, pathM); gOvCol = pathCol; }
   // hover/selected (a > 0.5 selected, 0.25 hover)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.86, 0.66), step(0.1, ov.a) * band * (0.45 + 0.5 * step(0.5, ov.a)));
 }`,
@@ -312,7 +344,7 @@ vec4 hexInfo(vec2 p, out ivec2 cell){
       );
     }
 
-    frag = frag.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${FOG_APPLY}`);
+    frag = frag.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${FOG_APPLY}${opts.terrain ? MARKS_OVER_FOG : ''}`);
     shader.fragmentShader = frag;
   };
   mat.customProgramCacheKey = () => `world-${opts.terrain ? 1 : 0}-${opts.instanced ? 1 : 0}-${opts.glow ? 1 : 0}-${opts.discardUnexplored ? 1 : 0}-${opts.voidClip ?? 'n'}`;
